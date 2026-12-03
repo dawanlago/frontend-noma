@@ -3,7 +3,6 @@ import { useRouter } from "next/router";
 import AppBar from "@mui/material/AppBar";
 import Avatar from "@mui/material/Avatar";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
 import Divider from "@mui/material/Divider";
 import IconButton from "@mui/material/IconButton";
 import ListItemIcon from "@mui/material/ListItemIcon";
@@ -16,7 +15,6 @@ import LockOutlined from "@mui/icons-material/LockOutlined";
 import NotificationsActiveOutlined from "@mui/icons-material/NotificationsActiveOutlined";
 import LogoutRounded from "@mui/icons-material/LogoutRounded";
 import MenuRounded from "@mui/icons-material/MenuRounded";
-import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
 import KeyboardArrowDownRounded from "@mui/icons-material/KeyboardArrowDownRounded";
 import ListItemText from "@mui/material/ListItemText";
 import type { ReactNode } from "react";
@@ -31,6 +29,7 @@ import {
 import type { ModuleKey } from "@/types";
 import ChangePasswordDialog from "@/components/auth/ChangePasswordDialog";
 import AppearancePicker from "./AppearancePicker";
+import NavSearch from "./NavSearch";
 import NotificationBell from "./NotificationBell";
 import NotificationPrefsDialog from "./NotificationPrefsDialog";
 import OrgSwitcher from "./OrgSwitcher";
@@ -60,14 +59,6 @@ interface TopBarProps {
   onMenuClick: () => void;
 }
 
-function todayLabel() {
-  return new Intl.DateTimeFormat("pt-BR", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  }).format(new Date());
-}
-
 export default function TopBar({ onMenuClick }: TopBarProps) {
   const router = useRouter();
   const { user, logout, can } = useAuth();
@@ -83,76 +74,45 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
   }
 
   return (
-    <AppBar position="sticky" color="inherit">
-      <Toolbar sx={{ gap: { xs: 0.75, sm: 1.5 }, minHeight: { xs: 56, sm: 64 }, px: { xs: 1, sm: 2 } }}>
-        <IconButton
-          edge="start"
-          onClick={onMenuClick}
-          sx={{ display: { lg: "none" } }}
-          aria-label="Abrir menu"
-        >
+    <AppBar
+      position="sticky"
+      color="inherit"
+      className="noma-frame"
+      sx={{ backgroundColor: "var(--frame-bg)", backgroundImage: "none", borderBottom: 0, backdropFilter: "none" }}
+    >
+      <Toolbar sx={{ gap: { xs: 0.75, sm: 1.25 }, minHeight: { xs: 52, sm: 56 }, px: { xs: 1, sm: 1.5 } }}>
+        <IconButton edge="start" onClick={onMenuClick} sx={{ display: { lg: "none" } }} aria-label="Abrir menu">
           <MenuRounded />
         </IconButton>
-        <Box sx={{ display: { xs: "block", sm: "none" }, minWidth: 0 }}>
-          <OrgSwitcher />
-        </Box>
-        <Box sx={{ display: { xs: "none", sm: "block" }, minWidth: 0 }}>
-          <Typography variant="caption" color="text.secondary" sx={{ textTransform: "capitalize", display: "block" }}>
-            {todayLabel()}
-          </Typography>
+        <Box sx={{ minWidth: 0 }}>
           <OrgSwitcher />
         </Box>
 
         <Box sx={{ flexGrow: 1 }} />
 
+        <NavSearch />
+
         {createItems.length ? (
-          <>
-            <Button
-              variant="contained"
-              startIcon={<AddRounded />}
-              endIcon={<KeyboardArrowDownRounded />}
-              aria-haspopup="menu"
-              aria-expanded={Boolean(createAnchor)}
-              onClick={(event) => setCreateAnchor(event.currentTarget)}
-              sx={{ display: { xs: "none", sm: "inline-flex" } }}
-            >
-              Criar
-            </Button>
-            <IconButton
-              color="primary"
-              aria-label="Criar"
-              aria-haspopup="menu"
-              aria-expanded={Boolean(createAnchor)}
-              onClick={(event) => setCreateAnchor(event.currentTarget)}
-              sx={{
-                display: { xs: "inline-flex", sm: "none" },
-                bgcolor: "primary.main",
-                color: "primary.contrastText",
-                borderRadius: 2,
-                "&:hover": { bgcolor: "primary.dark" },
-              }}
-            >
-              <AddRounded />
-            </IconButton>
-          </>
+          <button
+            type="button"
+            className="btn-primary h-8 gap-1.5 px-3 text-[13px]"
+            aria-haspopup="menu"
+            aria-expanded={Boolean(createAnchor)}
+            aria-label="Criar"
+            onClick={(event) => setCreateAnchor(event.currentTarget)}
+          >
+            <AddRounded sx={{ fontSize: 18 }} />
+            <span className="hidden sm:inline">Criar</span>
+            <span className="-mr-1 hidden opacity-70 sm:inline-flex">
+              <KeyboardArrowDownRounded sx={{ fontSize: 16 }} />
+            </span>
+          </button>
         ) : null}
 
         <NotificationBell />
 
-        {can("configuracoes") ? (
-          <IconButton
-            aria-label="Configurações"
-            onClick={() => router.push("/configuracoes")}
-            sx={{ display: { xs: "none", md: "inline-flex" } }}
-          >
-            <SettingsOutlined />
-          </IconButton>
-        ) : null}
-
-        <IconButton onClick={(event) => setUserAnchor(event.currentTarget)}>
-          <Avatar sx={{ width: 32, height: 32, bgcolor: "primary.main", fontSize: 12 }}>
-            {getInitials(user?.name)}
-          </Avatar>
+        <IconButton onClick={(event) => setUserAnchor(event.currentTarget)} aria-label="Sua conta" sx={{ p: 0.5 }}>
+          <Avatar sx={{ width: 30, height: 30, bgcolor: "primary.main", fontSize: 12 }}>{getInitials(user?.name)}</Avatar>
         </IconButton>
       </Toolbar>
 

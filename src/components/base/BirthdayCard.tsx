@@ -18,7 +18,7 @@ function dayMonth(date: string) {
 export default function BirthdayCard({ birthdays }: { birthdays: Birthday[] }) {
   if (!birthdays.length) return null;
   return (
-    <section className="card mb-8 p-5 sm:p-6">
+    <section className="card mb-5 p-4 sm:p-5">
       <div className="mb-3 flex items-center gap-2">
         <HiOutlineCake className="h-5 w-5 text-tan" />
         <h2 className="text-base font-semibold text-charcoal">Aniversariantes</h2>

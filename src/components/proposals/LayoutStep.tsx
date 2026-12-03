@@ -19,6 +19,7 @@ import {
   type SectionKey,
 } from "@/lib/proposals/model";
 import { uploadImage } from "@/lib/upload";
+import { ImageDisplayControls } from "./ImageControls";
 import { Callout, MoveControls, SmallIconButton, StringListEditor, TextArea, TextInput, move, type StepProps } from "./ui";
 
 const STYLE_TITLES = Object.fromEntries(CUSTOM_BLOCK_STYLES.map((item) => [item.value, item.title])) as Record<CustomBlockStyle, string>;
@@ -252,7 +253,7 @@ function BlockEditor({ block, onChange }: { block: CustomBlock; onChange: (patch
         </Field>
       ) : null}
       {block.style === "image" ? (
-        <Field label="Imagem">
+        <Field label="Imagem" group>
           <div className="flex flex-wrap items-center gap-3">
             {block.image ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -270,6 +271,15 @@ function BlockEditor({ block, onChange }: { block: CustomBlock; onChange: (patch
             ) : null}
           </div>
           {error ? <p className="mt-2 text-xs text-burgundy">{error}</p> : null}
+          {block.image ? (
+            <div className="mt-3">
+              <ImageDisplayControls
+                value={block.imageDisplay}
+                onChange={(imageDisplay) => onChange({ imageDisplay })}
+                autoHint="Automático: título e texto ao lado da foto. Escolha um tamanho para a foto ficar abaixo do texto, na largura que quiser (Largura total ocupa a tela de ponta a ponta)."
+              />
+            </div>
+          ) : null}
         </Field>
       ) : null}
       <Field

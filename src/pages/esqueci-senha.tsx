@@ -1,6 +1,6 @@
 import { FormEvent, useState } from "react";
 import Head from "next/head";
-import AuthCard from "@/components/auth/AuthCard";
+import AuthCard, { authButtonClass, authInputClass, authLabelClass } from "@/components/auth/AuthCard";
 import { api } from "@/lib/api";
 import { apiError } from "@/lib/errors";
 
@@ -35,16 +35,16 @@ export default function ForgotPasswordPage() {
         description={sent ? undefined : "Informe o e-mail da sua conta. Enviamos um link para você criar uma senha nova."}
       >
         {sent ? (
-          <p className="text-sm leading-6 text-charcoal/70">
+          <p className="text-[15px] leading-7 text-charcoal/70">
             Se existir uma conta com <strong className="text-charcoal">{email}</strong>, o link para criar uma senha nova chega em instantes. Ele vale por 1
             hora. Não achou? Olhe a caixa de spam.
           </p>
         ) : (
-          <form onSubmit={handleSubmit} className="grid gap-4">
-            <label className="grid gap-1.5 text-sm font-semibold text-charcoal">
+          <form onSubmit={handleSubmit} className="grid gap-5">
+            <label className={authLabelClass}>
               E-mail
               <input
-                className="input-search font-normal"
+                className={authInputClass}
                 type="email"
                 required
                 autoFocus
@@ -55,7 +55,7 @@ export default function ForgotPasswordPage() {
               />
             </label>
             {error ? <p className="rounded-lg bg-burgundy/10 px-3 py-2 text-sm text-burgundy">{error}</p> : null}
-            <button type="submit" className="btn-primary w-full" disabled={busy}>
+            <button type="submit" className={authButtonClass} disabled={busy}>
               {busy ? "Enviando..." : "Enviar link"}
             </button>
           </form>

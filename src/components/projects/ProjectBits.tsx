@@ -1,0 +1,64 @@
+import EntityAvatar from "@/components/base/Avatar";
+import { statusInfo, type ProjectStatus } from "@/lib/projects";
+
+/** Barra de progresso com o percentual. Concluído fica verde; atrasado, vinho. */
+export function ProgressBar({ percent, late, size = "md" }: { percent: number; late?: boolean; size?: "sm" | "md" | "lg" }) {
+  const value = Math.min(100, Math.max(0, Math.round(percent)));
+  const fill = value >= 100 ? "bg-sage" : late ? "bg-burgundy" : "bg-tan";
+  const height = size === "lg" ? "h-2.5" : size === "sm" ? "h-1.5" : "h-2";
+  return (
+    <div className="flex items-center gap-2.5">
+      <div
+        className={`${height} min-w-0 flex-1 overflow-hidden rounded-full bg-charcoal/[0.07]`}
+        role="progressbar"
+        aria-valuenow={value}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <div className={`h-full rounded-full ${fill} transition-[width] duration-500`} style={{ width: `${value}%` }} />
+      </div>
+      <span
+        className={`shrink-0 text-right font-semibold text-charcoal [font-variant-numeric:tabular-nums] ${size === "lg" ? "w-12 text-lg" : "w-10 text-[13px]"}`}
+      >
+        {value}%
+      </span>
+    </div>
+  );
+}
+
+export function StatusChip({ status }: { status: ProjectStatus }) {
+  const info = statusInfo(status);
+  return <span className={`chip ${info.chip}`}>{info.label}</span>;
+}
+
+/** Responsável e supervisão: fotos sobrepostas com o nome no title. */
+export function PeopleAvatars({
+  ownerName,
+  ownerAvatar,
+  supervisorName,
+  supervisorAvatar,
+}: {
+  ownerName: string;
+  ownerAvatar?: string;
+  supervisorName?: string;
+  supervisorAvatar?: string;
+}) {
+  return (
+    <div className="flex items-center gap-2 text-xs text-charcoal/60">
+      <div className="flex -space-x-1.5">
+        <span title={`Responsável: ${ownerName || "—"}`} className="rounded-full ring-2 ring-surface">
+          <EntityAvatar name={ownerName || "?"} image={ownerAvatar} size={24} />
+        </span>
+        {supervisorName ? (
+          <span title={`Supervisão: ${supervisorName}`} className="rounded-full ring-2 ring-surface">
+            <EntityAvatar name={supervisorName} image={supervisorAvatar} size={24} />
+          </span>
+        ) : null}
+      </div>
+      <span className="min-w-0 truncate">
+        {ownerName || "Sem responsável"}
+        {supervisorName ? <span className="text-charcoal/40"> · sup. {supervisorName}</span> : null}
+      </span>
+    </div>
+  );
+}

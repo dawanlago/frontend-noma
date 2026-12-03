@@ -32,6 +32,7 @@ import { daysSince, formatDays, leadDiscount, eventLabel } from "@/lib/crm/metri
 import { formToPayload, leadDateOnly, type LeadFormState } from "@/lib/crm/model";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
+import { projectsApi } from "@/lib/projects";
 import type { Contact, FinanceEntry, Lead, LeadComment, LeadStatus, Task } from "@/types";
 import { formatCurrencyBRL, formatDateOnly, formatDateTime, instagramLink, whatsappLink } from "@/utils/format";
 import { confirmDialog } from "@/components/ui/DialogHost";
@@ -354,6 +355,20 @@ export default function LeadDashboardPage() {
                 }}
               >
                 Lançar no financeiro
+              </button>
+            ) : null}
+            {lead.status === "won" && can("projetos") ? (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() =>
+                  void projectsApi
+                    .fromLead(lead._id)
+                    .then((result) => router.push(`/projetos/${result.data._id}`))
+                    .catch((err) => setNotice(apiError(err, "Não foi possível criar o projeto.")))
+                }
+              >
+                Criar projeto
               </button>
             ) : null}
             {lead.contactId && can("nps", "crm") ? (

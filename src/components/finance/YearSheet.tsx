@@ -218,8 +218,8 @@ export default function YearSheet({ year, ownerId, cashbox = "", onEdit, version
               Exportar lançamentos (CSV)
             </button>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_150px_220px_150px_140px]">
-            <label className="relative block">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,1fr)_150px_220px_150px_140px]">
+            <label className="relative col-span-2 block lg:col-span-1">
               <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal/40" />
               <input className="input-search pl-9" placeholder="Buscar descrição ou cliente" value={search} onChange={(e) => setSearch(e.target.value)} />
             </label>

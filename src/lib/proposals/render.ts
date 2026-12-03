@@ -4,8 +4,10 @@ import { isUploadedVideoUrl, videoPlaybackUrl, videoPosterUrl } from "./video";
 import {
   BILLING_SUFFIX,
   BODY_FONTS,
+  DEFAULT_IMAGE_DISPLAY,
   TITLE_FONTS,
   type CustomBlock,
+  type ImageDisplay,
   type ProposalData,
   type ProposalPackage,
   type ProposalTemplate,
@@ -14,10 +16,17 @@ import { buildPages, type PortfolioVideo, type ProposalPage } from "./pages";
 import { BASE_CSS, TEMPLATE_CSS } from "./styles";
 
 export interface RenderOptions {
-  /** Modo prévia dentro do editor: sem barra de navegação, controlado via postMessage. */
+  /** Modo prévia dentro do editor: controlado via postMessage (seção atual ↔ etapa do editor). */
   embed?: boolean;
-  /** Slide inicial (0-based). */
+  /** Seção inicial (0-based) para onde a página rola ao abrir. */
   start?: number;
+  /** Posição de rolagem (px) para restaurar ao refazer a prévia; tem prioridade sobre `start`. */
+  scrollY?: number;
+  /**
+   * Botões "Aceitar proposta" (topo fixo, investimento, final e barra fixa no celular).
+   * Os cliques viram postMessage `noma-proposal-accept` para a página que embute a proposta.
+   */
+  cta?: boolean;
 }
 
 const MONTHS = [
@@ -34,34 +43,17 @@ const TEMPLATE_TITLE_WEIGHT: Record<ProposalTemplate, number> = {
   bold: 900,
 };
 
+/** Bold: cada seção ganha um esquema de cor (a = cor da marca, k = preto, w = branco). */
 const SCHEME_BOLD: Record<ProposalPage["kind"], "a" | "k" | "w"> = {
   cover: "a",
   company: "w",
   structure: "k",
   experience: "a",
   objectives: "k",
-  portfolioIntro: "a",
   portfolio: "w",
-  investmentSingle: "k",
-  package: "k",
-  packagesGrid: "w",
+  investment: "k",
   custom: "w",
   closing: "a",
-};
-
-const SECTION_LABEL: Record<ProposalPage["kind"], string> = {
-  cover: "",
-  company: "Quem somos",
-  structure: "Estrutura",
-  experience: "Experiência",
-  objectives: "Objetivo",
-  portfolioIntro: "Portfólio",
-  portfolio: "Portfólio",
-  investmentSingle: "Investimento",
-  package: "Investimento",
-  packagesGrid: "Investimento",
-  custom: "",
-  closing: "Contato",
 };
 
 const CHECK_SVG =
@@ -69,7 +61,7 @@ const CHECK_SVG =
 /** Player de vídeo enviado ao servidor (no lugar do iframe do Drive). */
 const PLAYER_VIDEO_CSS =
   ".pl-box video{display:none;width:100%;height:100%;border-radius:12px;background:#000;object-fit:contain}.pl-box.is-upload video{display:block}.pl-box.is-upload iframe{display:none}";
-const PLAY_SVG ='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg>';
+const PLAY_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg>';
 
 // ——— utilidades ———
 
@@ -86,11 +78,11 @@ function pad(n: number) {
   return String(n).padStart(2, "0");
 }
 
-/** Fator de redução de fonte para textos longos (1 = tamanho cheio). */
+/** Fator de redução de fonte para textos longos (1 = tamanho cheio). Na landing o texto quebra linha, então reduz menos. */
 function fit(text: string, idealChars: number, min = 0.42) {
   const len = (text || "").trim().length;
   if (len <= idealChars) return 1;
-  return Math.max(min, Math.sqrt(idealChars / len));
+  return Math.max(Math.max(min, 0.6), Math.sqrt(idealChars / len));
 }
 
 function fitLinear(text: string, idealChars: number, min = 0.35) {
@@ -160,12 +152,22 @@ function fontStack(name: string, fallback: string) {
   return `'${name}', ${fallback === "serif" ? "Georgia, 'Times New Roman', serif" : "system-ui, -apple-system, 'Segoe UI', Arial, sans-serif"}`;
 }
 
+const OBJECT_POSITION: Record<ImageDisplay["align"], string> = { left: "0% 50%", center: "50% 50%", right: "100% 50%" };
+
+/** Estilo inline da <img> recortada: "mostrar inteira" e o lado mantido no recorte. */
+function imgStyle(display: ImageDisplay) {
+  const parts: string[] = [];
+  if (display.fit === "contain") parts.push("object-fit:contain");
+  if (display.align !== "center") parts.push(`object-position:${OBJECT_POSITION[display.align]}`);
+  return parts.length ? ` style="${parts.join(";")}"` : "";
+}
+
 // ——— contexto comum ———
 
 interface Ctx {
   data: ProposalData;
   embed: boolean;
-  total: number;
+  cta: boolean;
   clientDisplay: string;
   brandSmall: string;
   brandLarge: string;
@@ -177,28 +179,20 @@ function brand(data: ProposalData, large: boolean) {
   return `<span class="wm">${e(data.company.name || (large ? "Sua empresa" : ""))}</span>`;
 }
 
-function frame(ctx: Ctx, page: ProposalPage, index: number, body: string, bodyClass = "") {
-  // Bloco livre: o texto pequeno do bloco (ou o título curto); o destaque fica sem rótulo para não repetir a frase.
-  const label =
-    page.kind === "custom"
-      ? page.block.kicker || (page.block.style === "highlight" || page.block.title.length > 40 ? "" : page.block.title)
-      : SECTION_LABEL[page.kind];
-  return `<div class="frame">
-<header class="sh"><span class="sh-brand">${ctx.brandSmall}</span><span class="sh-label"><b>${pad(index + 1)}</b>${e(label)}</span></header>
-<div class="body ${bodyClass}">${body}</div>
-<footer class="sf"><span>${ctx.clientDisplay ? `Proposta para ${e(ctx.clientDisplay)}` : e(ctx.data.client.title)}</span><span>${pad(index + 1)} / ${pad(ctx.total)}</span></footer>
-</div>`;
-}
-
 function checks(items: string[]) {
   const list = items.map((item) => item.trim()).filter(Boolean);
   if (!list.length) return "";
   return `<ul class="checks">${list.map((item) => `<li><i class="ck">${CHECK_SVG}</i><span>${e(item)}</span></li>`).join("")}</ul>`;
 }
 
-// ——— páginas ———
+/** Botão de aceite (a página pública troca o estado via postMessage: aceita, desabilitada...). */
+function acceptButton(extraClass = "") {
+  return `<button type="button" class="btn-accept${extraClass ? ` ${extraClass}` : ""}" data-accept><i>${CHECK_SVG}</i><span class="lbl">Aceitar proposta</span></button>`;
+}
 
-function coverSlide(ctx: Ctx) {
+// ——— seções ———
+
+function coverSection(ctx: Ctx) {
   const { client, company } = ctx.data;
   const title = client.title.trim() || "Proposta Comercial";
   const endsWithPunct = /[.!?…]$/.test(title);
@@ -214,6 +208,7 @@ function coverSlide(ctx: Ctx) {
 <div class="cv-for"><span>Preparada para</span><strong>${e(forName || (ctx.embed ? "Nome do cliente" : "—"))}</strong>${attention ? `<em>${e(attention)}</em>` : ""}</div>
 <div class="cv-meta">${date ? `<div><span>Data</span><strong>${e(date)}</strong></div>` : ""}${client.validity.trim() ? `<div><span>Validade</span><strong>${e(client.validity)}</strong></div>` : ""}</div>
 </div>
+<a class="cv-next" href="#s-1" aria-label="Ver a proposta"><span>Role para ver</span><i></i></a>
 </div>`;
 }
 
@@ -231,18 +226,38 @@ ${metrics.length ? `<div class="metrics m-${metrics.length}${metrics.length > 4 
 
 function structureBody(ctx: Ctx) {
   const { structure } = ctx.data;
-  const images = structure.images.map(safeImage).filter(Boolean).slice(0, 6);
-  const cells = images.length
-    ? images.map((src, i) => `<div class="ph" data-i="IMG_${pad(i + 1)}"><img src="${src}" alt=""></div>`).join("")
-    : '<div class="ph empty"></div><div class="ph empty"></div><div class="ph empty"></div>';
-  if (!images.length && !ctx.embed) {
+  const items = structure.images
+    .map((src, index) => ({ src: safeImage(src), display: structure.imageDisplays[index] || DEFAULT_IMAGE_DISPLAY }))
+    .filter((item) => item.src)
+    .slice(0, 6);
+  if (!items.length && !ctx.embed) {
     return `<div class="st solo"><div class="st-head"><p class="kicker">Estrutura</p><h2 class="h-xl"${styleVar("--fit", fit(structure.title, 22))}>${e(structure.title)}</h2></div></div>`;
   }
-  return `<div class="st fill">
+  // Com alguma foto redimensionada, a galeria vira uma grade livre (cada foto na largura escolhida).
+  const free = items.some((item) => item.display.width > 0);
+  let gallery: string;
+  if (!items.length) {
+    gallery = '<div class="gallery g-3"><div class="ph empty"></div><div class="ph empty"></div><div class="ph empty"></div></div>';
+  } else if (free) {
+    gallery = `<div class="gallery free">${items
+      .map(({ src, display }, i) => {
+        const width = display.width || 50;
+        const natural = display.fit === "contain";
+        return `<div class="ph${natural ? " nat" : ""}${width <= 50 ? " half" : ""}${width >= 75 ? " wide" : ""}" style="--w:${width}" data-i="IMG_${pad(i + 1)}"><img src="${src}" alt="" loading="lazy"${
+          natural ? "" : imgStyle(display)
+        }></div>`;
+      })
+      .join("")}</div>`;
+  } else {
+    gallery = `<div class="gallery g-${items.length}">${items
+      .map(({ src, display }, i) => `<div class="ph" data-i="IMG_${pad(i + 1)}"><img src="${src}" alt="" loading="lazy"${imgStyle(display)}></div>`)
+      .join("")}</div>`;
+  }
+  return `<div class="st">
 <div class="st-head"><p class="kicker">Estrutura</p><h2 class="h2"${styleVar("--fit", fit(structure.title, 22))}>${e(structure.title)}</h2>${
-    !images.length && ctx.embed ? '<p class="hint">Envie fotos da sua estrutura na etapa 03.</p>' : ""
+    !items.length && ctx.embed ? '<p class="hint">Envie fotos da sua estrutura na etapa 03.</p>' : ""
   }</div>
-<div class="gallery g-${images.length || 3}">${cells}</div>
+${gallery}
 </div>`;
 }
 
@@ -258,27 +273,17 @@ function experienceBody(ctx: Ctx) {
 </div>`;
 }
 
-function objectivesBody(ctx: Ctx) {
-  const { objectives } = ctx.data;
-  const items = objectives.items.map((item) => item.trim()).filter(Boolean).slice(0, 12);
-  const listClass = items.length <= 3 ? "few" : items.length > 8 ? "many" : "";
-  return `<div class="ob">
-<div class="ob-head"><p class="kicker">Objetivo</p><h2 class="h2"${styleVar("--fit", fit(objectives.title, 40))}>${e(objectives.title)}</h2></div>
-<ol class="ob-list ${listClass}">${items.map((item, i) => `<li><span class="n">${pad(i + 1)}</span><span>${e(item)}</span></li>`).join("")}</ol>
-</div>`;
+function numberedList(items: string[]) {
+  const list = items.map((item) => item.trim()).filter(Boolean).slice(0, 12);
+  const listClass = list.length <= 3 ? "few" : list.length > 8 ? "many" : "";
+  return `<ol class="ob-list ${listClass}">${list.map((item, i) => `<li><span class="n">${pad(i + 1)}</span><span>${e(item)}</span></li>`).join("")}</ol>`;
 }
 
-function portfolioIntroBody(ctx: Ctx, total: number) {
-  const { portfolioIntro } = ctx.data;
-  return `<div class="pi">
-${portfolioIntro.eyebrow.trim() ? `<p class="kicker">${e(portfolioIntro.eyebrow)}</p>` : ""}
-<h2 class="h-xl"${styleVar("--fit", fit(portfolioIntro.title, 22))}>${e(portfolioIntro.title)}</h2>
-${portfolioIntro.text.trim() ? `<p class="lead">${nl(portfolioIntro.text)}</p>` : ""}
-${total
-    ? `<p class="pi-count"><i>${PLAY_SVG}</i>${total} ${total === 1 ? "trabalho" : "trabalhos"} a seguir</p>`
-    : ctx.embed
-      ? '<p class="hint">Adicione vídeos (link do Google Drive ou arquivo enviado) na etapa 06.</p>'
-      : ""}
+function objectivesBody(ctx: Ctx) {
+  const { objectives } = ctx.data;
+  return `<div class="ob">
+<div class="ob-head"><p class="kicker">Objetivo</p><h2 class="h2"${styleVar("--fit", fit(objectives.title, 40))}>${e(objectives.title)}</h2></div>
+${numberedList(objectives.items)}
 </div>`;
 }
 
@@ -295,12 +300,22 @@ function videoCard(video: PortfolioVideo) {
 </button>`;
 }
 
-function portfolioBody(ctx: Ctx, page: Extract<ProposalPage, { kind: "portfolio" }>) {
-  const first = page.videos[0]?.number || 1;
-  const last = page.videos[page.videos.length - 1]?.number || first;
-  return `<div class="pf fill">
-<div class="pf-head"><h3>${e(ctx.data.portfolioIntro.title)}</h3><span>${pad(first)}${last !== first ? `–${pad(last)}` : ""} de ${pad(page.total)}</span></div>
-<div class="videos v-${page.videos.length}">${page.videos.map(videoCard).join("")}</div>
+function portfolioBody(ctx: Ctx, videos: PortfolioVideo[]) {
+  const { portfolioIntro } = ctx.data;
+  const total = videos.length;
+  const cols = total === 1 ? "v-1" : total === 2 || total === 4 ? "v-2" : "v-3";
+  return `<div class="pf">
+<div class="pf-head"><div class="pi">${portfolioIntro.eyebrow.trim() ? `<p class="kicker">${e(portfolioIntro.eyebrow)}</p>` : ""}<h2 class="h-xl"${styleVar(
+    "--fit",
+    fit(portfolioIntro.title, 22),
+  )}>${e(portfolioIntro.title)}</h2>${portfolioIntro.text.trim() ? `<p class="lead">${nl(portfolioIntro.text)}</p>` : ""}</div>${
+    total ? `<p class="pi-count"><i>${PLAY_SVG}</i>${total} ${total === 1 ? "trabalho" : "trabalhos"}</p>` : ""
+  }</div>
+${total
+    ? `<div class="videos ${cols}">${videos.map(videoCard).join("")}</div>`
+    : ctx.embed
+      ? '<p class="hint">Adicione vídeos (link do Google Drive ou arquivo enviado) na etapa 06.</p>'
+      : ""}
 </div>`;
 }
 
@@ -314,7 +329,7 @@ function priceBox(label: string, value: string, bill: string, payment: string, n
   }${extra ? `<div class="price-extra">${extra}</div>` : ""}</div>`;
 }
 
-function investmentSingleBody(ctx: Ctx) {
+function investmentSingle(ctx: Ctx) {
   const { single } = ctx.data.investment;
   return `<div class="inv">
 <div class="inv-info"><p class="kicker">Investimento</p><h2 class="h2"${styleVar("--fit", fit(single.name, 24))}>${e(single.name)}</h2>${
@@ -324,8 +339,8 @@ ${priceBox("Investimento", single.value, BILLING_SUFFIX[single.billing] || "", s
 </div>`;
 }
 
-function packageBody(ctx: Ctx, pkg: ProposalPackage, number: number, total: number) {
-  return `<div class="inv">
+function packageRow(pkg: ProposalPackage, number: number, total: number) {
+  return `<div class="inv pk-row">
 <div class="inv-info"><p class="kicker">${e(pkg.name || `Plano ${pad(number)}`)} · ${number} de ${total}</p><h2 class="h2"${styleVar("--fit", fit(pkg.title, 24))}>${e(pkg.title)}</h2>${
     pkg.description.trim() ? `<p class="lead">${nl(pkg.description)}</p>` : ""
   }${checks(pkg.items)}</div>
@@ -333,23 +348,34 @@ ${priceBox("Investimento", pkg.value, "", pkg.payment, pkg.note)}
 </div>`;
 }
 
-function packagesGridBody(ctx: Ctx, page: Extract<ProposalPage, { kind: "packagesGrid" }>) {
-  const cards = page.packages
-    .map(
-      (pkg) => `<article class="pkg"><span class="pkg-name">${e(pkg.name || `Plano ${pad(pkg.number)}`)}</span><h3>${e(pkg.title)}</h3>${
-        pkg.description.trim() ? `<p class="d">${nl(pkg.description)}</p>` : ""
-      }${checks(pkg.items)}<div class="pkg-price"><strong>${moneyHtml(pkg.value)}</strong>${pkg.payment.trim() ? `<span>${e(pkg.payment)}</span>` : ""}${
-        pkg.note.trim() ? `<p class="note">${e(pkg.note)}</p>` : ""
-      }</div></article>`,
-    )
-    .join("");
-  const total = ctx.data.investment.packages.length;
-  return `<div class="pk fill">
-<div class="pk-head"><div><p class="kicker">Investimento</p><h2 class="h2">Opções de investimento</h2></div><span>${
-    page.parts > 1 ? `Parte ${page.part} de ${page.parts} · ` : ""
-  }${total} ${total === 1 ? "opção" : "opções"}</span></div>
-<div class="pk-grid n-${page.packages.length}">${cards}</div>
-</div>`;
+function packageCard(pkg: ProposalPackage, number: number) {
+  return `<article class="pkg"><span class="pkg-name">${e(pkg.name || `Plano ${pad(number)}`)}</span><h3>${e(pkg.title)}</h3>${
+    pkg.description.trim() ? `<p class="d">${nl(pkg.description)}</p>` : ""
+  }${checks(pkg.items)}<div class="pkg-price"><strong>${moneyHtml(pkg.value)}</strong>${pkg.payment.trim() ? `<span>${e(pkg.payment)}</span>` : ""}${
+    pkg.note.trim() ? `<p class="note">${e(pkg.note)}</p>` : ""
+  }</div></article>`;
+}
+
+function investmentBody(ctx: Ctx) {
+  const { investment } = ctx.data;
+  const packages = investment.packages;
+  let body: string;
+  if (investment.mode === "single" || packages.length === 0) {
+    body = investmentSingle(ctx);
+  } else {
+    const total = packages.length;
+    const head = `<div class="pk-head"><div><p class="kicker">Investimento</p><h2 class="h2">Opções de investimento</h2></div><span>${total} ${
+      total === 1 ? "opção" : "opções"
+    }</span></div>`;
+    body =
+      investment.packagesLayout === "separate"
+        ? `<div class="pk">${head}<div class="pk-rows">${packages.map((pkg, i) => packageRow(pkg, i + 1, total)).join("")}</div></div>`
+        : `<div class="pk">${head}<div class="pk-grid n-${Math.min(total, 3)}">${packages.map((pkg, i) => packageCard(pkg, i + 1)).join("")}</div></div>`;
+  }
+  const cta = ctx.cta
+    ? `<div class="inv-cta">${acceptButton()}<span>${ctx.data.client.validity.trim() ? `Proposta válida por ${e(ctx.data.client.validity)}.` : "Aceite direto por aqui."}</span></div>`
+    : "";
+  return body + cta;
 }
 
 function closingBody(ctx: Ctx) {
@@ -389,20 +415,36 @@ function customBody(ctx: Ctx, block: CustomBlock) {
     }</div>`;
   }
   if (block.style === "list") {
-    const items = block.items.map((item) => item.trim()).filter(Boolean).slice(0, 12);
-    const listClass = items.length <= 3 ? "few" : items.length > 8 ? "many" : "";
     return `<div class="ob cu-list"><div class="ob-head">${kicker}<h2 class="h2"${styleVar("--fit", fit(title, 34))}>${e(title)}</h2>${
       block.text.trim() ? `<p class="lead">${nl(block.text)}</p>` : ""
-    }</div><ol class="ob-list ${listClass}">${items.map((item, i) => `<li><span class="n">${pad(i + 1)}</span><span>${e(item)}</span></li>`).join("")}</ol></div>`;
+    }</div>${numberedList(block.items)}</div>`;
   }
   if (block.style === "image") {
     const src = safeImage(block.image);
-    const media = src
-      ? `<div class="ph"><img src="${src}" alt="${e(block.title)}"></div>`
-      : `<div class="ph empty">${ctx.embed ? '<p class="hint">Envie uma imagem em “Páginas e blocos”.</p>' : ""}</div>`;
-    return `<div class="cu cu-img fill"><div class="cu-copy">${kicker}<h2 class="h2"${styleVar("--fit", fit(title, 28))}>${e(title)}</h2>${
+    const display = block.imageDisplay || DEFAULT_IMAGE_DISPLAY;
+    const natural = display.fit === "contain";
+    const copy = `<div class="cu-copy">${kicker}<h2 class="h2"${styleVar("--fit", fit(title, 28))}>${e(title)}</h2>${
       block.text.trim() ? `<p class="lead">${nl(block.text)}</p>` : ""
-    }</div>${media}</div>`;
+    }</div>`;
+    if (!src) {
+      return `<div class="cu cu-img">${copy}<div class="ph empty">${ctx.embed ? '<p class="hint">Envie uma imagem em “Páginas e blocos”.</p>' : ""}</div></div>`;
+    }
+    // Tamanho automático: texto ao lado da foto (como sempre foi).
+    if (!display.width) {
+      return `<div class="cu cu-img">${copy}<div class="ph${natural ? " nat" : ""}"><img src="${src}" alt="${e(block.title)}" loading="lazy"${
+        natural ? "" : imgStyle(display)
+      }></div></div>`;
+    }
+    const figClass = [
+      "cu-fig",
+      `al-${display.align}`,
+      display.width >= 100 ? "bleed" : "",
+      display.width >= 75 ? "wide" : "",
+      natural ? "nat" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    return `<div class="cu cu-sized">${copy}<figure class="${figClass}" style="--w:${display.width}"><img src="${src}" alt="${e(block.title)}" loading="lazy"></figure></div>`;
   }
   const paragraphs = block.text
     .split(/\n{2,}/)
@@ -410,74 +452,83 @@ function customBody(ctx: Ctx, block: CustomBlock) {
     .filter(Boolean)
     .map((part) => `<p>${nl(part)}</p>`)
     .join("");
-  return `<div class="cu cu-text"><div>${kicker}<h2 class="h2"${styleVar("--fit", fit(title, 30))}>${e(title)}</h2></div><div class="cu-prose"${styleVar(
-    "--fitt",
-    fit(block.text, 700, 0.6),
-  )}>${paragraphs}</div></div>`;
+  return `<div class="cu cu-text"><div>${kicker}<h2 class="h2"${styleVar("--fit", fit(title, 30))}>${e(title)}</h2></div><div class="cu-prose">${paragraphs}</div></div>`;
 }
 
-function renderSlide(ctx: Ctx, page: ProposalPage, index: number, active: boolean) {
-  const cls = `slide k-${page.kind} sch-${SCHEME_BOLD[page.kind]}${active ? " active" : ""}`;
+function renderSection(ctx: Ctx, page: ProposalPage, index: number, alt: boolean) {
+  const cls = `sec k-${page.kind} sch-${SCHEME_BOLD[page.kind]}${index === 0 ? " hero" : ""}${alt ? " alt" : ""}${
+    page.kind === "custom" ? ` cu-${page.block.style}` : ""
+  }`;
   const deco = '<i class="deco deco-a"></i><i class="deco deco-b"></i>';
-  let inner = "";
+  if (page.kind === "cover") return `<section class="${cls}" id="s-${index}" data-i="${index}">${deco}${coverSection(ctx)}</section>`;
+  let body = "";
   switch (page.kind) {
-    case "cover":
-      inner = coverSlide(ctx);
-      break;
     case "company":
-      inner = frame(ctx, page, index, companyBody(ctx));
+      body = companyBody(ctx);
       break;
     case "structure":
-      inner = frame(ctx, page, index, structureBody(ctx));
+      body = structureBody(ctx);
       break;
     case "experience":
-      inner = frame(ctx, page, index, experienceBody(ctx));
+      body = experienceBody(ctx);
       break;
     case "objectives":
-      inner = frame(ctx, page, index, objectivesBody(ctx));
-      break;
-    case "portfolioIntro":
-      inner = frame(ctx, page, index, portfolioIntroBody(ctx, page.total));
+      body = objectivesBody(ctx);
       break;
     case "portfolio":
-      inner = frame(ctx, page, index, portfolioBody(ctx, page));
+      body = portfolioBody(ctx, page.videos);
       break;
-    case "investmentSingle":
-      inner = frame(ctx, page, index, investmentSingleBody(ctx));
-      break;
-    case "package":
-      inner = frame(ctx, page, index, packageBody(ctx, page.pkg, page.number, page.total));
-      break;
-    case "packagesGrid":
-      inner = frame(ctx, page, index, packagesGridBody(ctx, page));
+    case "investment":
+      body = investmentBody(ctx);
       break;
     case "custom":
-      inner = frame(ctx, page, index, customBody(ctx, page.block));
+      body = customBody(ctx, page.block);
       break;
     case "closing":
-      inner = frame(ctx, page, index, closingBody(ctx));
+      body = closingBody(ctx);
       break;
   }
-  return `<section class="${cls}" data-i="${index}">${deco}${inner}</section>`;
+  return `<section class="${cls}" id="s-${index}" data-i="${index}">${deco}<div class="wrap">${body}</div></section>`;
+}
+
+/** Faixa final com o aceite (só na página pública). */
+function ctaSection(ctx: Ctx) {
+  const { client, company } = ctx.data;
+  const sender = company.name.trim() || ctx.data.closing.company.trim();
+  return `<section class="lp-cta"><div class="wrap">
+<div><p class="kicker">Tudo certo?</p><h2 class="h2">Aceite a proposta${ctx.clientDisplay ? ` para ${e(ctx.clientDisplay)}` : ""}.</h2>
+<p class="lead">O aceite fica registrado${sender ? ` para ${e(sender)}` : ""} e o próximo passo é combinado com você.${
+    client.validity.trim() ? ` Proposta válida por ${e(client.validity)}.` : ""
+  }</p></div>
+<div class="lp-cta-act">${acceptButton("lg")}</div>
+</div></section>`;
 }
 
 // ——— script do documento ———
 
-function script(embed: boolean, start: number) {
+function script(embed: boolean, start: number, scrollY: number | null) {
   return `(function(){
-var EMBED=${embed ? "true" : "false"},i=${start};
-var FLOWQ=window.matchMedia('(max-width:900px),(orientation:portrait) and (max-width:1100px)');
-function flow(){return !EMBED&&FLOWQ.matches}
-var slides=[].slice.call(document.querySelectorAll('.slide')),n=slides.length;
-var stage=document.getElementById('stage'),deck=document.getElementById('deck');
-var cnt=document.getElementById('cnt'),prev=document.getElementById('prev'),next=document.getElementById('next');
+var EMBED=${embed ? "true" : "false"},START=${start},SY=${scrollY === null ? "null" : Math.max(0, Math.round(scrollY))};
+var secs=[].slice.call(document.querySelectorAll('.sec[data-i]')),n=secs.length,cur=-1,lock=-1,lockT=0,ticking=false;
+var topBar=document.getElementById('lp-top'),hero=secs[0],standalone=window.parent===window;
+function report(k){if(EMBED){try{parent.postMessage({type:'noma-proposal-slide',index:k,total:n,y:window.scrollY||0},'*')}catch(e){}}
+else if(standalone){try{history.replaceState(null,'',k?'#'+(k+1):location.pathname+location.search)}catch(e){}}}
+function current(){var y=window.innerHeight*0.35,k=0;for(var j=0;j<n;j++){if(secs[j].getBoundingClientRect().top<=y)k=j}
+var d=document.documentElement;if(window.innerHeight+(window.scrollY||0)>=d.scrollHeight-2)k=n-1;return k}
+function update(){ticking=false;if(topBar&&hero)topBar.classList.toggle('on',hero.getBoundingClientRect().bottom<90);
+if(lock>=0)return;var k=current();if(k!==cur){cur=k;report(k)}else if(EMBED){report(k)}}
+window.addEventListener('scroll',function(){if(lock>=0){clearTimeout(lockT);lockT=setTimeout(function(){lock=-1},160)}
+if(!ticking){ticking=true;requestAnimationFrame(update)}},{passive:true});
+function go(k,smooth){k=Math.max(0,Math.min(n-1,k));if(!secs[k])return;lock=k;cur=k;
+var top=secs[k].getBoundingClientRect().top+(window.scrollY||0);window.scrollTo({top:k?top:0,behavior:smooth?'smooth':'auto'});
+clearTimeout(lockT);lockT=setTimeout(function(){lock=-1;update()},smooth?900:80)}
+window.addEventListener('message',function(ev){var m=ev.data;if(!m||typeof m!=='object')return;
+if(m.type==='noma-proposal-goto'&&typeof m.index==='number'){if(m.index!==cur)go(m.index,true)}
+else if(m.type==='noma-proposal-cta'){setCta(m)}});
+function setCta(st){var done=st.state==='accepted';document.body.classList.toggle('cta-done',done);
+[].forEach.call(document.querySelectorAll('[data-accept]'),function(b){b.disabled=st.state!=='open';b.classList.toggle('is-done',done);
+var l=b.querySelector('.lbl');if(l)l.textContent=done&&st.label?st.label:'Aceitar proposta';if(st.title)b.title=st.title;else b.removeAttribute('title')})}
 var player=document.getElementById('player'),frameEl=player.querySelector('iframe'),openLink=document.getElementById('pl-open');
-function pad(v){return (v<10?'0':'')+v}
-function fit(){var w=deck.clientWidth,h=deck.clientHeight;var s=Math.min(w/1280,h/720);if(!EMBED)s*=0.96;stage.style.transform='translate(-50%,-50%) scale('+s+')'}
-function go(k,silent){i=Math.max(0,Math.min(n-1,k));for(var j=0;j<n;j++){slides[j].classList.toggle('active',j===i)}
-if(cnt)cnt.textContent=pad(i+1)+' / '+pad(n);if(prev)prev.disabled=i===0;if(next)next.disabled=i===n-1;
-if(EMBED){if(!silent)try{parent.postMessage({type:'noma-proposal-slide',index:i,total:n},'*')}catch(e){}}
-else{try{history.replaceState(null,'','#'+(i+1))}catch(e){}}}
 var vid=player.querySelector('video'),plBox=player.querySelector('.pl-box');
 function srcEl(u,t){var s=document.createElement('source');s.src=u;if(t)s.type=t;return s}
 function openUpload(el){closeVideo();var u=el.getAttribute('data-upload'),o=el.getAttribute('data-original');
@@ -486,20 +537,16 @@ openLink.href=o||u;openLink.textContent='Abrir vídeo em nova aba ↗';plBox.cla
 try{var pr=vid.play();if(pr&&pr.catch)pr.catch(function(){})}catch(e){}}
 function openVideo(id){plBox.classList.remove('is-upload');openLink.textContent='Abrir no Google Drive ↗';frameEl.src='https://drive.google.com/file/d/'+encodeURIComponent(id)+'/preview';openLink.href='https://drive.google.com/file/d/'+encodeURIComponent(id)+'/view';player.classList.add('open')}
 function closeVideo(){player.classList.remove('open');frameEl.src='about:blank';vid.pause();while(vid.firstChild)vid.removeChild(vid.firstChild);vid.removeAttribute('poster');vid.load()}
-document.addEventListener('click',function(ev){var t=ev.target;var up=t&&t.closest?t.closest('[data-upload]'):null;if(up){ev.preventDefault();openUpload(up);return}
-var v=t&&t.closest?t.closest('[data-video]'):null;if(v){ev.preventDefault();openVideo(v.getAttribute('data-video'));return}
-if(t===player||(t.closest&&t.closest('[data-close]'))){closeVideo()}});
-document.addEventListener('keydown',function(ev){if(player.classList.contains('open')){if(ev.key==='Escape')closeVideo();return}
-if(flow())return;var k=ev.key;if(k==='ArrowRight'||k==='PageDown'||k===' '){ev.preventDefault();go(i+1)}else if(k==='ArrowLeft'||k==='PageUp'){ev.preventDefault();go(i-1)}else if(k==='Home'){go(0)}else if(k==='End'){go(n-1)}});
-var tx=null;document.addEventListener('touchstart',function(ev){tx=ev.touches[0].clientX},{passive:true});
-document.addEventListener('touchend',function(ev){if(tx===null||flow())return;var dx=ev.changedTouches[0].clientX-tx;if(Math.abs(dx)>50)go(i+(dx<0?1:-1));tx=null});
-if(prev)prev.onclick=function(){go(i-1)};if(next)next.onclick=function(){go(i+1)};
-var fs=document.getElementById('fs');if(fs)fs.onclick=function(){var d=document.documentElement;if(document.fullscreenElement){document.exitFullscreen()}else if(d.requestFullscreen){d.requestFullscreen()}};
-window.addEventListener('message',function(ev){var m=ev.data;if(m&&m.type==='noma-proposal-goto'&&typeof m.index==='number')go(m.index,true)});
-window.addEventListener('resize',fit);
-if(!EMBED&&location.hash){var h=parseInt(location.hash.slice(1),10);if(h>0)i=h-1}
-fit();go(i,false);
-if(flow()&&i>0&&slides[i])slides[i].scrollIntoView();
+document.addEventListener('click',function(ev){var t=ev.target;if(!t||!t.closest)return;
+var acc=t.closest('[data-accept]');if(acc){ev.preventDefault();if(!acc.disabled){try{parent.postMessage({type:'noma-proposal-accept'},'*')}catch(e){}}return}
+var nx=t.closest('.cv-next');if(nx){ev.preventDefault();go(1,true);return}
+var up=t.closest('[data-upload]');if(up){ev.preventDefault();openUpload(up);return}
+var v=t.closest('[data-video]');if(v){ev.preventDefault();openVideo(v.getAttribute('data-video'));return}
+if(t===player||t.closest('[data-close]')){closeVideo()}});
+document.addEventListener('keydown',function(ev){if(player.classList.contains('open')&&ev.key==='Escape')closeVideo()});
+if(standalone&&!EMBED&&location.hash){var h=parseInt(location.hash.slice(1),10);if(h>0)START=h-1}
+function first(){if(SY!==null){window.scrollTo(0,SY);cur=current()}else if(START>0){go(START,false)}else{cur=0}update()}
+if(document.readyState==='complete')first();else window.addEventListener('load',first);
 requestAnimationFrame(function(){requestAnimationFrame(function(){document.body.classList.remove('noanim')})});
 })();`;
 }
@@ -508,13 +555,15 @@ requestAnimationFrame(function(){requestAnimationFrame(function(){document.body.
 
 export function renderProposalHtml(data: ProposalData, options: RenderOptions = {}): string {
   const embed = Boolean(options.embed);
+  const cta = Boolean(options.cta);
   const pages = buildPages(data);
   const start = Math.max(0, Math.min(pages.length - 1, Math.floor(options.start || 0)));
+  const scrollY = typeof options.scrollY === "number" && Number.isFinite(options.scrollY) ? options.scrollY : null;
   const clientDisplay = data.client.company.trim() || data.client.name.trim();
   const ctx: Ctx = {
     data,
     embed,
-    total: pages.length,
+    cta,
     clientDisplay,
     brandSmall: brand(data, false),
     brandLarge: brand(data, true),
@@ -533,6 +582,7 @@ export function renderProposalHtml(data: ProposalData, options: RenderOptions = 
   const onAccent = lightAccent ? "#111111" : "#FFFFFF";
   const inkLight = lum > 0.4 ? mix(rgb, 0, 0.45) : accent;
   const inkDark = lum < 0.06 ? mix(rgb, 255, 0.5) : accent;
+  const logoScale = Math.min(2.5, Math.max(0.5, (data.company.logoScale || 100) / 100));
 
   const vars = `:root{--accent:${accent};--accent-rgb:${rgb.join(",")};--on-accent:${onAccent};--on-accent-muted:${
     lightAccent ? "rgba(17,17,17,.66)" : "rgba(255,255,255,.74)"
@@ -541,31 +591,47 @@ export function renderProposalHtml(data: ProposalData, options: RenderOptions = 
   };--ink-light:${inkLight};--ink-dark:${inkDark};--tf:${fontStack(titleFont, titleSpec.fallback)};--bf:${fontStack(
     bodyFont,
     BODY_FONTS[bodyFont].fallback,
-  )};--tw:${titleWeight}}`;
+  )};--tw:${titleWeight};--ls:${logoScale.toFixed(2)}}`;
 
   const pageLight = template === "light" || template === "editorial" || template === "studio";
   const docTitle = clientDisplay ? `${data.client.title || "Proposta"} — ${clientDisplay}` : data.client.title || "Proposta";
 
-  const slides = pages.map((page, index) => renderSlide(ctx, page, index, index === start)).join("\n");
+  // Fundo alternado entre as seções (o Bold já alterna pelos esquemas de cor; o investimento tem fundo próprio).
+  let count = 0;
+  const sections = pages
+    .map((page, index) => {
+      const alt = index > 0 && template !== "bold" && page.kind !== "investment" && count % 2 === 1;
+      if (index > 0) count += 1;
+      return renderSection(ctx, page, index, alt);
+    })
+    .join("\n");
+
+  const forLine = clientDisplay ? `Proposta para ${e(clientDisplay)}` : e(data.client.title || "Proposta");
+  const date = longDate(data.client.date);
 
   return `<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${e(docTitle)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="${e(fontHref(titleFont, bodyFont))}">
 <style>${vars}${BASE_CSS}${TEMPLATE_CSS[template]}${PLAYER_VIDEO_CSS}</style>
 </head>
-<body class="tpl-${template} noanim${embed ? " embed" : ""}${pageLight ? " page-light" : ""}">
-<div id="deck"><div id="stage">
-${slides}
-</div></div>
-${embed ? "" : `<nav id="nav"><button type="button" id="prev">← Anterior</button><span class="cnt" id="cnt"></span><button type="button" id="next">Próxima →</button><button type="button" class="fs" id="fs" title="Tela cheia">Tela cheia</button></nav>`}
+<body class="tpl-${template} noanim${embed ? " embed" : ""}${cta ? " has-cta" : ""}${pageLight ? " page-light" : ""}">
+<header class="lp-top" id="lp-top"><div class="lp-top-in"><span class="lp-brand">${ctx.brandSmall}</span><span class="lp-for">${forLine}</span>${
+    cta ? acceptButton("sm") : ""
+  }</div></header>
+<main>
+${sections}
+${cta ? ctaSection(ctx) : ""}
+</main>
+<footer class="lp-foot"><div class="wrap"><span class="lp-brand">${ctx.brandSmall}</span><span>${forLine}${date ? ` · ${e(date)}` : ""}</span></div></footer>
+${cta ? `<div class="lp-bar">${acceptButton("block")}</div>` : ""}
 <div id="player" role="dialog" aria-modal="true" aria-label="Vídeo"><div class="pl-box"><div class="pl-bar"><a id="pl-open" href="#" target="_blank" rel="noopener">Abrir no Google Drive ↗</a><button type="button" data-close>Fechar ✕</button></div><iframe title="Vídeo do Google Drive" allow="autoplay; fullscreen" allowfullscreen></iframe><video controls playsinline preload="metadata"></video></div></div>
-<script>${script(embed, start)}</script>
+<script>${script(embed, start, scrollY)}</script>
 </body>
 </html>`;
 }

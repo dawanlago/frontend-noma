@@ -165,8 +165,8 @@ export function briefingPrintCss(color: string) {
   .eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: ${safe}; margin: 0 0 4px; text-align: left; }
   h1 { text-align: left; font-size: 22px; margin: 0 0 4px; }
   .progress { font-size: 11px; color: #666; margin: 0; text-align: left; }
-  section { break-inside: avoid; margin-top: 16px; }
-  h2 { font-size: 11px; color: ${safe}; margin: 0 0 6px; }
+  section { break-inside: avoid; margin-top: 22px; }
+  h2 { font-size: 11px; color: ${safe}; margin: 0 0 8px; }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid #e6e8ec; font-size: 12px; }
   th { width: 34%; color: #555; font-weight: 600; background: #f7f8fa; }

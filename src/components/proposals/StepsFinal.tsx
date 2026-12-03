@@ -279,11 +279,11 @@ export function PreviewStep({ data, pages, onGoToSlide, onDownload, onOpenFull }
     <div className="space-y-5">
       <div>
         <p className="text-lg font-semibold text-charcoal">
-          Sua proposta possui {pages.length} {pages.length === 1 ? "página" : "páginas"}
+          Sua proposta possui {pages.length} {pages.length === 1 ? "seção" : "seções"}
         </p>
         <div className="mt-2 flex flex-wrap gap-2">
           <span className="chip bg-tan/10 text-tan">Layout {TEMPLATE_NAMES[data.identity.template]}</span>
-          <span className="chip bg-charcoal/[0.06] text-charcoal/70">{pages.length} páginas</span>
+          <span className="chip bg-charcoal/[0.06] text-charcoal/70">Landing page · {pages.length} seções</span>
           <span className="chip bg-sage/10 text-sage">
             {videos} {videos === 1 ? "trabalho" : "trabalhos"}
           </span>
@@ -305,12 +305,11 @@ export function PreviewStep({ data, pages, onGoToSlide, onDownload, onOpenFull }
             >
               <span className="font-mono text-xs text-charcoal/40">{String(index + 1).padStart(2, "0")}</span>
               <span className="font-medium text-charcoal">{PAGE_LABELS[page.kind]}</span>
-              {page.kind === "portfolio" && page.parts > 1 ? (
+              {page.kind === "portfolio" && page.videos.length ? (
                 <span className="text-xs text-charcoal/45">
-                  {page.part}/{page.parts}
+                  {page.videos.length} {page.videos.length === 1 ? "vídeo" : "vídeos"}
                 </span>
               ) : null}
-              {page.kind === "package" ? <span className="truncate text-xs text-charcoal/45">{page.pkg.name}</span> : null}
               {page.kind === "custom" ? (
                 <span className="truncate text-xs text-charcoal/45">{page.block.title || page.block.kicker}</span>
               ) : null}
@@ -328,9 +327,9 @@ export function PreviewStep({ data, pages, onGoToSlide, onDownload, onOpenFull }
       <div className="rounded-2xl border border-sage/25 bg-gradient-to-br from-sage/10 to-transparent p-5">
         <p className="text-base font-semibold text-charcoal">Pronto para enviar</p>
         <p className="mt-1 text-sm leading-6 text-charcoal/60">
-          O arquivo HTML abre em qualquer navegador, no computador ou no celular. Envie por WhatsApp ou e-mail — o cliente
-          navega pelas páginas com as setas e assiste aos vídeos direto na proposta. Para PDF, abra o arquivo e use
-          Imprimir → Salvar como PDF.
+          A proposta é uma landing page: abre em qualquer navegador, no computador ou no celular, e o cliente rola pelas
+          seções e assiste aos vídeos direto nela. Pelo link para o cliente, ele também aceita a proposta ali mesmo. Para
+          PDF, abra o arquivo e use Imprimir → Salvar como PDF.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" className="btn-primary" onClick={onDownload}>

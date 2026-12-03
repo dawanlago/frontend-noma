@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from "react";
 import dynamic from "next/dynamic";
 import Head from "next/head";
+import { useRouter } from "next/router";
 import { HiOutlineDocumentText, HiOutlinePencilSquare, HiOutlinePlus, HiOutlineTrash } from "react-icons/hi2";
+import NoteDemandsPanel from "@/components/notes/NoteDemandsPanel";
 import PageHeader from "@/components/ui/PageHeader";
 import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
@@ -67,6 +69,7 @@ function NoteItem({
 
 export default function NotesPage() {
   const { user } = useAuth();
+  const router = useRouter();
   const { data: users } = useAsyncData(() => resources.users.list());
   const [groups, setGroups] = useState<NoteGroup[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
@@ -95,6 +98,12 @@ export default function NotesPage() {
       .catch((err) => setError(apiError(err, "Não foi possível carregar as anotações.")))
       .finally(() => setIsLoading(false));
   }, []);
+
+  // /anotacoes?nota=<id> (link nas atividades criadas a partir de uma ata) abre a anotação.
+  const linkedNote = typeof router.query.nota === "string" ? router.query.nota : "";
+  useEffect(() => {
+    if (linkedNote && notes.some((note) => note._id === linkedNote)) setSelectedId(linkedNote);
+  }, [linkedNote, notes.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mine = useMemo(() => notes.filter((note) => note.ownerId === user?._id), [notes, user?._id]);
   const sharedWithMe = useMemo(() => notes.filter((note) => note.ownerId !== user?._id), [notes, user?._id]);
@@ -451,6 +460,16 @@ export default function NotesPage() {
                   </button>
                 </div>
               ) : null}
+              <NoteDemandsPanel
+                note={selected}
+                users={users || []}
+                currentUserId={user?._id || ""}
+                beforeExtract={async () => {
+                  flush();
+                  await queueRef.current;
+                }}
+                onNoteChange={replaceNote}
+              />
               <NoteEditor
                 key={`${selected._id}:${editorVersion}`}
                 // O editor nasce com o conteúdo salvo (o rascunho ainda é o da anotação anterior neste render).

@@ -64,6 +64,38 @@ export const CUSTOM_BLOCK_STYLES: { value: CustomBlockStyle; title: string; desc
   { value: "image", title: "Imagem", description: "Foto grande com título e legenda." },
 ];
 
+/** Recorte da foto: preenche o espaço cortando as bordas ou mostra a foto inteira. */
+export type ImageFit = "cover" | "contain";
+export type ImageAlign = "left" | "center" | "right";
+
+/**
+ * Como uma foto aparece na proposta. Documentos antigos não têm: valem os padrões
+ * (`width: 0` = tamanho automático do layout, `cover`, centro), que reproduzem o visual de antes.
+ */
+export interface ImageDisplay {
+  /** Largura em % da área de conteúdo (20–100). 0 = automático. */
+  width: number;
+  fit: ImageFit;
+  /** Nos blocos de imagem: posição da foto na linha. Na galeria: o lado mantido no recorte. */
+  align: ImageAlign;
+}
+
+export const DEFAULT_IMAGE_DISPLAY: ImageDisplay = { width: 0, fit: "cover", align: "center" };
+
+export const IMAGE_WIDTH_PRESETS: { value: number; label: string; title: string }[] = [
+  { value: 0, label: "Auto", title: "Tamanho automático do layout" },
+  { value: 33, label: "P", title: "Pequena (1/3 da largura)" },
+  { value: 50, label: "M", title: "Média (metade da largura)" },
+  { value: 75, label: "G", title: "Grande (3/4 da largura)" },
+  { value: 100, label: "Largura total", title: "Ocupa toda a largura" },
+];
+
+export const IMAGE_MIN_WIDTH = 20;
+
+/** Escala da logo em % do tamanho padrão. */
+export const LOGO_SCALE_MIN = 50;
+export const LOGO_SCALE_MAX = 250;
+
 export interface CustomBlock {
   id: string;
   style: CustomBlockStyle;
@@ -73,6 +105,8 @@ export interface CustomBlock {
   text: string;
   items: string[];
   image: string;
+  /** Tamanho, recorte e alinhamento da imagem (estilo "Imagem"). */
+  imageDisplay: ImageDisplay;
 }
 
 /** Ordem das páginas depois da capa: chaves de `SectionKey` ou `custom:<id>` dos blocos livres. */
@@ -93,9 +127,17 @@ export interface ProposalData {
     whatsapp: string;
     tagline: string;
     metrics: Metric[];
+    /** Tamanho da logo em % do padrão (100 = como antes). */
+    logoScale: number;
   };
   client: { name: string; company: string; title: string; date: string; validity: string };
-  structure: { enabled: boolean; title: string; images: string[] };
+  structure: {
+    enabled: boolean;
+    title: string;
+    images: string[];
+    /** Ajustes de cada foto, na mesma ordem de `images`. */
+    imageDisplays: ImageDisplay[];
+  };
   experience: { enabled: boolean; number: string; description: string; title: string; text: string };
   objectives: { title: string; items: string[] };
   portfolioIntro: { eyebrow: string; title: string; text: string };
@@ -247,9 +289,10 @@ export function defaultData(): ProposalData {
         { value: "4 anos", label: "no mercado" },
         { value: "+10 anos", label: "de experiência na área" },
       ],
+      logoScale: 100,
     },
     client: { name: "", company: "", title: "Proposta Comercial", date: todayISO(), validity: "7 dias" },
-    structure: { enabled: true, title: "Nosso escritório", images: [] },
+    structure: { enabled: true, title: "Nosso escritório", images: [], imageDisplays: [] },
     experience: {
       enabled: true,
       number: "+30",
@@ -302,7 +345,7 @@ export function defaultData(): ProposalData {
 }
 
 export function newCustomBlock(style: CustomBlockStyle): CustomBlock {
-  const base = { id: uid(), style, kicker: "", title: "", text: "", items: [] as string[], image: "" };
+  const base = { id: uid(), style, kicker: "", title: "", text: "", items: [] as string[], image: "", imageDisplay: { ...DEFAULT_IMAGE_DISPLAY } };
   if (style === "text") return { ...base, kicker: "Sobre o projeto", title: "Como vamos trabalhar", text: "Descreva aqui o projeto, a metodologia ou qualquer informação extra." };
   if (style === "highlight") return { ...base, title: "“Uma frase que resume a parceria.”", text: "Nome do cliente · Empresa" };
   if (style === "list") return { ...base, kicker: "Etapas", title: "Cronograma", items: ["Reunião de alinhamento", "Roteiro e pré-produção", "Gravação", "Edição e entrega"] };
@@ -341,6 +384,21 @@ export function sectionVisible(data: ProposalData, key: SectionKey): boolean {
 }
 
 type Loose = Record<string, unknown>;
+
+function num(value: unknown, fallback: number, min: number, max: number) {
+  return typeof value === "number" && Number.isFinite(value) ? Math.round(Math.min(max, Math.max(min, value))) : fallback;
+}
+
+/** Ajustes de imagem saneados (ausentes ou inválidos = padrão). */
+export function normalizeImageDisplay(value: unknown): ImageDisplay {
+  const raw = obj(value);
+  const width = num(raw.width, 0, 0, 100);
+  return {
+    width: width && width < IMAGE_MIN_WIDTH ? IMAGE_MIN_WIDTH : width,
+    fit: oneOf(raw.fit, ["cover", "contain"] as const, "cover"),
+    align: oneOf(raw.align, ["left", "center", "right"] as const, "center"),
+  };
+}
 
 function obj(value: unknown): Loose {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Loose) : {};
@@ -388,8 +446,10 @@ export function normalize(partial: Partial<ProposalData>): ProposalData {
       text: str(block.text, ""),
       items: strList(block.items, []),
       image: str(block.image, ""),
+      imageDisplay: normalizeImageDisplay(block.imageDisplay),
     };
   });
+  const structureImages = strList(structure.images, []).slice(0, MAX_STRUCTURE_IMAGES);
   const hidden = strList(layout.hidden, []).filter((key): key is SectionKey => (SECTION_KEYS as string[]).includes(key));
 
   const titleFont = oneOf(identity.titleFont, Object.keys(TITLE_FONTS), d.identity.titleFont);
@@ -407,6 +467,7 @@ export function normalize(partial: Partial<ProposalData>): ProposalData {
       metrics: Array.isArray(company.metrics)
         ? company.metrics.map((m) => ({ value: str(obj(m).value, ""), label: str(obj(m).label, "") }))
         : d.company.metrics,
+      logoScale: num(company.logoScale, 100, LOGO_SCALE_MIN, LOGO_SCALE_MAX),
     },
     client: {
       name: str(client.name, ""),
@@ -418,7 +479,10 @@ export function normalize(partial: Partial<ProposalData>): ProposalData {
     structure: {
       enabled: bool(structure.enabled, true),
       title: str(structure.title, d.structure.title),
-      images: strList(structure.images, []).slice(0, MAX_STRUCTURE_IMAGES),
+      images: structureImages,
+      imageDisplays: structureImages.map((_, index) =>
+        normalizeImageDisplay(Array.isArray(structure.imageDisplays) ? structure.imageDisplays[index] : undefined),
+      ),
     },
     experience: {
       enabled: bool(experience.enabled, true),

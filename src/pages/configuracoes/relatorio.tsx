@@ -76,7 +76,7 @@ export default function WeeklyReportSettingsPage() {
           <Field label="Dia">
             <Select value={String(form.weekday)} onChange={(value) => setForm({ ...form, weekday: Number(value) })} options={WEEKDAYS.map((label, value) => ({ value: String(value), label }))} />
           </Field>
-          <Field label="Horário (Brasília)" hint="Sai na primeira verificação a partir desse horário.">
+          <Field label="Horário (Brasília)" hint="O envio automático roda uma vez por dia, às 8h. Horários depois das 8h saem às 8h do dia escolhido.">
             <Select
               value={String(form.hour)}
               onChange={(value) => setForm({ ...form, hour: Number(value) })}

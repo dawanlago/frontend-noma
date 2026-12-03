@@ -1,43 +1,38 @@
 import { extractDriveId } from "./drive";
-import { sectionVisible, type CustomBlock, type PortfolioItem, type ProposalData, type ProposalPackage, type SectionKey } from "./model";
+import { sectionVisible, type CustomBlock, type PortfolioItem, type ProposalData, type SectionKey } from "./model";
 import { isUploadedVideoUrl } from "./video";
-
-export const VIDEOS_PER_PAGE = 3;
-export const PACKAGES_PER_PAGE = 3;
 
 export interface PortfolioVideo extends PortfolioItem {
   driveId: string;
   number: number;
 }
 
+/**
+ * Seções da proposta (landing page): a capa e depois uma seção por item de "Páginas e blocos".
+ * O portfólio reúne todos os vídeos e o investimento todos os pacotes numa seção só.
+ */
 export type ProposalPage =
   | { kind: "cover" }
   | { kind: "company" }
   | { kind: "structure" }
   | { kind: "experience" }
   | { kind: "objectives" }
-  | { kind: "portfolioIntro"; total: number }
-  | { kind: "portfolio"; videos: PortfolioVideo[]; part: number; parts: number; total: number }
-  | { kind: "investmentSingle" }
-  | { kind: "packagesGrid"; packages: (ProposalPackage & { number: number })[]; part: number; parts: number }
-  | { kind: "package"; pkg: ProposalPackage; number: number; total: number }
+  | { kind: "portfolio"; videos: PortfolioVideo[] }
+  | { kind: "investment" }
   | { kind: "custom"; block: CustomBlock }
   | { kind: "closing" };
 
 export type PageKind = ProposalPage["kind"];
 
-/** Etapa do editor (1–11) responsável por cada tipo de página. */
+/** Etapa do editor (1–11) responsável por cada seção. */
 export const PAGE_STEP: Record<PageKind, number> = {
   cover: 1,
   company: 2,
   structure: 3,
   experience: 4,
   objectives: 5,
-  portfolioIntro: 6,
   portfolio: 6,
-  investmentSingle: 7,
-  packagesGrid: 7,
-  package: 7,
+  investment: 7,
   closing: 8,
   custom: 9,
 };
@@ -48,20 +43,11 @@ export const PAGE_LABELS: Record<PageKind, string> = {
   structure: "Estrutura",
   experience: "Experiência",
   objectives: "Objetivo",
-  portfolioIntro: "Portfólio",
-  portfolio: "Trabalhos",
-  investmentSingle: "Investimento",
-  packagesGrid: "Pacotes",
-  package: "Pacote",
+  portfolio: "Portfólio",
+  investment: "Investimento",
   custom: "Bloco livre",
   closing: "Fechamento",
 };
-
-function chunk<T>(list: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
-  return out;
-}
 
 export function validVideos(data: ProposalData): PortfolioVideo[] {
   const out: PortfolioVideo[] = [];
@@ -73,44 +59,21 @@ export function validVideos(data: ProposalData): PortfolioVideo[] {
   return out;
 }
 
-/** Sequência de páginas (slides) da proposta: a capa e depois a ordem escolhida em "Páginas e blocos". */
+/** Sequência de seções da proposta: a capa e depois a ordem escolhida em "Páginas e blocos". */
 export function buildPages(data: ProposalData): ProposalPage[] {
   const pages: ProposalPage[] = [{ kind: "cover" }];
   const blocks = new Map(data.customBlocks.map((block) => [`custom:${block.id}`, block]));
 
-  const addSection = (key: SectionKey) => {
-    if (!sectionVisible(data, key)) return;
-    if (key === "company" || key === "structure" || key === "experience" || key === "objectives" || key === "closing") {
-      pages.push({ kind: key });
-      return;
-    }
-    if (key === "portfolio") {
-      const videos = validVideos(data);
-      pages.push({ kind: "portfolioIntro", total: videos.length });
-      const videoChunks = chunk(videos, VIDEOS_PER_PAGE);
-      videoChunks.forEach((group, index) =>
-        pages.push({ kind: "portfolio", videos: group, part: index + 1, parts: videoChunks.length, total: videos.length }),
-      );
-      return;
-    }
-    const packages = data.investment.packages;
-    if (data.investment.mode === "single" || packages.length === 0) {
-      pages.push({ kind: "investmentSingle" });
-    } else if (data.investment.packagesLayout === "separate") {
-      packages.forEach((pkg, index) => pages.push({ kind: "package", pkg, number: index + 1, total: packages.length }));
-    } else {
-      const numbered = packages.map((pkg, index) => ({ ...pkg, number: index + 1 }));
-      const groups = chunk(numbered, PACKAGES_PER_PAGE);
-      groups.forEach((group, index) =>
-        pages.push({ kind: "packagesGrid", packages: group, part: index + 1, parts: groups.length }),
-      );
-    }
-  };
-
   data.layout.order.forEach((key) => {
     const block = blocks.get(key);
-    if (block) pages.push({ kind: "custom", block });
-    else addSection(key as SectionKey);
+    if (block) {
+      pages.push({ kind: "custom", block });
+      return;
+    }
+    const section = key as SectionKey;
+    if (!sectionVisible(data, section)) return;
+    if (section === "portfolio") pages.push({ kind: "portfolio", videos: validVideos(data) });
+    else pages.push({ kind: section });
   });
   return pages;
 }
@@ -130,7 +93,5 @@ export function pageIndexForStep(pages: ProposalPage[], step: number): number | 
 /** Seção do layout ("company", "portfolio", "custom:<id>"...) a que a página pertence. */
 export function layoutKeyOf(page: ProposalPage): string {
   if (page.kind === "custom") return `custom:${page.block.id}`;
-  if (page.kind === "portfolioIntro" || page.kind === "portfolio") return "portfolio";
-  if (page.kind === "investmentSingle" || page.kind === "packagesGrid" || page.kind === "package") return "investment";
   return page.kind;
 }

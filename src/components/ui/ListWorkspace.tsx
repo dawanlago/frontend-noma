@@ -18,7 +18,7 @@ import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import Hero from "./Hero";
+import ListHeader from "./ListHeader";
 
 export interface ListTab {
   href: string;
@@ -63,7 +63,7 @@ export default function ListWorkspace({
 
   return (
     <Box>
-      {title ? <Hero compact title={title} /> : null}
+      {title ? <ListHeader title={title} /> : null}
 
       <Card variant="outlined">
         <Stack

@@ -279,7 +279,7 @@ export default function FinancePage() {
                 role="tab"
                 aria-selected={cashbox === item.value}
                 onClick={() => setCashbox(item.value)}
-                className={`rounded-full border px-4 py-1.5 text-sm font-semibold transition ${
+                className={`rounded-full border px-3 py-1 text-[12.5px] font-semibold transition ${
                   cashbox === item.value
                     ? "border-charcoal bg-charcoal text-surface"
                     : "border-charcoal/10 bg-surface text-charcoal/60 hover:border-charcoal/25 hover:text-charcoal"
@@ -292,12 +292,12 @@ export default function FinancePage() {
         </div>
       ) : null}
 
-      <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex min-w-0 items-center gap-1">
           <button type="button" className="btn-ghost shrink-0" aria-label="Anterior" onClick={() => step(-1)}>
             <HiOutlineChevronLeft className="h-5 w-5" />
           </button>
-          <span className="min-w-0 flex-1 truncate text-center text-base font-semibold capitalize text-charcoal sm:min-w-[160px] sm:flex-none sm:text-lg">{navLabel}</span>
+          <span className="min-w-0 flex-1 truncate text-center text-[15px] font-semibold capitalize text-charcoal sm:min-w-[150px] sm:flex-none">{navLabel}</span>
           <button type="button" className="btn-ghost shrink-0" aria-label="Próximo" onClick={() => step(1)}>
             <HiOutlineChevronRight className="h-5 w-5" />
           </button>
@@ -312,7 +312,7 @@ export default function FinancePage() {
             role="tablist"
             className="-mx-1 max-w-full self-stretch overflow-x-auto px-1 [scrollbar-width:thin] sm:mx-0 sm:self-start sm:px-0"
           >
-            <div className="inline-flex min-w-max gap-1 rounded-xl bg-beige p-1">
+            <div className="inline-flex min-w-max gap-0.5 rounded-lg bg-beige p-0.5">
               {(
                 [
                   { value: "month", label: "Mês", full: "Visão do mês" },
@@ -328,7 +328,7 @@ export default function FinancePage() {
                   aria-selected={view === item.value}
                   aria-label={item.full}
                   onClick={() => switchView(item.value)}
-                  className={`shrink-0 rounded-lg px-2.5 py-2 text-sm font-semibold transition sm:px-4 ${
+                  className={`shrink-0 rounded-md px-2.5 py-1.5 text-[13px] font-semibold transition sm:px-3 ${
                     view === item.value ? "bg-surface text-charcoal shadow-soft" : "text-charcoal/55 hover:text-charcoal"
                   }`}
                 >
@@ -371,7 +371,7 @@ export default function FinancePage() {
         />
       ) : (
         <>
-          <section className="noma-stagger mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <section className="noma-stagger mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
               label="Entradas recebidas"
               value={formatCurrencyBRL(totals.received)}

@@ -35,10 +35,11 @@ const config: Config = {
         nav: "none",
         inset: "none",
       },
+      // Cantos generosos, como no app de referência: cartões 14px, blocos 18px, painéis 24px.
       borderRadius: {
-        xl: "0.75rem",
-        "2xl": "0.75rem",
-        "3xl": "0.75rem",
+        xl: "0.875rem",
+        "2xl": "1.125rem",
+        "3xl": "1.5rem",
       },
       letterSpacing: {
         label: "0.12em",

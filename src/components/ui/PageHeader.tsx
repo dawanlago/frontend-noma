@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import Hero from "./Hero";
+import ListHeader from "./ListHeader";
 
 interface PageHeaderProps {
   title: string;
@@ -8,14 +8,7 @@ interface PageHeaderProps {
   actions?: ReactNode;
 }
 
+/** Mesmo cabeçalho das listagens (ícone, seção do menu, título e ações). */
 export default function PageHeader({ title, description, eyebrow, actions }: PageHeaderProps) {
-  return (
-    <Hero
-      compact
-      eyebrow={eyebrow}
-      title={title}
-      description={description}
-      actions={actions}
-    />
-  );
+  return <ListHeader title={title} description={description} eyebrow={eyebrow} actions={actions} />;
 }

@@ -2,7 +2,7 @@ import { FormEvent, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import AuthCard from "@/components/auth/AuthCard";
+import AuthCard, { authButtonClass, authInputClass, authLabelClass } from "@/components/auth/AuthCard";
 import { api } from "@/lib/api";
 import { apiError } from "@/lib/errors";
 import { MIN_PASSWORD, newPasswordError } from "@/lib/password";
@@ -45,7 +45,7 @@ export default function ResetPasswordPage() {
         {done ? (
           <div>
             <p className="text-sm text-charcoal/70">Pronto! Já pode entrar com a senha nova.</p>
-            <Link href="/login" className="btn-primary mt-5 w-full">
+            <Link href="/login" className={`${authButtonClass} mt-6`}>
               Ir para o login
             </Link>
           </div>
@@ -58,11 +58,11 @@ export default function ResetPasswordPage() {
             .
           </p>
         ) : (
-          <form onSubmit={handleSubmit} className="grid gap-4">
-            <label className="grid gap-1.5 text-sm font-semibold text-charcoal">
+          <form onSubmit={handleSubmit} className="grid gap-5">
+            <label className={authLabelClass}>
               Nova senha
               <input
-                className="input-search font-normal"
+                className={authInputClass}
                 type="password"
                 required
                 autoFocus
@@ -71,10 +71,10 @@ export default function ResetPasswordPage() {
                 onChange={(event) => setPassword(event.target.value)}
               />
             </label>
-            <label className="grid gap-1.5 text-sm font-semibold text-charcoal">
+            <label className={authLabelClass}>
               Repita a nova senha
               <input
-                className="input-search font-normal"
+                className={authInputClass}
                 type="password"
                 required
                 autoComplete="new-password"
@@ -83,7 +83,7 @@ export default function ResetPasswordPage() {
               />
             </label>
             {error ? <p className="rounded-lg bg-burgundy/10 px-3 py-2 text-sm text-burgundy">{error}</p> : null}
-            <button type="submit" className="btn-primary w-full" disabled={busy}>
+            <button type="submit" className={authButtonClass} disabled={busy}>
               {busy ? "Salvando..." : "Salvar nova senha"}
             </button>
           </form>

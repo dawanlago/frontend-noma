@@ -1,10 +1,4 @@
 import type { ReactNode } from "react";
-import Box from "@mui/material/Box";
-import Card from "@mui/material/Card";
-import CardContent from "@mui/material/CardContent";
-import Chip from "@mui/material/Chip";
-import Stack from "@mui/material/Stack";
-import Typography from "@mui/material/Typography";
 import AnimatedValue from "./AnimatedValue";
 
 interface MetricCardProps {
@@ -17,59 +11,38 @@ interface MetricCardProps {
   money?: boolean;
 }
 
-const chipColor = {
-  default: "primary",
-  gold: "warning",
-  burgundy: "error",
-  sage: "success",
+const toneClass = {
+  default: { hint: "bg-tan/[0.08] text-tan", icon: "text-tan" },
+  gold: { hint: "bg-gold/10 text-gold", icon: "text-gold" },
+  burgundy: { hint: "bg-burgundy/[0.08] text-burgundy", icon: "text-burgundy" },
+  sage: { hint: "bg-sage/[0.12] text-sage", icon: "text-sage" },
 } as const;
 
-export default function MetricCard({
-  label,
-  value,
-  hint,
-  tone = "default",
-  icon,
-  money,
-}: MetricCardProps) {
+/** Número de destaque: rótulo pequeno em caixa alta, valor e uma dica opcional em pílula. */
+export default function MetricCard({ label, value, hint, tone = "default", icon, money }: MetricCardProps) {
+  const colors = toneClass[tone];
   return (
-    <Card variant="outlined" sx={{ height: "100%" }}>
-      <CardContent sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}>
-        <Stack direction="row" spacing={1} sx={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-          <Typography color="text.secondary" variant="body2" sx={{ fontWeight: 600 }}>
-            {label}
-          </Typography>
-          {icon ? (
-            <Box
-              sx={{
-                width: 40,
-                height: 40,
-                borderRadius: 2,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                bgcolor: "action.hover",
-                color: `${chipColor[tone]}.main`,
-              }}
-            >
-              {icon}
-            </Box>
-          ) : null}
-        </Stack>
-        <Typography variant="h4" data-money={money || undefined} sx={{ mt: 2, letterSpacing: -0.4, fontVariantNumeric: "tabular-nums" }}>
-          <AnimatedValue value={value} />
-        </Typography>
-        {hint ? (
-          <Chip
-            size="small"
-            color={chipColor[tone]}
-            variant="outlined"
-            label={hint}
-            data-money={money && hint.includes("R$") ? true : undefined}
-            sx={{ mt: 1.5 }}
-          />
+    <div className="card flex h-full min-w-0 flex-col p-3 sm:p-4">
+      <div className="flex items-start justify-between gap-2">
+        <p className="label-caps leading-4">{label}</p>
+        {icon ? (
+          <span className={`-mr-1 -mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-beige ${colors.icon}`}>{icon}</span>
         ) : null}
-      </CardContent>
-    </Card>
+      </div>
+      <p
+        data-money={money || undefined}
+        className="mt-2 break-words text-lg font-semibold leading-tight tracking-tight text-charcoal [font-variant-numeric:tabular-nums] sm:mt-2.5 sm:text-[22px]"
+      >
+        <AnimatedValue value={value} />
+      </p>
+      {hint ? (
+        <span
+          data-money={money && hint.includes("R$") ? true : undefined}
+          className={`mt-2 inline-flex max-w-full self-start truncate rounded-full px-2 py-0.5 text-[11px] font-semibold ${colors.hint}`}
+        >
+          {hint}
+        </span>
+      ) : null}
+    </div>
   );
 }

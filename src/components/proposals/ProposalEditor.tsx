@@ -45,7 +45,7 @@ const STEPS = [
   { title: "Fechamento", description: "Chamada final e seus contatos." },
   { title: "Páginas e blocos", description: "Ordem das páginas, o que aparece e blocos livres de texto, destaque, lista ou imagem." },
   { title: "Identidade visual", description: "Layout, cor e fontes da proposta. Vem da sua última proposta." },
-  { title: "Preview", description: "Revise as páginas e baixe o arquivo final.", final: true },
+  { title: "Preview", description: "Revise as seções e baixe o arquivo final.", final: true },
 ] as { title: string; description: string; essential?: boolean; final?: boolean }[];
 
 /** `resources.tools.proposals` com o tipo do documento (a API genérica devolve `unknown`). */
@@ -379,7 +379,7 @@ export default function ProposalEditor({ id, onBack, onOpen }: ProposalEditorPro
         <aside className="self-start lg:sticky lg:top-20">
           <ProposalPreview data={data} pages={pages} slide={slide} onSlideChange={setSlide} onOpenFull={openFull} />
           <p className="mt-2 px-1 text-xs text-charcoal/45">
-            Clique numa etapa para ir à página correspondente. Na prévia, as setas do teclado também funcionam.
+            A prévia mostra a landing page que o cliente recebe. Clique numa etapa para rolar até a seção correspondente.
           </p>
         </aside>
       </div>

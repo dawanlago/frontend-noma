@@ -24,7 +24,7 @@ export default function FilterBar({ children, search, count, chips = [], aside }
     <div className="mb-4">
       <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center">
         {search ? (
-          <label className="relative block w-full min-w-0 flex-1 lg:max-w-md">
+          <label className="relative block w-full min-w-0 lg:w-auto lg:min-w-[16rem] lg:max-w-sm lg:flex-1">
             <span className="sr-only">{search.placeholder}</span>
             <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal/40" />
             <input
@@ -36,7 +36,10 @@ export default function FilterBar({ children, search, count, chips = [], aside }
           </label>
         ) : null}
         {children ? (
-          <div className="grid w-full min-w-0 gap-2 sm:grid-cols-2 lg:flex lg:w-auto lg:flex-wrap lg:items-center lg:[&>*]:w-auto lg:[&>*]:min-w-[10rem] lg:[&>*]:max-w-[14rem]">
+          // No celular, 2 filtros por linha; no computador os filtros entram na mesma linha da busca
+          // (display: contents), na largura do texto (com mínimo e máximo), e quebram de linha só quando
+          // não cabem. O "!" vence a largura 100% (fullWidth) e o min-width 0 dos selects do MUI.
+          <div className="grid w-full min-w-0 grid-cols-2 gap-2 lg:contents lg:[&>*]:!w-auto lg:[&>*]:!min-w-[10rem] lg:[&>*]:!max-w-[16rem] lg:[&>*]:flex-none">
             {children}
           </div>
         ) : null}

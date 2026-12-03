@@ -3,15 +3,19 @@ import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
 import ArrowForwardRounded from "@mui/icons-material/ArrowForwardRounded";
 import CloseRounded from "@mui/icons-material/CloseRounded";
 import CloudUploadOutlined from "@mui/icons-material/CloudUploadOutlined";
+import TuneRounded from "@mui/icons-material/TuneRounded";
 import Field from "@/components/tools/Field";
 import { useBrandLogo } from "@/hooks/useBrandLogo";
 import {
+  DEFAULT_IMAGE_DISPLAY,
   IMAGE_QUALITY,
   LOGO_MAX_WIDTH,
   MAX_STRUCTURE_IMAGES,
   STRUCTURE_MAX_WIDTH,
+  type ImageDisplay,
 } from "@/lib/proposals/model";
 import { uploadImage } from "@/lib/upload";
+import { ImageDisplayControls, LogoScaleControl } from "./ImageControls";
 import {
   AddButton,
   Callout,
@@ -126,6 +130,12 @@ export function CompanyStep({ data, setData }: StepProps) {
           Prefira PNG com fundo transparente — a transparência é mantida. A prévia mostra como fica em fundo escuro e claro.
         </p>
         {error ? <p className="mt-2 text-sm text-burgundy">{error}</p> : null}
+        {company.logo ? (
+          <div className="mt-3 max-w-xl">
+            <span className="mb-1.5 block text-[13px] font-semibold text-charcoal">Tamanho da logo na proposta</span>
+            <LogoScaleControl value={company.logoScale} onChange={(logoScale) => set({ logoScale })} />
+          </div>
+        ) : null}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -190,6 +200,23 @@ export function StructureStep({ data, setData }: StepProps) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const remaining = MAX_STRUCTURE_IMAGES - structure.images.length;
+  const [tuning, setTuning] = useState<number | null>(null);
+  const displays = structure.images.map((_, index) => structure.imageDisplays[index] || DEFAULT_IMAGE_DISPLAY);
+  const tuned = tuning !== null && tuning < structure.images.length ? tuning : null;
+  const resized = displays.some((display) => display.width > 0);
+
+  /** Move/remove a foto junto com os ajustes dela. */
+  function moveImage(from: number, to: number) {
+    set({ images: move(structure.images, from, to), imageDisplays: move(displays, from, to) });
+    if (tuned === from) setTuning(to);
+  }
+  function removeImage(index: number) {
+    set({ images: structure.images.filter((_, i) => i !== index), imageDisplays: displays.filter((_, i) => i !== index) });
+    setTuning(null);
+  }
+  function setDisplay(index: number, display: ImageDisplay) {
+    set({ imageDisplays: displays.map((current, i) => (i === index ? display : current)) });
+  }
 
   async function handleFiles(list: FileList | null) {
     if (!list?.length) return;
@@ -203,7 +230,14 @@ export function StructureStep({ data, setData }: StepProps) {
       for (const file of accepted) urls.push(await uploadImage(file, "propostas", STRUCTURE_MAX_WIDTH, IMAGE_QUALITY));
       setData((current) => ({
         ...current,
-        structure: { ...current.structure, images: [...current.structure.images, ...urls].slice(0, MAX_STRUCTURE_IMAGES) },
+        structure: {
+          ...current.structure,
+          images: [...current.structure.images, ...urls].slice(0, MAX_STRUCTURE_IMAGES),
+          imageDisplays: [
+            ...current.structure.images.map((_, index) => current.structure.imageDisplays[index] || DEFAULT_IMAGE_DISPLAY),
+            ...urls.map(() => ({ ...DEFAULT_IMAGE_DISPLAY })),
+          ].slice(0, MAX_STRUCTURE_IMAGES),
+        },
       }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não foi possível carregar as imagens.");
@@ -251,25 +285,34 @@ export function StructureStep({ data, setData }: StepProps) {
           {structure.images.length ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {structure.images.map((src, index) => (
-                <div key={index} className="group relative overflow-hidden rounded-xl border border-charcoal/10 bg-beige">
+                <div
+                  key={index}
+                  className={`group relative overflow-hidden rounded-xl border bg-beige ${tuned === index ? "border-tan ring-2 ring-tan/30" : "border-charcoal/10"}`}
+                >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={src} alt={`Imagem ${index + 1}`} className="aspect-[4/3] w-full object-cover" />
                   <span className="absolute left-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-white">
-                    {index === 0 ? "Destaque" : String(index + 1).padStart(2, "0")}
+                    {index === 0 && !resized ? "Destaque" : String(index + 1).padStart(2, "0")}
+                    {displays[index].width ? ` · ${displays[index].width}%` : ""}
                   </span>
+                  <div className="absolute right-2 top-2">
+                    <SmallIconButton label="Tamanho e recorte" onClick={() => setTuning(tuned === index ? null : index)}>
+                      <TuneRounded sx={{ fontSize: 16 }} />
+                    </SmallIconButton>
+                  </div>
                   <div className="absolute inset-x-2 bottom-2 flex justify-between gap-1">
                     <div className="flex gap-1">
                       <SmallIconButton
                         label="Mover para a esquerda"
                         disabled={index === 0}
-                        onClick={() => set({ images: move(structure.images, index, index - 1) })}
+                        onClick={() => moveImage(index, index - 1)}
                       >
                         <ArrowBackRounded sx={{ fontSize: 16 }} />
                       </SmallIconButton>
                       <SmallIconButton
                         label="Mover para a direita"
                         disabled={index === structure.images.length - 1}
-                        onClick={() => set({ images: move(structure.images, index, index + 1) })}
+                        onClick={() => moveImage(index, index + 1)}
                       >
                         <ArrowForwardRounded sx={{ fontSize: 16 }} />
                       </SmallIconButton>
@@ -277,7 +320,7 @@ export function StructureStep({ data, setData }: StepProps) {
                     <SmallIconButton
                       label="Remover imagem"
                       tone="danger"
-                      onClick={() => set({ images: structure.images.filter((_, i) => i !== index) })}
+                      onClick={() => removeImage(index)}
                     >
                       <CloseRounded sx={{ fontSize: 16 }} />
                     </SmallIconButton>
@@ -295,8 +338,39 @@ export function StructureStep({ data, setData }: StepProps) {
               Clique para enviar até {MAX_STRUCTURE_IMAGES} fotos
             </button>
           )}
+          {tuned !== null ? (
+            <div className="mt-3">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[13px] font-semibold text-charcoal">Foto {String(tuned + 1).padStart(2, "0")}: tamanho e recorte</span>
+                <div className="flex gap-3">
+                  {structure.images.length > 1 ? (
+                    <button
+                      type="button"
+                      className="text-xs font-semibold text-tan hover:underline"
+                      onClick={() => set({ imageDisplays: displays.map(() => ({ ...displays[tuned] })) })}
+                    >
+                      Aplicar a todas
+                    </button>
+                  ) : null}
+                  <button type="button" className="text-xs font-semibold text-charcoal/50 hover:text-charcoal" onClick={() => setTuning(null)}>
+                    Fechar
+                  </button>
+                </div>
+              </div>
+              <ImageDisplayControls
+                value={displays[tuned]}
+                onChange={(display) => setDisplay(tuned, display)}
+                alignMeaning="crop"
+                autoHint="Automático: a galeria monta um mosaico com a primeira foto em destaque. Escolha um tamanho para montar a galeria do seu jeito."
+              />
+            </div>
+          ) : null}
           <p className="mt-2 text-xs text-charcoal/50">
-            A primeira imagem ganha destaque no layout. As fotos são reduzidas automaticamente para não pesar o arquivo.
+            {resized
+              ? "Cada foto aparece na largura escolhida (as automáticas ficam com metade da largura). "
+              : "A primeira imagem ganha destaque no layout. "}
+            Use <TuneRounded sx={{ fontSize: 13 }} className="align-[-2px]" /> para mudar o tamanho e o recorte de cada foto. As fotos são reduzidas
+            automaticamente para não pesar o arquivo.
           </p>
           {error ? <p className="mt-2 text-sm text-burgundy">{error}</p> : null}
         </div>

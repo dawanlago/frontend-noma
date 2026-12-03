@@ -51,42 +51,54 @@ body,
   font-family: var(--font-sans), Inter, ui-sans-serif, system-ui, sans-serif;
 }
 
-html {
+/* O corte lateral fica só no body (o navegador repassa para a janela). Não pôr overflow no html:
+   com ele, o "overflow: hidden" que os menus/modais do MUI aplicam no body deixa de valer para a
+   janela e passa a recortar o próprio body (altura 100%), e a página pula para o topo ao clicar num
+   select ou abrir um modal. */
+body {
   overflow-x: clip;
 }
 
-body {
-  overflow-x: clip;
+/* iPhone/Android: campos com fonte menor que 16px fazem o navegador dar zoom e rolar a tela ao
+   focar. Em telas de toque os campos usam 16px; no computador o visual não muda. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  select,
+  textarea,
+  [contenteditable="true"] {
+    font-size: 16px !important;
+  }
 }
 
 @layer components {
   .btn-primary,
   .btn-gold {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-tan px-4 py-2.5 text-sm font-semibold text-white transition duration-300 ease-out-expo hover:bg-tan/90 focus:outline-none focus:ring-2 focus:ring-tan/30 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-tan px-3.5 py-2 text-[13px] font-semibold text-white transition duration-300 ease-out-expo hover:bg-tan/90 focus:outline-none focus:ring-2 focus:ring-tan/30 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100;
   }
 
   .btn-danger {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-burgundy px-4 py-2.5 text-sm font-semibold text-white transition duration-300 ease-out-expo hover:bg-burgundy/90 focus:outline-none focus:ring-2 focus:ring-burgundy/40 active:scale-[0.97];
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-burgundy px-3.5 py-2 text-[13px] font-semibold text-white transition duration-300 ease-out-expo hover:bg-burgundy/90 focus:outline-none focus:ring-2 focus:ring-burgundy/40 active:scale-[0.97];
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-charcoal/10 bg-surface px-4 py-2.5 text-sm font-semibold text-charcoal transition duration-300 ease-out-expo hover:bg-beige focus:outline-none focus:ring-2 focus:ring-tan/20 active:scale-[0.97] disabled:active:scale-100;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-charcoal/10 bg-surface px-3.5 py-2 text-[13px] font-semibold text-charcoal transition duration-300 ease-out-expo hover:bg-beige focus:outline-none focus:ring-2 focus:ring-tan/20 active:scale-[0.97] disabled:active:scale-100;
   }
 
   .btn-ghost {
-    @apply inline-flex h-10 w-10 items-center justify-center rounded-lg text-charcoal/50 transition duration-200 hover:bg-beige hover:text-charcoal focus:outline-none focus:ring-2 focus:ring-tan/20;
+    @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-charcoal/50 transition duration-200 hover:bg-beige hover:text-charcoal focus:outline-none focus:ring-2 focus:ring-tan/20;
   }
 
   .card {
-    @apply rounded-xl border border-charcoal/[0.08] bg-surface;
+    @apply rounded-2xl border border-charcoal/[0.07] bg-surface;
   }
 
+  /* Bloco preenchido, sem borda (listas e resumos dentro do painel). */
   .card-muted {
-    @apply rounded-xl border border-charcoal/[0.06] bg-beige;
+    @apply rounded-2xl bg-beige;
   }
 
   .input-search {
-    @apply w-full rounded-lg border border-charcoal/15 bg-surface px-3.5 py-2.5 text-sm text-charcoal placeholder:text-charcoal/35 transition duration-200 focus:border-tan focus:outline-none focus:ring-[3px] focus:ring-tan/15;
+    @apply w-full rounded-lg border border-charcoal/15 bg-surface px-3 py-2 text-[13px] text-charcoal placeholder:text-charcoal/35 transition duration-200 focus:border-tan focus:outline-none focus:ring-[3px] focus:ring-tan/15;
   }
 
   .chip {
@@ -94,7 +106,12 @@ body {
   }
 
   .eyebrow {
-    @apply text-[11px] font-bold uppercase tracking-[0.12em] text-tan;
+    @apply text-[10.5px] font-semibold uppercase tracking-[0.14em] text-tan;
+  }
+
+  /* Rótulo pequeno em caixa alta dentro dos cartões ("Próximo passo", "Resumo"...). */
+  .label-caps {
+    @apply text-[10.5px] font-semibold uppercase tracking-[0.14em] text-charcoal/45;
   }
 
   .icon-well {
@@ -116,6 +133,28 @@ body {
   .data-table tbody td,
   .data-table thead th {
     @apply border-b border-charcoal/[0.08];
+  }
+}
+
+/* Estrutura do app: a moldura (menu de ícones e barra do topo) fica bem abaixo do painel de
+   conteúdo, que flutua arredondado sobre ela. Mesmo matiz da paleta, só mais fechado. */
+:root {
+  --frame-bg: hsl(220 22% 92.5%);
+}
+[data-theme="dark"] {
+  --frame-bg: hsl(var(--c-canvas));
+}
+.noma-frame {
+  background-color: var(--frame-bg);
+}
+.noma-panel {
+  background-color: hsl(var(--c-surface));
+}
+@media (min-width: 640px) {
+  .noma-panel {
+    border: 1px solid hsl(var(--c-ink) / 0.06);
+    border-radius: 1.5rem;
+    box-shadow: 0 1px 2px hsl(var(--c-ink) / 0.04), 0 12px 32px -12px hsl(var(--c-ink) / 0.10);
   }
 }
 

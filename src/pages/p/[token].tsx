@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import CheckCircleRounded from "@mui/icons-material/CheckCircleRounded";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import { PAGE_BG } from "@/components/proposals/ProposalPreview";
@@ -22,7 +21,7 @@ function isTeamMember() {
   }
 }
 
-/** Página pública (sem login) com a proposta enviada ao cliente — o mesmo HTML do arquivo exportado. */
+/** Página pública (sem login) com a proposta enviada ao cliente: a landing page do arquivo exportado, com os botões de aceite. */
 export default function PublicProposalPage() {
   const router = useRouter();
   const token = typeof router.query.token === "string" ? router.query.token : "";
@@ -77,7 +76,37 @@ export default function PublicProposalPage() {
     }
   }
 
-  const html = useMemo(() => (data ? renderProposalHtml(data) : ""), [data]);
+  const html = useMemo(() => (data ? renderProposalHtml(data, { cta: true }) : ""), [data]);
+
+  // Os botões "Aceitar proposta" ficam dentro da landing (iframe): o clique chega aqui por postMessage.
+  const canAcceptRef = useRef(false);
+  canAcceptRef.current = !accepted && !teamMember;
+  useEffect(() => {
+    function handleMessage(event: MessageEvent) {
+      if (event.source !== frameRef.current?.contentWindow) return;
+      const message = event.data as { type?: string } | null;
+      if (message?.type === "noma-proposal-accept" && canAcceptRef.current) setAcceptOpen(true);
+    }
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, []);
+
+  const syncCta = useCallback(() => {
+    const target = frameRef.current?.contentWindow;
+    if (!target) return;
+    target.postMessage(
+      accepted
+        ? { type: "noma-proposal-cta", state: "accepted", label: `Proposta aceita em ${formatDate(accepted.at)}` }
+        : teamMember
+          ? { type: "noma-proposal-cta", state: "disabled", title: "Só o cliente aceita a proposta (você está logado no Noma)." }
+          : { type: "noma-proposal-cta", state: "open" },
+      "*",
+    );
+  }, [accepted, teamMember]);
+
+  useEffect(() => {
+    syncCta();
+  }, [syncCta, html]);
   const clientName = data ? data.client.company.trim() || data.client.name.trim() : "";
   const title = data ? `${data.client.title.trim() || "Proposta"}${clientName ? ` — ${clientName}` : ""}` : "Proposta";
 
@@ -94,8 +123,11 @@ export default function PublicProposalPage() {
             ref={frameRef}
             title={title}
             srcDoc={html}
-            // Foco no iframe para as setas do teclado passarem os slides.
-            onLoad={() => frameRef.current?.focus()}
+            // Foco no iframe para o teclado rolar a página; o estado do aceite vai para os botões da landing.
+            onLoad={() => {
+              frameRef.current?.focus();
+              syncCta();
+            }}
             sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation"
             allow="autoplay; fullscreen"
             className="h-full w-full border-0"
@@ -110,26 +142,6 @@ export default function PublicProposalPage() {
               </p>
             </div>
           ) : null}
-          {/* Desktop: acima da navegação dos slides (64px no rodapé). Celular: a proposta rola como landing page e o botão fica fixo no rodapé. */}
-          <div className="fixed bottom-[76px] right-4 flex justify-end max-[900px]:inset-x-4 max-[900px]:bottom-[max(1rem,env(safe-area-inset-bottom))] max-[900px]:justify-center">
-            {accepted ? (
-              <p className="flex items-center gap-2 rounded-full border border-sage/30 bg-surface/95 px-4 py-2.5 text-sm font-semibold text-sage shadow-lg backdrop-blur">
-                <CheckCircleRounded sx={{ fontSize: 18 }} />
-                Proposta aceita em {formatDate(accepted.at)}
-              </p>
-            ) : (
-              <button
-                type="button"
-                className="btn-primary shadow-lg disabled:opacity-60 max-[900px]:w-full max-[900px]:justify-center max-[900px]:py-3"
-                disabled={teamMember}
-                title={teamMember ? "Só o cliente aceita a proposta (você está logado no Noma)." : undefined}
-                onClick={() => setAcceptOpen(true)}
-              >
-                <CheckCircleRounded sx={{ fontSize: 18 }} />
-                Aceitar proposta
-              </button>
-            )}
-          </div>
           <Modal
             open={acceptOpen}
             onClose={() => setAcceptOpen(false)}

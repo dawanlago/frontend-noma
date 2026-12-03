@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { HiOutlineLink } from "react-icons/hi2";
+import { HiOutlineChevronLeft, HiOutlineChevronRight, HiOutlineLink } from "react-icons/hi2";
 import Head from "next/head";
 import Link from "next/link";
 import DayBusy from "@/components/agenda/DayBusy";
@@ -222,6 +222,7 @@ export default function AgendaPage() {
         description="Clique no dia para ver a agenda, dê dois cliques para marcar um compromisso e abra para atualizar o status. Atividades com data também aparecem aqui."
         actions={
           <>
+            {isAdmin ? <OwnerFilter value={ownerId} onChange={setOwnerId} /> : null}
             <GoogleCalendarConnect onChange={(status) => setGoogleConnected(status.connected)} />
             <button type="button" className="btn-secondary" onClick={() => setSchedulingOpen(true)}>
               <HiOutlineLink className="h-4 w-4" /> Agendamento externo
@@ -232,66 +233,22 @@ export default function AgendaPage() {
           </>
         }
       />
-      {isAdmin ? (
-        <div className="mb-4 flex justify-end">
-          <OwnerFilter value={ownerId} onChange={setOwnerId} />
-        </div>
-      ) : null}
       {error ? <p className="mb-4 text-sm text-burgundy">{error}</p> : null}
 
-      <section className="mb-6">
-        <p className="eyebrow">Na fila</p>
-        <h2 className="mb-3 text-lg font-semibold text-charcoal">Próximos compromissos</h2>
-        {upcoming.length === 0 ? (
-          <p className="card px-5 py-6 text-sm text-charcoal/50">Nenhum compromisso futuro.</p>
-        ) : (
-          <div className="grid gap-3 md:grid-cols-3">
-            {upcoming.map((task) => {
-              const status = statusOf(task);
-              return (
-                <button
-                  key={task._id}
-                  type="button"
-                  onClick={() => {
-                    setCursor(task.dueDate.slice(0, 7));
-                    setSelectedDate(task.dueDate);
-                    setOpenTaskId(task._id);
-                  }}
-                  className="card p-4 text-left transition hover:border-tan/40"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <p className="text-xs font-medium capitalize text-charcoal/45">
-                      {fromIso(task.dueDate).toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })}
-                      {task.time ? ` · ${task.time}` : ""}
-                    </p>
-                    <span className={`chip ${status.tone}`}>{status.label}</span>
-                  </div>
-                  <p className="mt-2 font-semibold text-charcoal">{task.title}</p>
-                  <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-charcoal/45">
-                    <TaskTypeBadge type={task.type} />
-                    <span>{task.leadName || "Sem negociação"}</span>
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <section className="card p-3 sm:p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <section className="card p-3 sm:p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="eyebrow">Calendário</p>
-              <h2 className="truncate text-base font-semibold capitalize sm:text-lg">{monthStart.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</h2>
+              <p className="label-caps">Calendário</p>
+              <h2 className="truncate text-[15px] font-semibold capitalize">{monthStart.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</h2>
             </div>
-            <div className="flex gap-1.5 sm:gap-2">
-              <button type="button" className="btn-secondary !px-2.5 !py-1.5 text-xs sm:!px-4 sm:text-sm" onClick={() => goToMonth(-1)}>
-                Anterior
+            <div className="flex items-center gap-1">
+              <button type="button" className="btn-ghost h-8 w-8" aria-label="Mês anterior" onClick={() => goToMonth(-1)}>
+                <HiOutlineChevronLeft className="h-4 w-4" />
               </button>
               <button
                 type="button"
-                className="btn-secondary !px-2.5 !py-1.5 text-xs sm:!px-4 sm:text-sm"
+                className="rounded-md px-2.5 py-1 text-[13px] font-semibold text-charcoal/70 transition hover:bg-beige hover:text-charcoal"
                 onClick={() => {
                   setCursor(today.slice(0, 7));
                   setSelectedDate(today);
@@ -299,8 +256,8 @@ export default function AgendaPage() {
               >
                 Hoje
               </button>
-              <button type="button" className="btn-secondary !px-2.5 !py-1.5 text-xs sm:!px-4 sm:text-sm" onClick={() => goToMonth(1)}>
-                Próximo
+              <button type="button" className="btn-ghost h-8 w-8" aria-label="Próximo mês" onClick={() => goToMonth(1)}>
+                <HiOutlineChevronRight className="h-4 w-4" />
               </button>
             </div>
           </div>
@@ -316,7 +273,7 @@ export default function AgendaPage() {
           {isLoading ? (
             <div className="mt-2 grid grid-cols-7 gap-0.5 sm:gap-2">
               {Array.from({ length: 35 }).map((_, index) => (
-                <div key={index} className="skeleton h-11 sm:h-[92px]" />
+                <div key={index} className="skeleton h-11 sm:h-[84px]" />
               ))}
             </div>
           ) : (
@@ -340,7 +297,7 @@ export default function AgendaPage() {
                       setSelectedDate(date);
                       openCreate(date);
                     }}
-                    className={`min-h-11 rounded-lg border p-1 text-left transition sm:min-h-[92px] sm:rounded-xl sm:p-2 ${
+                    className={`min-h-11 rounded-lg border p-1 text-left transition sm:min-h-[84px] sm:p-1.5 ${
                       isSelected
                         ? "border-tan bg-tan/[0.08] shadow-soft"
                         : isToday
@@ -385,63 +342,104 @@ export default function AgendaPage() {
           )}
         </section>
 
-        <aside className="card self-start p-5">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="eyebrow">Agenda do dia</p>
-              <h2 className="mt-1 text-lg font-semibold capitalize text-charcoal">{longDay(selectedDate)}</h2>
-              <p className="mt-1 text-xs text-charcoal/45">
-                {dayTasks.length ? `${dayTasks.length} compromisso${dayTasks.length > 1 ? "s" : ""}` : "Nenhum compromisso neste dia"}
-              </p>
+        <aside className="flex min-w-0 flex-col gap-3 self-start xl:sticky xl:top-16">
+          <section className="card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="label-caps">Agenda do dia</p>
+                <h2 className="mt-0.5 text-[15px] font-semibold capitalize text-charcoal">{longDay(selectedDate)}</h2>
+                <p className="mt-1 text-xs text-charcoal/45">
+                  {dayTasks.length ? `${dayTasks.length} compromisso${dayTasks.length > 1 ? "s" : ""}` : "Nenhum compromisso neste dia"}
+                </p>
+              </div>
+              <button type="button" className="btn-primary !px-3 !py-1.5" onClick={() => openCreate()}>
+                Novo
+              </button>
             </div>
-            <button type="button" className="btn-primary !px-3 !py-2 text-sm" onClick={() => openCreate()}>
-              Novo
-            </button>
-          </div>
-          {dayBirthdays.length ? (
-            <ul className="mt-4 space-y-1.5">
-              {dayBirthdays.map((person) => (
-                <li key={person._id} className="rounded-xl bg-burgundy/[0.06] px-3 py-2 text-sm text-charcoal">
-                  🎂{" "}
-                  <Link href={`/contatos/${person._id}`} className="font-medium hover:underline">
-                    {person.name}
-                  </Link>
-                  <span className="text-xs text-charcoal/50"> · faz {Number(selectedDate.slice(0, 4)) - person.year} anos</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <div className="mt-4 space-y-2">
-            {dayTasks.length === 0 ? (
-              <p className="rounded-xl bg-beige/60 px-4 py-6 text-sm text-charcoal/50">Clique em Novo para marcar um horário.</p>
-            ) : (
-              dayTasks.map((task) => {
-                const status = statusOf(task);
-                return (
-                  <button
-                    key={task._id}
-                    type="button"
-                    onClick={() => setOpenTaskId(task._id)}
-                    className="w-full rounded-xl border border-charcoal/10 bg-surface px-4 py-3 text-left transition hover:border-tan/40 hover:bg-beige/40"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate font-medium text-charcoal">{task.title}</p>
-                        <p className="mt-1 text-xs text-charcoal/45">
-                          {task.time || "Sem horário"}
-                          {task.type ? ` · ${labelOf("taskType", task.type)}` : ""}
-                          {task.leadName ? ` · ${task.leadName}` : ""}
-                          {isAdmin && task.ownerName && !task.orgName ? ` · ${task.ownerName}` : ""}
-                          {task.orgName ? ` · ${task.orgName}` : ""}
-                        </p>
+            {dayBirthdays.length ? (
+              <ul className="mt-4 space-y-1.5">
+                {dayBirthdays.map((person) => (
+                  <li key={person._id} className="rounded-xl bg-burgundy/[0.06] px-3 py-2 text-sm text-charcoal">
+                    🎂{" "}
+                    <Link href={`/contatos/${person._id}`} className="font-medium hover:underline">
+                      {person.name}
+                    </Link>
+                    <span className="text-xs text-charcoal/50"> · faz {Number(selectedDate.slice(0, 4)) - person.year} anos</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <div className="mt-4 space-y-2">
+              {dayTasks.length === 0 ? (
+                <p className="rounded-lg bg-beige/60 px-3 py-4 text-[13px] text-charcoal/50">Clique em Novo para marcar um horário.</p>
+              ) : (
+                dayTasks.map((task) => {
+                  const status = statusOf(task);
+                  return (
+                    <button
+                      key={task._id}
+                      type="button"
+                      onClick={() => setOpenTaskId(task._id)}
+                      className="w-full rounded-lg border border-charcoal/10 bg-surface px-3 py-2.5 text-left transition hover:border-tan/40 hover:bg-beige/40"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-[13px] font-semibold text-charcoal">{task.title}</p>
+                          <p className="mt-1 text-xs text-charcoal/45">
+                            {task.time || "Sem horário"}
+                            {task.type ? ` · ${labelOf("taskType", task.type)}` : ""}
+                            {task.leadName ? ` · ${task.leadName}` : ""}
+                            {isAdmin && task.ownerName && !task.orgName ? ` · ${task.ownerName}` : ""}
+                            {task.orgName ? ` · ${task.orgName}` : ""}
+                          </p>
+                        </div>
+                        <span className={`chip shrink-0 ${status.tone}`}>{status.label}</span>
                       </div>
-                      <span className={`chip shrink-0 ${status.tone}`}>{status.label}</span>
-                    </div>
-                  </button>
-                );
-              })
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </section>
+
+          <section className="card-muted p-4">
+            <p className="label-caps">Próximos compromissos</p>
+            {upcoming.length === 0 ? (
+              <p className="mt-2 text-[13px] text-charcoal/50">Nenhum compromisso futuro.</p>
+            ) : (
+              <ul className="mt-2.5 space-y-2">
+                {upcoming.map((task) => {
+                  const status = statusOf(task);
+                  return (
+                    <li key={task._id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCursor(task.dueDate.slice(0, 7));
+                          setSelectedDate(task.dueDate);
+                          setOpenTaskId(task._id);
+                        }}
+                        className="w-full rounded-lg border border-charcoal/[0.06] bg-surface p-3 text-left transition hover:border-tan/40"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-[11.5px] font-medium capitalize text-charcoal/45">
+                            {fromIso(task.dueDate).toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })}
+                            {task.time ? ` · ${task.time}` : ""}
+                          </p>
+                          <span className={`chip shrink-0 ${status.tone}`}>{status.label}</span>
+                        </div>
+                        <p className="mt-1 truncate text-[13px] font-semibold text-charcoal">{task.title}</p>
+                        <p className="mt-0.5 flex flex-wrap gap-x-2 text-[11.5px] text-charcoal/45">
+                          <TaskTypeBadge type={task.type} />
+                          <span>{task.leadName || "Sem negociação"}</span>
+                        </p>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-          </div>
+          </section>
         </aside>
       </div>
 

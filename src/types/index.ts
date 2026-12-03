@@ -19,6 +19,7 @@ export type ModuleKey =
   | "orcamento"
   | "contratos"
   | "briefing"
+  | "projetos"
   | "financeiro"
   | "base"
   | "produtos"
@@ -405,8 +406,35 @@ export interface Note {
   rev?: number;
   order: number;
   shares: NoteShare[];
+  /** Demandas que o Claude encontrou na anotação (última extração). */
+  demands?: NoteDemand[];
+  demandsExtractedAt?: string;
+  /** Revisão do texto quando as demandas foram extraídas. */
+  demandsRev?: number;
   updatedAt: string;
 }
+
+export type DemandLevel = "baixa" | "media" | "alta";
+
+export interface NoteDemand {
+  _id: string;
+  title: string;
+  /** Trecho da anotação que originou a demanda. */
+  context: string;
+  /** Nome citado na ata. */
+  responsible: string;
+  /** YYYY-MM-DD ou vazio. */
+  dueDate: string;
+  priority: DemandLevel;
+  confidence: DemandLevel;
+  /** Usuário sugerido (ou escolhido) como responsável da atividade. */
+  ownerId?: string;
+  /** Atividade criada a partir da demanda. */
+  taskId?: string;
+  registeredAt?: string;
+}
+
+export type NoteDemandInput = Pick<NoteDemand, "title" | "context" | "responsible" | "dueDate" | "priority"> & { ownerId: string };
 
 export type NotePermission = "view" | "edit";
 

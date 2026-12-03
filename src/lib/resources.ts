@@ -31,6 +31,7 @@ import type {
   Lead,
   LeadStatus,
   Note,
+  NoteDemandInput,
   NoteGroup,
   NotePermission,
   NPSInvite,
@@ -299,6 +300,20 @@ export const resources = {
       await api.delete(`/notes/${id}/share/${userId}`);
     },
     groups: crud<NoteGroup>("/note-groups"),
+    /** Claude separa as demandas da ata (guarda a lista na anotação). */
+    extractDemands: async (id: string) => {
+      const { data } = await api.post<ApiItemResponse<Note>>(`/notes/${id}/demands/extract`, {}, { timeout: 150_000 });
+      return data.data;
+    },
+    /** Cadastra a demanda como atividade. */
+    registerDemand: async (id: string, demandId: string, payload: NoteDemandInput) => {
+      const { data } = await api.post<ApiItemResponse<{ note: Note; task: Task }>>(`/notes/${id}/demands/${demandId}/register`, payload);
+      return data.data;
+    },
+    dismissDemand: async (id: string, demandId: string) => {
+      const { data } = await api.delete<ApiItemResponse<Note>>(`/notes/${id}/demands/${demandId}`);
+      return data.data;
+    },
   },
   nps: {
     surveys: crud<NPSSurvey>("/nps/surveys"),

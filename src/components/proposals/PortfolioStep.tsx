@@ -3,7 +3,6 @@ import PlayArrowRounded from "@mui/icons-material/PlayArrowRounded";
 import Field from "@/components/tools/Field";
 import { driveThumbnail, extractDriveId, parseDriveLinks } from "@/lib/proposals/drive";
 import { uid, type PortfolioItem } from "@/lib/proposals/model";
-import { VIDEOS_PER_PAGE } from "@/lib/proposals/pages";
 import { formatBytes, isUploadedVideoUrl, videoPosterUrl, type UploadedVideo } from "@/lib/proposals/video";
 import { Callout, MoveControls, TextArea, TextInput, move, patchSection, type StepProps } from "./ui";
 import VideoUpload from "./VideoUpload";
@@ -93,7 +92,6 @@ export default function PortfolioStep({ data, setData }: StepProps) {
   }
 
   const validCount = items.filter((item) => extractDriveId(item.url) || isUploaded(item)).length;
-  const pages = Math.ceil(validCount / VIDEOS_PER_PAGE);
 
   return (
     <div className="space-y-6">
@@ -154,7 +152,7 @@ export default function PortfolioStep({ data, setData }: StepProps) {
           <span className="text-[13px] font-semibold text-charcoal">Vídeos ({items.length})</span>
           {validCount ? (
             <span className="text-xs text-charcoal/50">
-              {pages} {pages === 1 ? "página" : "páginas"} de portfólio · até {VIDEOS_PER_PAGE} vídeos por página
+              {validCount} {validCount === 1 ? "vídeo aparece" : "vídeos aparecem"} na seção de portfólio
             </span>
           ) : null}
         </div>

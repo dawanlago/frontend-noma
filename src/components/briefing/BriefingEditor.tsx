@@ -1,11 +1,10 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Head from "next/head";
 import OptionSelect from "@/components/options/OptionSelect";
 import CopyButton from "@/components/tools/CopyButton";
 import Field from "@/components/tools/Field";
 import OptionCards from "@/components/tools/OptionCards";
 import SaveStatus from "@/components/tools/SaveStatus";
-import ToolSection from "@/components/tools/ToolSection";
 import PageHeader from "@/components/ui/PageHeader";
 import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
@@ -38,6 +37,26 @@ const TYPE_OPTIONS = BRIEFING_TYPES.map((type) => ({
 }));
 
 const toOptions = (values: string[]) => values.map((value) => ({ value, label: value }));
+
+/** Grade dos campos dentro de cada bloco do documento. */
+const FIELDS_GRID = "grid gap-x-5 gap-y-6 sm:grid-cols-2";
+
+/**
+ * Bloco do documento (estilo Notion): sem cartão, com respiro generoso e título claro.
+ * Os blocos são separados por uma linha fina no container.
+ */
+function DocSection({ step, title, description, children }: { step?: number; title: string; description?: string; children: ReactNode }) {
+  return (
+    <section className="py-10 first:pt-2 last:pb-4 sm:py-12">
+      <header className="mb-7">
+        {step ? <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-tan">Etapa {String(step).padStart(2, "0")}</p> : null}
+        <h2 className="text-xl font-semibold leading-snug tracking-tight text-charcoal sm:text-[22px]">{title}</h2>
+        {description ? <p className="mt-2 max-w-[62ch] text-sm leading-6 text-charcoal/55">{description}</p> : null}
+      </header>
+      {children}
+    </section>
+  );
+}
 
 function Input({
   value,
@@ -173,8 +192,8 @@ export default function BriefingEditor({ id, onBack, onDuplicate, onDelete }: Br
     return (
       <div className="space-y-4">
         <div className="skeleton h-24" />
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
-          <div className="skeleton h-[520px]" />
+        <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="skeleton mx-auto h-[520px] w-full max-w-[760px]" />
           <div className="skeleton h-[520px]" />
         </div>
       </div>
@@ -253,14 +272,20 @@ export default function BriefingEditor({ id, onBack, onDuplicate, onDelete }: Br
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
-        <div className="min-w-0 space-y-6">
-          <ToolSection step={1} title="Qual é o tipo de projeto?" description="As perguntas da etapa 4 mudam conforme o tipo. O que você já digitou em outro tipo fica guardado.">
+      <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-8">
+        <article className="mx-auto w-full min-w-0 max-w-[760px] px-1 pt-2 sm:px-6 sm:pt-6 xl:px-10">
+          <header className="border-b border-charcoal/[0.08] pb-8">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-charcoal/45">Briefing de produção</p>
+            <h1 className="mt-2 break-words text-[28px] font-semibold leading-tight tracking-tight text-charcoal sm:text-[34px]">{titleOf(data)}</h1>
+            <p className="mt-3 text-[15px] leading-7 text-charcoal/55">{template.title} · preencha durante ou depois da reunião. Tudo é salvo automaticamente.</p>
+          </header>
+          <div className="divide-y divide-charcoal/[0.08]">
+          <DocSection step={1} title="Qual é o tipo de projeto?" description="As perguntas da etapa 4 mudam conforme o tipo. O que você já digitou em outro tipo fica guardado.">
             <OptionCards value={data.type} columns={3} options={TYPE_OPTIONS} onChange={(type) => setData((current) => ({ ...current, type }))} />
-          </ToolSection>
+          </DocSection>
 
-          <ToolSection step={2} title="Cliente e projeto">
-            <div className="grid gap-4 sm:grid-cols-2">
+          <DocSection step={2} title="Cliente e projeto">
+            <div className={FIELDS_GRID}>
               <Field label="Nome do cliente *">
                 <Input value={data.client.clientName} onChange={(clientName) => patch("client", { clientName })} placeholder="Empresa ou pessoa" />
               </Field>
@@ -274,10 +299,10 @@ export default function BriefingEditor({ id, onBack, onDuplicate, onDelete }: Br
                 <Input value={data.client.channel} onChange={(channel) => patch("client", { channel })} placeholder="(00) 00000-0000" />
               </Field>
             </div>
-          </ToolSection>
+          </DocSection>
 
-          <ToolSection step={3} title="Objetivo">
-            <div className="grid gap-4 sm:grid-cols-2">
+          <DocSection step={3} title="Objetivo">
+            <div className={FIELDS_GRID}>
               <Field label="Objetivo principal *" full>
                 <TextArea
                   value={data.goal.mainGoal}
@@ -294,28 +319,28 @@ export default function BriefingEditor({ id, onBack, onDuplicate, onDelete }: Br
                 />
               </Field>
             </div>
-          </ToolSection>
+          </DocSection>
 
-          <ToolSection step={4} title={template.sectionTitle} description={template.description}>
-            <div className="grid gap-4 sm:grid-cols-2">
+          <DocSection step={4} title={template.sectionTitle} description={template.description}>
+            <div className={FIELDS_GRID}>
               {template.fields.map((field) => (
                 <Field key={`${data.type}-${field.key}`} label={field.label} full={field.full}>
                   <DynamicField field={field} value={specific[field.key] || ""} onChange={(value) => setSpecific(field.key, value)} />
                 </Field>
               ))}
             </div>
-          </ToolSection>
+          </DocSection>
 
-          <ToolSection title="Campos extras" description="Perguntas a mais só deste briefing. Entram no preview, no texto copiado e no PDF.">
+          <DocSection title="Campos extras" description="Perguntas a mais só deste briefing. Entram no preview, no texto copiado e no PDF.">
             <CustomFieldsEditor
               fields={data.customFields}
               type={data.type}
               onChange={(customFields) => setData((current) => ({ ...current, customFields }))}
             />
-          </ToolSection>
+          </DocSection>
 
-          <ToolSection step={5} title="Produção" description="Informações da gravação para a equipe.">
-            <div className="grid gap-4 sm:grid-cols-2">
+          <DocSection step={5} title="Produção" description="Informações da gravação para a equipe.">
+            <div className={FIELDS_GRID}>
               <Field label="Data da gravação">
                 <Input type="date" value={data.production.date} onChange={(date) => patch("production", { date })} />
               </Field>
@@ -333,10 +358,10 @@ export default function BriefingEditor({ id, onBack, onDuplicate, onDelete }: Br
                 />
               </Field>
             </div>
-          </ToolSection>
+          </DocSection>
 
-          <ToolSection step={6} title="Direção criativa">
-            <div className="grid gap-4 sm:grid-cols-2">
+          <DocSection step={6} title="Direção criativa">
+            <div className={FIELDS_GRID}>
               <Field label="Referências" full hint="Links, perfis ou vídeos que o cliente gosta.">
                 <TextArea value={data.creative.references} onChange={(references) => patch("creative", { references })} placeholder="Cole links ou descreva as referências" />
               </Field>
@@ -347,10 +372,10 @@ export default function BriefingEditor({ id, onBack, onDuplicate, onDelete }: Br
                 <TextArea value={data.creative.notes} onChange={(notes) => patch("creative", { notes })} placeholder="Restrições de horário, pessoas-chave, cuidados no local..." rows={2} />
               </Field>
             </div>
-          </ToolSection>
+          </DocSection>
 
-          <ToolSection step={7} title="Entrega">
-            <div className="grid gap-4 sm:grid-cols-2">
+          <DocSection step={7} title="Entrega">
+            <div className={FIELDS_GRID}>
               <Field label="Formato principal">
                 <OptionSelect list="briefingFormat" value={data.delivery.format} onChange={(format) => patch("delivery", { format })} />
               </Field>
@@ -382,10 +407,11 @@ export default function BriefingEditor({ id, onBack, onDuplicate, onDelete }: Br
                 </span>
               </label>
             </div>
-          </ToolSection>
-        </div>
+          </DocSection>
+          </div>
+        </article>
 
-        <aside className="min-w-0 space-y-3 self-start lg:sticky lg:top-20">
+        <aside className="mx-auto w-full min-w-0 max-w-[760px] space-y-3 self-start xl:sticky xl:top-6 xl:max-w-none">
           <StylePicker data={data} onChange={(style) => patch("style", style)} />
           <BriefingPreview summary={summary} color={color} />
           <div className="grid grid-cols-2 gap-2">

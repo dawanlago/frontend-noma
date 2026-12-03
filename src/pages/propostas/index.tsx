@@ -243,38 +243,45 @@ export default function ProposalsPage() {
         <p className="mb-4 rounded-xl border border-burgundy/20 bg-burgundy/[0.06] px-4 py-3 text-sm text-burgundy">{error}</p>
       ) : null}
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        {[
-          ["01", "Preencha o essencial", "Cliente e investimento bastam; as outras etapas são opcionais, com prévia ao vivo."],
-          ["02", "Escolha o visual", "Cinco layouts prontos, com a sua cor e as suas fontes."],
-          ["03", "Envie o link", "Um link que abre no celular — mostra quando o cliente viu e permite aceitar a proposta."],
-        ].map(([n, title, text]) => (
-          <div key={n} className="card-muted p-4">
-            <span className="eyebrow">{n}</span>
-            <p className="mt-1 text-sm font-semibold text-charcoal">{title}</p>
-            <p className="mt-0.5 text-[13px] leading-5 text-charcoal/55">{text}</p>
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_280px]">
+        <div className="min-w-0">
+          <div className="mb-3 flex justify-end">
+            <OwnerFilter value={ownerId} onChange={setOwnerId} />
           </div>
-        ))}
-      </div>
 
-      <div className="mb-3 flex justify-end">
-        <OwnerFilter value={ownerId} onChange={setOwnerId} />
-      </div>
+          <SavedDocuments
+            title="Suas propostas salvas"
+            documents={documents}
+            isLoading={isLoading || !router.isReady}
+            emptyMessage="Nenhuma proposta ainda. Clique em “Criar nova proposta” para começar."
+            subtitle={(doc) => {
+              const data = (doc as { data?: Partial<ProposalData> }).data;
+              return data?.client?.title || "Proposta Comercial";
+            }}
+            badge={shareBadges}
+            onOpen={open}
+            onDuplicate={(docId) => void duplicate(docId)}
+            onDelete={(docId) => void remove(docId)}
+          />
+        </div>
 
-      <SavedDocuments
-        title="Suas propostas salvas"
-        documents={documents}
-        isLoading={isLoading || !router.isReady}
-        emptyMessage="Nenhuma proposta ainda. Clique em “Criar nova proposta” para começar."
-        subtitle={(doc) => {
-          const data = (doc as { data?: Partial<ProposalData> }).data;
-          return data?.client?.title || "Proposta Comercial";
-        }}
-        badge={shareBadges}
-        onOpen={open}
-        onDuplicate={(docId) => void duplicate(docId)}
-        onDelete={(docId) => void remove(docId)}
-      />
+        <aside className="card-muted self-start p-4 xl:sticky xl:top-16">
+          <p className="label-caps">Como funciona</p>
+          <ol className="mt-3 grid gap-3 sm:grid-cols-3 xl:grid-cols-1">
+            {[
+              ["01", "Preencha o essencial", "Cliente e investimento bastam; as outras etapas são opcionais, com prévia ao vivo."],
+              ["02", "Escolha o visual", "Cinco layouts prontos, com a sua cor e as suas fontes."],
+              ["03", "Envie o link", "Um link que abre no celular — mostra quando o cliente viu e permite aceitar a proposta."],
+            ].map(([n, title, text]) => (
+              <li key={n} className="rounded-lg border border-charcoal/[0.06] bg-surface p-3">
+                <span className="eyebrow">{n}</span>
+                <p className="mt-0.5 text-[13px] font-semibold text-charcoal">{title}</p>
+                <p className="mt-0.5 text-[12px] leading-[1.125rem] text-charcoal/55">{text}</p>
+              </li>
+            ))}
+          </ol>
+        </aside>
+      </div>
 
       <Modal
         open={pickerOpen}

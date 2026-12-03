@@ -330,7 +330,7 @@ export default function CrmPage() {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setTab(item.value)}
-                  className={`shrink-0 rounded-md px-2.5 py-1.5 text-sm font-semibold transition duration-150 sm:px-3 ${
+                  className={`shrink-0 rounded-md px-2.5 py-1.5 text-[13px] font-semibold transition duration-150 sm:px-3 ${
                     active ? "bg-surface text-charcoal shadow-soft" : "text-charcoal/55 hover:text-charcoal"
                   }`}
                 >
@@ -354,7 +354,7 @@ export default function CrmPage() {
         }
       />
 
-      <section className="noma-stagger mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <section className="noma-stagger mb-5 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-5 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">
         <MetricCard label="Potencial em aberto" value={formatCurrencyBRL(metrics.openValue)} money />
         <MetricCard label="Vendas feitas" value={formatCurrencyBRL(metrics.wonValue)} hint={`${metrics.wonCount} vendas`} tone="sage" money />
         <MetricCard label="Ticket médio" value={formatCurrencyBRL(metrics.averageTicket)} money />
