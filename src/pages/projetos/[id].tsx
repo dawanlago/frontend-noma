@@ -33,36 +33,59 @@ import { formatCurrencyBRL, formatDateOnly, todayISO } from "@/utils/format";
 
 type UserOption = { value: string; label: string };
 
-function TaskRow({
+function TaskCard({
   task,
   users,
   phases,
+  dragging,
   onChange,
   onRemove,
+  onDragStart,
+  onDragEnd,
 }: {
   task: ProjectTask;
   users: UserOption[];
   phases: { _id: string; name: string }[];
+  dragging: boolean;
   onChange: (patch: Partial<ProjectTask>) => void;
   onRemove: () => void;
+  onDragStart: () => void;
+  onDragEnd: () => void;
 }) {
   const late = !task.done && task.dueDate && task.dueDate < todayISO();
   return (
-    <li className="group flex flex-col gap-2 rounded-xl px-2 py-2 transition hover:bg-beige sm:flex-row sm:items-center">
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+    <li
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", task._id);
+        onDragStart();
+      }}
+      onDragEnd={onDragEnd}
+      className={`group cursor-grab rounded-xl border border-charcoal/[0.07] bg-surface p-3 shadow-sm transition active:cursor-grabbing ${dragging ? "opacity-40" : "hover:border-tan/30 hover:shadow-lift"}`}
+    >
+      <div className="flex items-start gap-2.5">
         <button
           type="button"
           aria-label={task.done ? "Reabrir demanda" : "Concluir demanda"}
           onClick={() => onChange({ done: !task.done })}
-          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${task.done ? "border-sage bg-sage text-white" : "border-charcoal/25 bg-surface hover:border-tan"}`}
+          className={`mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md border transition ${task.done ? "border-sage bg-sage text-white" : "border-charcoal/25 bg-surface hover:border-tan"}`}
         >
-          {task.done ? <HiCheck className="h-3.5 w-3.5" /> : null}
+          {task.done ? <HiCheck className="h-3 w-3" /> : null}
         </button>
-        <span className={`min-w-0 flex-1 text-[13px] ${task.done ? "text-charcoal/40 line-through" : "text-charcoal"}`}>{task.title}</span>
+        <p className={`min-w-0 flex-1 break-words text-[13px] font-medium leading-snug ${task.done ? "text-charcoal/40 line-through" : "text-charcoal"}`}>{task.title}</p>
+        <button
+          type="button"
+          className="-mr-1 -mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-charcoal/35 opacity-0 transition hover:bg-burgundy/[0.08] hover:text-burgundy focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+          aria-label="Excluir demanda"
+          onClick={onRemove}
+        >
+          <HiOutlineTrash className="h-3.5 w-3.5" />
+        </button>
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-7 sm:pl-0">
+      <div className="mt-2.5 flex items-center gap-1.5">
         <select
-          className="input-search !w-36 !py-1 !text-xs"
+          className="input-search min-w-0 flex-1 !px-2 !py-1 !text-[11.5px]"
           aria-label="Responsável"
           value={task.ownerId}
           onChange={(event) => onChange({ ownerId: event.target.value })}
@@ -77,37 +100,34 @@ function TaskRow({
         <input
           type="date"
           aria-label="Prazo"
-          className={`input-search !w-[8.5rem] !py-1 !text-xs ${late ? "!border-burgundy/40 !text-burgundy" : ""}`}
+          className={`input-search !w-[7.6rem] shrink-0 !px-2 !py-1 !text-[11.5px] [@media(hover:none)]:!w-[9.75rem] ${late ? "!border-burgundy/40 !text-burgundy" : ""}`}
           value={task.dueDate}
           onChange={(event) => onChange({ dueDate: event.target.value })}
         />
-        {phases.length > 1 || !task.phaseId ? (
-          <select
-            className="input-search !w-32 !py-1 !text-xs"
-            aria-label="Etapa"
-            value={task.phaseId || ""}
-            onChange={(event) => onChange({ phaseId: event.target.value })}
-          >
-            <option value="">Sem etapa</option>
-            {phases.map((phase) => (
-              <option key={phase._id} value={phase._id}>
-                {phase.name}
-              </option>
-            ))}
-          </select>
-        ) : null}
-        <button type="button" className="btn-ghost !h-7 !w-7 hover:!text-burgundy" aria-label="Excluir demanda" onClick={onRemove}>
-          <HiOutlineTrash className="h-4 w-4" />
-        </button>
       </div>
+      {/* No toque não dá para arrastar: troca de etapa pelo seletor. */}
+      {phases.length ? (
+        <select
+          className="input-search mt-1.5 !px-2 !py-1 !text-[11.5px] [@media(hover:hover)]:hidden"
+          aria-label="Mover para a etapa"
+          value={task.phaseId || ""}
+          onChange={(event) => onChange({ phaseId: event.target.value })}
+        >
+          <option value="">Sem etapa</option>
+          {phases.map((phase) => (
+            <option key={phase._id} value={phase._id}>
+              Etapa: {phase.name}
+            </option>
+          ))}
+        </select>
+      ) : null}
     </li>
   );
 }
 
-function AddTask({ users, defaultOwner, onAdd }: { users: UserOption[]; defaultOwner: string; onAdd: (payload: { title: string; ownerId: string; dueDate: string }) => Promise<void> }) {
+/** Campo no pé da coluna: escreve e Enter. Responsável e prazo se ajustam no cartão. */
+function ColumnAdd({ onAdd }: { onAdd: (title: string) => Promise<void> }) {
   const [title, setTitle] = useState("");
-  const [ownerId, setOwnerId] = useState(defaultOwner);
-  const [dueDate, setDueDate] = useState("");
   const [saving, setSaving] = useState(false);
 
   async function submit(event: React.FormEvent) {
@@ -115,42 +135,27 @@ function AddTask({ users, defaultOwner, onAdd }: { users: UserOption[]; defaultO
     if (!title.trim()) return;
     setSaving(true);
     try {
-      await onAdd({ title: title.trim(), ownerId: ownerId || defaultOwner, dueDate });
+      await onAdd(title.trim());
       setTitle("");
-      setDueDate("");
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <form onSubmit={submit} className="mt-2 flex flex-col gap-1.5 border-t border-charcoal/[0.06] pt-3 sm:flex-row sm:items-center">
+    <form onSubmit={submit} className="mt-2 flex items-center gap-1.5">
       <input
-        className="input-search min-w-0 flex-1 !py-1.5"
-        placeholder="Nova demanda"
+        className="input-search min-w-0 flex-1 !border-transparent !bg-surface/70 !py-1.5 focus:!border-tan focus:!bg-surface"
+        placeholder="+ Nova demanda"
         aria-label="Nova demanda"
         value={title}
         onChange={(event) => setTitle(event.target.value)}
       />
-      <div className="flex gap-1.5">
-        <select className="input-search !w-36 !py-1.5 !text-xs" aria-label="Responsável da nova demanda" value={ownerId} onChange={(event) => setOwnerId(event.target.value)}>
-          {users.map((item) => (
-            <option key={item.value} value={item.value}>
-              {item.label}
-            </option>
-          ))}
-        </select>
-        <input
-          type="date"
-          aria-label="Prazo da nova demanda"
-          className="input-search !w-[8.5rem] !py-1.5 !text-xs"
-          value={dueDate}
-          onChange={(event) => setDueDate(event.target.value)}
-        />
-        <button type="submit" className="btn-primary !px-2.5 !py-1.5" disabled={saving || !title.trim()} aria-label="Adicionar demanda">
+      {title.trim() ? (
+        <button type="submit" className="btn-primary !px-2.5 !py-1.5" disabled={saving} aria-label="Adicionar demanda">
           <HiOutlinePlus className="h-4 w-4" />
         </button>
-      </div>
+      ) : null}
     </form>
   );
 }
@@ -261,6 +266,9 @@ export default function ProjectDetailPage() {
   const [notes, setNotes] = useState("");
   const [proposals, setProposals] = useState<LinkableDoc[] | null>(null);
   const [briefings, setBriefings] = useState<LinkableDoc[] | null>(null);
+  // Arrastar demandas entre as colunas (etapas). "" = coluna "Sem etapa".
+  const [dragId, setDragId] = useState("");
+  const [dropPhase, setDropPhase] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     if (!id) return;
@@ -439,174 +447,186 @@ export default function ProjectDetailPage() {
               {project.progress.tasksTotal === 1 ? "" : "s"} · média das etapas pelo peso
             </p>
           </div>
+          <p className="hidden text-[11.5px] text-charcoal/45 md:block">Arraste as demandas entre as etapas.</p>
         </div>
         <ProgressBar percent={project.progress.percent} late={project.late} size="lg" />
-        {project.phases.length ? (
-          <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {project.phases.map((phase, index) => {
-              const item = project.progress.phases.find((entry) => entry.phaseId === phase._id);
-              return (
-                <a key={phase._id} href={`#etapa-${phase._id}`} className="card-muted block p-3 transition hover:bg-beige/70">
-                  <p className="truncate text-xs font-semibold text-charcoal">
-                    {index + 1}. {phase.name}
-                  </p>
-                  <div className="mt-2">
-                    <ProgressBar percent={item?.percent || 0} size="sm" />
-                  </div>
-                </a>
-              );
-            })}
-          </div>
-        ) : null}
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
-          {project.phases.map((phase, index) => {
-            const item = project.progress.phases.find((entry) => entry.phaseId === phase._id);
-            const tasks = project.tasks.filter((task) => task.phaseId === phase._id);
-            return (
-              <section key={phase._id} id={`etapa-${phase._id}`} className="card scroll-mt-24 p-4 sm:p-5">
-                <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-tan/10 text-xs font-semibold text-tan">{index + 1}</span>
-                  <h2 className="min-w-0 flex-1 text-[15px] font-semibold text-charcoal">{phase.name}</h2>
-                  <span className="text-xs text-charcoal/45">peso {phase.weight}</span>
-                  {item?.manual ? (
-                    <ManualPercent
-                      value={phase.manualProgress}
-                      onSave={(value) => savePhases(project.phases.map((entry) => (entry._id === phase._id ? { ...entry, manualProgress: value } : entry)))}
-                    />
-                  ) : (
-                    <span className="text-xs text-charcoal/55">
-                      {item?.done || 0}/{item?.total || 0}
-                    </span>
-                  )}
-                </div>
-                <ProgressBar percent={item?.percent || 0} size="sm" />
-                {tasks.length ? (
-                  <ul className="-mx-2 mt-3 space-y-0.5">
+      <section aria-label="Etapas do projeto" className="mb-6">
+        <div className="-mx-3 snap-x snap-mandatory overflow-x-auto px-3 pb-3 sm:-mx-6 sm:snap-none sm:px-6 lg:-mx-7 lg:px-7">
+          <div className="flex items-start gap-3">
+            {[
+              ...project.phases.map((phase, index) => ({ key: phase._id, phase, index })),
+              ...(orphanTasks.length || !project.phases.length ? [{ key: "", phase: null, index: -1 }] : []),
+            ].map(({ key, phase, index }) => {
+              const item = phase ? project.progress.phases.find((entry) => entry.phaseId === phase._id) : undefined;
+              const tasks = phase ? project.tasks.filter((task) => task.phaseId === phase._id) : orphanTasks;
+              const dragged = dragId ? project.tasks.find((task) => task._id === dragId) : undefined;
+              const canDrop = Boolean(dragged) && (dragged!.phaseId || "") !== key && !(key === "" && !project.phases.some((entry) => entry._id === dragged!.phaseId));
+              const over = canDrop && dropPhase === key;
+              return (
+                <div
+                  key={key || "sem-etapa"}
+                  id={phase ? `etapa-${phase._id}` : undefined}
+                  onDragOver={(event) => {
+                    if (!canDrop) return;
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "move";
+                    if (dropPhase !== key) setDropPhase(key);
+                  }}
+                  onDragLeave={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropPhase((current) => (current === key ? null : current));
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    if (dragged && canDrop) updateTask(dragged, { phaseId: key });
+                    setDragId("");
+                    setDropPhase(null);
+                  }}
+                  className={`flex w-[min(86vw,300px)] shrink-0 snap-start flex-col rounded-2xl p-2.5 transition sm:w-[300px] ${over ? "bg-tan/[0.08] ring-2 ring-tan/40" : "bg-beige"}`}
+                >
+                  <header className="px-1.5 pb-2.5 pt-1">
+                    <div className="flex items-center gap-2">
+                      {phase ? (
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-surface text-[11px] font-semibold text-tan">{index + 1}</span>
+                      ) : null}
+                      <h2 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-charcoal">{phase ? phase.name : project.phases.length ? "Sem etapa" : "Demandas"}</h2>
+                      {phase ? <span className="text-[15px] font-semibold tabular-nums text-charcoal">{item?.percent || 0}%</span> : null}
+                    </div>
+                    {phase ? (
+                      <>
+                        <div className="mt-1.5 flex items-center justify-between gap-2 text-[11.5px] text-charcoal/50">
+                          <span>peso {phase.weight}</span>
+                          {item?.manual ? (
+                            <ManualPercent
+                              value={phase.manualProgress}
+                              onSave={(value) => savePhases(project.phases.map((entry) => (entry._id === phase._id ? { ...entry, manualProgress: value } : entry)))}
+                            />
+                          ) : (
+                            <span>
+                              {item?.done || 0}/{item?.total || 0} concluídas
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-2">
+                          <ProgressBar percent={item?.percent || 0} size="sm" />
+                        </div>
+                      </>
+                    ) : project.phases.length ? (
+                      <p className="mt-1 text-[11.5px] text-charcoal/50">Não entram no % até ganharem uma etapa.</p>
+                    ) : null}
+                  </header>
+
+                  <ul className="flex min-h-[56px] flex-col gap-2">
                     {tasks.map((task) => (
-                      <TaskRow
+                      <TaskCard
                         key={task._id}
                         task={task}
                         users={userOptions}
                         phases={phaseList}
+                        dragging={dragId === task._id}
                         onChange={(patch) => updateTask(task, patch)}
                         onRemove={() => void removeTask(task)}
+                        onDragStart={() => setDragId(task._id)}
+                        onDragEnd={() => {
+                          setDragId("");
+                          setDropPhase(null);
+                        }}
                       />
                     ))}
+                    {!tasks.length ? (
+                      <li className="rounded-xl border border-dashed border-charcoal/[0.12] px-3 py-4 text-center text-[11.5px] text-charcoal/45">
+                        {phase ? "Sem demandas. O andamento usa o % manual." : "Arraste uma demanda para cá."}
+                      </li>
+                    ) : null}
                   </ul>
-                ) : (
-                  <p className="mt-3 text-xs text-charcoal/45">Sem demandas nesta etapa. O andamento usa o % manual.</p>
-                )}
-                <AddTask
-                  users={userOptions}
-                  defaultOwner={defaultOwner}
-                  onAdd={(payload) => run(() => projectsApi.addTask(project._id, { ...payload, phaseId: phase._id }), "Não foi possível criar a demanda.")}
-                />
-              </section>
-            );
-          })}
 
-          {orphanTasks.length || !project.phases.length ? (
-            <section className="card p-4 sm:p-5">
-              <h2 className="mb-1 text-[15px] font-semibold text-charcoal">{project.phases.length ? "Demandas sem etapa" : "Demandas"}</h2>
-              {project.phases.length ? <p className="text-xs text-charcoal/50">Não entram no % do projeto até ganharem uma etapa.</p> : null}
-              {orphanTasks.length ? (
-                <ul className="-mx-2 mt-3 space-y-0.5">
-                  {orphanTasks.map((task) => (
-                    <TaskRow
-                      key={task._id}
-                      task={task}
-                      users={userOptions}
-                      phases={phaseList}
-                      onChange={(patch) => updateTask(task, patch)}
-                      onRemove={() => void removeTask(task)}
+                  {phase || !project.phases.length ? (
+                    <ColumnAdd
+                      onAdd={(title) =>
+                        run(
+                          () => projectsApi.addTask(project._id, { title, ownerId: defaultOwner, dueDate: "", ...(phase ? { phaseId: phase._id } : {}) }),
+                          "Não foi possível criar a demanda.",
+                        )
+                      }
                     />
-                  ))}
-                </ul>
-              ) : null}
-              {!project.phases.length ? (
-                <AddTask
-                  users={userOptions}
-                  defaultOwner={defaultOwner}
-                  onAdd={(payload) => run(() => projectsApi.addTask(project._id, payload), "Não foi possível criar a demanda.")}
-                />
-              ) : null}
-            </section>
-          ) : null}
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
         </div>
+      </section>
 
-        <aside className="space-y-4">
-          <section className="card p-4 sm:p-5">
-            <p className="label-caps mb-3">Equipe</p>
-            <PeopleAvatars
-              ownerName={project.ownerName}
-              ownerAvatar={project.ownerAvatar}
-              supervisorName={project.supervisorName}
-              supervisorAvatar={project.supervisorAvatar}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <section className="card p-4 sm:p-5">
+          <p className="label-caps mb-3">Equipe</p>
+          <PeopleAvatars
+            ownerName={project.ownerName}
+            ownerAvatar={project.ownerAvatar}
+            supervisorName={project.supervisorName}
+            supervisorAvatar={project.supervisorAvatar}
+          />
+          <label className="mt-4 block">
+            <span className="mb-1.5 block text-[13px] font-semibold text-charcoal">Supervisão</span>
+            <Select
+              value={project.supervisorId || ""}
+              placeholder="Sem supervisão"
+              onChange={(value) => void update({ supervisorId: value })}
+              options={[{ value: "", label: "Sem supervisão" }, ...userOptions]}
             />
-            <label className="mt-4 block">
-              <span className="mb-1.5 block text-[13px] font-semibold text-charcoal">Supervisão</span>
-              <Select
-                value={project.supervisorId || ""}
-                placeholder="Sem supervisão"
-                onChange={(value) => void update({ supervisorId: value })}
-                options={[{ value: "", label: "Sem supervisão" }, ...userOptions]}
-              />
-            </label>
-            <dl className="mt-4 divide-y divide-charcoal/[0.06] text-sm">
-              <div className="flex justify-between gap-3 py-2">
-                <dt className="text-charcoal/55">Início</dt>
-                <dd className="font-medium text-charcoal">{formatDateOnly(project.startDate) || "—"}</dd>
-              </div>
-              <div className="flex justify-between gap-3 py-2">
-                <dt className="text-charcoal/55">Entrega</dt>
-                <dd className={`font-medium ${project.late ? "text-burgundy" : "text-charcoal"}`}>{formatDateOnly(project.dueDate) || "—"}</dd>
-              </div>
-              <div className="flex justify-between gap-3 py-2">
-                <dt className="text-charcoal/55">Valor</dt>
-                <dd data-money className="font-medium text-charcoal">
-                  {project.value ? formatCurrencyBRL(project.value) : "—"}
-                </dd>
-              </div>
-            </dl>
-          </section>
+          </label>
+          <dl className="mt-4 divide-y divide-charcoal/[0.06] text-sm">
+            <div className="flex justify-between gap-3 py-2">
+              <dt className="text-charcoal/55">Início</dt>
+              <dd className="font-medium text-charcoal">{formatDateOnly(project.startDate) || "—"}</dd>
+            </div>
+            <div className="flex justify-between gap-3 py-2">
+              <dt className="text-charcoal/55">Entrega</dt>
+              <dd className={`font-medium ${project.late ? "text-burgundy" : "text-charcoal"}`}>{formatDateOnly(project.dueDate) || "—"}</dd>
+            </div>
+            <div className="flex justify-between gap-3 py-2">
+              <dt className="text-charcoal/55">Valor</dt>
+              <dd data-money className="font-medium text-charcoal">
+                {project.value ? formatCurrencyBRL(project.value) : "—"}
+              </dd>
+            </div>
+          </dl>
+        </section>
 
-          <section className="card space-y-2.5 p-4 sm:p-5">
-            <p className="label-caps mb-1">Documentos</p>
-            <DocumentLink
-              label="Proposta"
-              doc={project.proposal}
-              href={(docId) => `/propostas?id=${docId}`}
-              options={sortByLead(proposals)}
-              canOpen={can("propostas")}
-              onLink={(docId) => void update({ proposalId: docId })}
-            />
-            <DocumentLink
-              label="Briefing"
-              doc={project.briefing}
-              href={(docId) => `/briefing?id=${docId}`}
-              options={sortByLead(briefings)}
-              canOpen={can("briefing")}
-              onLink={(docId) => void update({ briefingId: docId })}
-            />
-          </section>
+        <section className="card space-y-2.5 p-4 sm:p-5">
+          <p className="label-caps mb-1">Documentos</p>
+          <DocumentLink
+            label="Proposta"
+            doc={project.proposal}
+            href={(docId) => `/propostas?id=${docId}`}
+            options={sortByLead(proposals)}
+            canOpen={can("propostas")}
+            onLink={(docId) => void update({ proposalId: docId })}
+          />
+          <DocumentLink
+            label="Briefing"
+            doc={project.briefing}
+            href={(docId) => `/briefing?id=${docId}`}
+            options={sortByLead(briefings)}
+            canOpen={can("briefing")}
+            onLink={(docId) => void update({ briefingId: docId })}
+          />
+        </section>
 
-          <section className="card p-4 sm:p-5">
-            <p className="label-caps mb-2">Anotações</p>
-            <textarea
-              className="input-search min-h-[140px] resize-y"
-              placeholder="Combinados, links de material, observações da produção…"
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              onBlur={() => {
-                if (notes !== project.notes) void update({ notes });
-              }}
-            />
-            <p className="mt-1 text-[11px] text-charcoal/45">Salva ao sair do campo.</p>
-          </section>
-        </aside>
+        <section className="card p-4 sm:p-5">
+          <p className="label-caps mb-2">Anotações</p>
+          <textarea
+            className="input-search min-h-[140px] resize-y"
+            placeholder="Combinados, links de material, observações da produção…"
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            onBlur={() => {
+              if (notes !== project.notes) void update({ notes });
+            }}
+          />
+          <p className="mt-1 text-[11px] text-charcoal/45">Salva ao sair do campo.</p>
+        </section>
       </div>
 
       <ProjectFormModal
