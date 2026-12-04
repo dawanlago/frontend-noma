@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { HiOutlineAdjustmentsHorizontal, HiOutlineArrowLeft, HiOutlinePlus } from "react-icons/hi2";
+import { HiOutlineAdjustmentsHorizontal, HiOutlineArrowLeft, HiOutlineEye, HiOutlineEyeSlash, HiOutlinePlus } from "react-icons/hi2";
 import BoardStagesModal from "@/components/projects/BoardStagesModal";
 import ProjectBoard from "@/components/projects/ProjectBoard";
 import ProjectListView from "@/components/projects/ProjectListView";
@@ -37,6 +37,8 @@ export default function ProjectsPage() {
   const [error, setError] = useState("");
   const [view, setView] = useState<View>("quadro");
   const [stagesOpen, setStagesOpen] = useState(false);
+  // Cartões ocultos do quadro (ex.: usados só como modelo) aparecem só quando pedidos.
+  const [showHidden, setShowHidden] = useState(false);
 
   // Link antigo "/projetos?novo=1" abre a página de novo cartão.
   useEffect(() => {
@@ -107,7 +109,11 @@ export default function ProjectsPage() {
     [stages, stats],
   );
 
-  const onBoard = useMemo(() => (projects || []).filter((project) => project.status !== "cancelado"), [projects]);
+  const hiddenCount = useMemo(() => (projects || []).filter((project) => project.status !== "cancelado" && project.hiddenFromBoard).length, [projects]);
+  const onBoard = useMemo(
+    () => (projects || []).filter((project) => project.status !== "cancelado" && (showHidden || !project.hiddenFromBoard)),
+    [projects, showHidden],
+  );
   const doneStage = stages.find((stage) => stage.done);
   const delivered = doneStage ? onBoard.filter((project) => stageOf(project) === doneStage._id).length : 0;
 
@@ -161,6 +167,17 @@ export default function ProjectsPage() {
     }
   }
 
+  async function setHiddenFromBoard(project: Project, hidden: boolean) {
+    setProjects((current) => (current || []).map((item) => (item._id === project._id ? { ...item, hiddenFromBoard: hidden } : item)));
+    try {
+      await projectsApi.update(project._id, { hiddenFromBoard: hidden });
+      setError("");
+    } catch (err) {
+      setProjects((current) => (current || []).map((item) => (item._id === project._id ? { ...item, hiddenFromBoard: !hidden } : item)));
+      setError(apiError(err, "Não foi possível atualizar o cartão."));
+    }
+  }
+
   const loading = projects === null;
 
   return (
@@ -205,11 +222,25 @@ export default function ProjectsPage() {
             </button>
           ))}
         </div>
-        {view === "quadro" && seesAll("projetos") ? (
-          <button type="button" className="btn-secondary !py-1.5" onClick={() => setStagesOpen(true)}>
-            <HiOutlineAdjustmentsHorizontal className="h-4 w-4" /> Etapas do quadro
-          </button>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {view === "quadro" && hiddenCount ? (
+            <button
+              type="button"
+              className="btn-secondary !py-1.5"
+              aria-pressed={showHidden}
+              onClick={() => setShowHidden((value) => !value)}
+              title="Cartões ocultos do quadro (ex.: usados só como modelo)"
+            >
+              {showHidden ? <HiOutlineEyeSlash className="h-4 w-4" /> : <HiOutlineEye className="h-4 w-4" />}
+              {showHidden ? "Esconder ocultos" : `Mostrar ocultos (${hiddenCount})`}
+            </button>
+          ) : null}
+          {view === "quadro" && seesAll("projetos") ? (
+            <button type="button" className="btn-secondary !py-1.5" onClick={() => setStagesOpen(true)}>
+              <HiOutlineAdjustmentsHorizontal className="h-4 w-4" /> Etapas do quadro
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {loading ? (
@@ -253,6 +284,7 @@ export default function ProjectsPage() {
         totalSec={stats[openId]?.sec || 0}
         onClose={closeModal}
         onMove={(project, stageId) => void move(project, stageId)}
+        onHiddenChange={(project, hidden) => void setHiddenFromBoard(project, hidden)}
       />
 
       <BoardStagesModal

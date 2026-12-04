@@ -46,6 +46,7 @@ interface FormState {
   memberIds: string[];
   proposalId: string;
   briefingId: string;
+  scriptId: string;
   phases: ProjectPhase[];
 }
 
@@ -70,6 +71,7 @@ function toForm(project: ProjectDetail): FormState {
     memberIds: project.memberIds || [],
     proposalId: project.proposalId || "",
     briefingId: project.briefingId || "",
+    scriptId: project.scriptId || "",
     phases: project.phases.map((phase) => ({ ...phase })),
   };
 }
@@ -87,6 +89,7 @@ export default function EditProjectPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [proposals, setProposals] = useState<LinkableDoc[]>([]);
   const [briefings, setBriefings] = useState<LinkableDoc[]>([]);
+  const [scripts, setScripts] = useState<LinkableDoc[]>([]);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -113,6 +116,10 @@ export default function EditProjectPage() {
     projectsApi
       .documents("briefing")
       .then((list) => alive && setBriefings(list))
+      .catch(() => undefined);
+    projectsApi
+      .documents("script")
+      .then((list) => alive && setScripts(list))
       .catch(() => undefined);
     return () => {
       alive = false;
@@ -175,6 +182,7 @@ export default function EditProjectPage() {
       memberIds: form.memberIds,
       proposalId: form.proposalId,
       briefingId: form.briefingId,
+      scriptId: form.scriptId,
       phases: form.phases.filter((phase) => phase.name.trim()),
       ...(canChangeOwner && form.ownerId ? { ownerId: form.ownerId } : {}),
     };
@@ -324,6 +332,19 @@ export default function EditProjectPage() {
                     { value: "", label: "Sem briefing" },
                     ...(project.briefing && !briefings.some((doc) => doc._id === project.briefing?._id) ? [{ value: project.briefing._id, label: project.briefing.title }] : []),
                     ...briefings.map((doc) => ({ value: doc._id, label: doc.clientName ? `${doc.title} · ${doc.clientName}` : doc.title })),
+                  ]}
+                />
+              </div>
+              <div>
+                <Label>Roteiro</Label>
+                <Select
+                  value={form.scriptId}
+                  onChange={(value) => set("scriptId", value)}
+                  placeholder="Roteiro · vincular existente"
+                  options={[
+                    { value: "", label: "Sem roteiro" },
+                    ...(project.script && !scripts.some((doc) => doc._id === project.script?._id) ? [{ value: project.script._id, label: project.script.title }] : []),
+                    ...scripts.map((doc) => ({ value: doc._id, label: doc.title })),
                   ]}
                 />
               </div>

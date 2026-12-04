@@ -2,9 +2,20 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { HiCheck, HiOutlineArrowTopRightOnSquare, HiOutlinePlus, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
+import {
+  HiCheck,
+  HiOutlineArrowTopRightOnSquare,
+  HiOutlineArrowUpTray,
+  HiOutlineDocumentDuplicate,
+  HiOutlineEye,
+  HiOutlinePlus,
+  HiOutlineTrash,
+  HiOutlineXMark,
+} from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
 import { ContractChip, PipelineChip, ProgressBar, StatusChip } from "@/components/projects/ProjectBits";
+import DemandImportModal from "@/components/projects/DemandImportModal";
+import SaveTemplateDialog from "@/components/projects/SaveTemplateDialog";
 import SelectedDemand from "@/components/projects/SelectedDemand";
 import { StepsIndicator } from "@/components/tasks/TaskSteps";
 import { confirmDialog } from "@/components/ui/DialogHost";
@@ -16,6 +27,7 @@ import {
   PROJECT_STATUSES,
   contractLabel,
   projectsApi,
+  type DemandTemplate,
   type LinkableDoc,
   type LinkedDoc,
   type ProjectDetail,
@@ -117,19 +129,45 @@ function TaskCard({
   );
 }
 
-/** "+ Nova demanda" tracejado; vira campo ao clicar (Enter cria, Esc cancela). */
-function ColumnAdd({ onAdd }: { onAdd: (title: string) => Promise<void> }) {
+interface TemplateOption {
+  value: string;
+  label: string;
+  title: string;
+}
+
+interface ColumnAddOptions {
+  fromTaskId?: string;
+  copyPeople?: boolean;
+}
+
+/**
+ * "+ Nova demanda" tracejado; vira campo ao clicar (Enter cria, Esc cancela).
+ * "Usar modelo": parte de uma demanda salva como modelo (ou de outra deste projeto), copiando
+ * descrição, cartão e etapas da demanda; responsáveis só se marcar.
+ */
+function ColumnAdd({ onAdd, templates }: { onAdd: (title: string, options: ColumnAddOptions) => Promise<void>; templates: TemplateOption[] }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [saving, setSaving] = useState(false);
+  const [fromTaskId, setFromTaskId] = useState("");
+  const [copyPeople, setCopyPeople] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const source = templates.find((item) => item.value === fromTaskId);
+
+  function reset() {
+    setTitle("");
+    setFromTaskId("");
+    setCopyPeople(false);
+    setPicking(false);
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!title.trim()) return;
     setSaving(true);
     try {
-      await onAdd(title.trim());
-      setTitle("");
+      await onAdd(title.trim(), fromTaskId ? { fromTaskId, copyPeople } : {});
+      reset();
     } finally {
       setSaving(false);
     }
@@ -148,27 +186,138 @@ function ColumnAdd({ onAdd }: { onAdd: (title: string) => Promise<void> }) {
   }
 
   return (
-    <form onSubmit={submit} className="mt-2 flex items-center gap-1.5">
+    <form onSubmit={submit} className="mt-2">
+      <div className="flex items-center gap-1.5">
+        <input
+          autoFocus
+          className="input-search min-w-0 flex-1 !rounded-2xl !py-2"
+          placeholder="Título da demanda"
+          aria-label="Nova demanda"
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              reset();
+              setOpen(false);
+            }
+          }}
+          onBlur={(event) => {
+            // Fecha só se o foco sai do formulário (o seletor de modelo fica dentro dele).
+            if (!title.trim() && !fromTaskId && !picking && !event.currentTarget.form?.contains(event.relatedTarget as Node)) setOpen(false);
+          }}
+        />
+        <button type="submit" className="btn-primary !px-2.5 !py-2" disabled={saving || !title.trim()} aria-label="Adicionar demanda">
+          <HiOutlinePlus className="h-4 w-4" />
+        </button>
+      </div>
+      {source ? (
+        <div className="mt-1.5 rounded-xl bg-charcoal/[0.04] px-2.5 py-2 text-[11.5px] text-charcoal/65">
+          <div className="flex items-center gap-1.5">
+            <HiOutlineDocumentDuplicate className="h-3.5 w-3.5 shrink-0 text-tan" />
+            <span className="min-w-0 flex-1 truncate">Modelo: {source.label}</span>
+            <button type="button" className="btn-ghost !h-5 !w-5" aria-label="Não usar modelo" onClick={() => setFromTaskId("")}>
+              <HiOutlineXMark className="h-3 w-3" />
+            </button>
+          </div>
+          <label className="mt-1 flex cursor-pointer items-center gap-1.5">
+            <input type="checkbox" className="h-3.5 w-3.5 accent-[hsl(var(--c-tan))]" checked={copyPeople} onChange={(event) => setCopyPeople(event.target.checked)} />
+            Copiar responsáveis
+          </label>
+        </div>
+      ) : templates.length ? (
+        picking ? (
+          <div className="mt-1.5">
+            <Select
+              value=""
+              placeholder="Escolha a demanda modelo"
+              onChange={(value) => {
+                const option = templates.find((item) => item.value === value);
+                setPicking(false);
+                if (!option) return;
+                setFromTaskId(option.value);
+                if (!title.trim()) setTitle(option.title);
+              }}
+              options={templates}
+            />
+          </div>
+        ) : (
+          <button type="button" className="mt-1 inline-flex items-center gap-1 text-[11.5px] font-semibold text-tan hover:underline" onClick={() => setPicking(true)}>
+            <HiOutlineDocumentDuplicate className="h-3.5 w-3.5" /> Usar modelo
+          </button>
+        )
+      ) : null}
+    </form>
+  );
+}
+
+/** "+ Etapa" no fim das colunas: nome e peso (opcional), salva nas etapas do projeto. */
+function AddPhaseColumn({ onAdd }: { onAdd: (name: string, weight: number) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [weight, setWeight] = useState("1");
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!name.trim()) return;
+    setSaving(true);
+    try {
+      await onAdd(name.trim(), Math.min(1000, Math.max(0, Math.round(Number(weight) || 0))));
+      setName("");
+      setWeight("1");
+      setOpen(false);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex w-[min(80vw,220px)] shrink-0 snap-start items-center justify-center gap-1.5 self-stretch rounded-2xl border border-dashed border-charcoal/[0.15] px-3 py-4 text-[13px] font-semibold text-charcoal/55 transition hover:border-tan/50 hover:text-tan sm:w-[220px]"
+      >
+        <HiOutlinePlus className="h-4 w-4" /> Etapa
+      </button>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="card-muted flex w-[min(80vw,240px)] shrink-0 snap-start flex-col gap-2 p-3 sm:w-[240px]" aria-label="Nova etapa do projeto">
+      <p className="text-[13px] font-semibold text-charcoal">Nova etapa</p>
       <input
         autoFocus
-        className="input-search min-w-0 flex-1 !rounded-2xl !py-2"
-        placeholder="Título da demanda"
-        aria-label="Nova demanda"
-        value={title}
-        onChange={(event) => setTitle(event.target.value)}
+        className="input-search !py-2"
+        placeholder="Nome da etapa"
+        aria-label="Nome da etapa"
+        value={name}
+        onChange={(event) => setName(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            setTitle("");
-            setOpen(false);
-          }
-        }}
-        onBlur={() => {
-          if (!title.trim()) setOpen(false);
+          if (event.key === "Escape") setOpen(false);
         }}
       />
-      <button type="submit" className="btn-primary !px-2.5 !py-2" disabled={saving || !title.trim()} aria-label="Adicionar demanda">
-        <HiOutlinePlus className="h-4 w-4" />
-      </button>
+      <label className="flex items-center gap-2 text-[12px] text-charcoal/60">
+        Peso
+        <input
+          type="number"
+          min={0}
+          max={1000}
+          className="input-search !w-20 !px-2 !py-1.5 text-center"
+          aria-label="Peso da etapa"
+          value={weight}
+          onChange={(event) => setWeight(event.target.value)}
+        />
+        <span className="text-[11px] text-charcoal/45">(opcional)</span>
+      </label>
+      <div className="flex justify-end gap-1.5">
+        <button type="button" className="btn-secondary !px-3 !py-1.5 text-[12.5px]" onClick={() => setOpen(false)}>
+          Cancelar
+        </button>
+        <button type="submit" className="btn-primary !px-3 !py-1.5 text-[12.5px]" disabled={saving || !name.trim()}>
+          {saving ? "Salvando…" : "Adicionar"}
+        </button>
+      </div>
     </form>
   );
 }
@@ -282,10 +431,15 @@ export default function ProjectDetailPage() {
   const [project, setProject] = useState<ProjectWithTeam | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [saved, setSaved] = useState("");
   const [users, setUsers] = useState<User[]>([]);
   const [notes, setNotes] = useState("");
   const [proposals, setProposals] = useState<LinkableDoc[] | null>(null);
   const [briefings, setBriefings] = useState<LinkableDoc[] | null>(null);
+  const [scripts, setScripts] = useState<LinkableDoc[] | null>(null);
+  const [demandTemplates, setDemandTemplates] = useState<DemandTemplate[]>([]);
+  const [importOpen, setImportOpen] = useState(false);
+  const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [addingPerson, setAddingPerson] = useState(false);
   // Arrastar demandas entre as colunas (etapas). "" = coluna "Sem etapa".
   const [dragId, setDragId] = useState("");
@@ -342,6 +496,14 @@ export default function ProjectDetailPage() {
       .documents("briefing")
       .then(setBriefings)
       .catch(() => setBriefings([]));
+    projectsApi
+      .documents("script")
+      .then(setScripts)
+      .catch(() => setScripts([]));
+    projectsApi
+      .demandTemplates()
+      .then(setDemandTemplates)
+      .catch(() => setDemandTemplates([]));
   }, []);
 
   /** Documentos da mesma negociação primeiro. */
@@ -458,6 +620,20 @@ export default function ProjectDetailPage() {
     else setNotice("Este projeto já tem responsável e supervisão. Use “Editar” para ajustar a equipe.");
   }
 
+  // "Usar modelo": demandas salvas como modelo (qualquer projeto visível) e as deste projeto.
+  const templateIds = new Set(demandTemplates.map((item) => item._id));
+  const templateOptions: TemplateOption[] = [
+    ...demandTemplates.map((item) => ({ value: item._id, title: item.title, label: `${item.title} · modelo${item.projectName ? ` (${item.projectName})` : ""}` })),
+    ...project.tasks.filter((task) => !templateIds.has(task._id)).map((task) => ({ value: task._id, title: task.title, label: `${task.title} · deste projeto` })),
+  ];
+
+  function addPhase(name: string, weight: number) {
+    return run(
+      () => projectsApi.update(project!._id, { phases: [...project!.phases, { name, weight, manualProgress: 0 }] }).then(setProject),
+      "Não foi possível adicionar a etapa.",
+    );
+  }
+
   const columns = [
     ...project.phases.map((phase, index) => ({ key: phase._id, phase, index })),
     ...(orphanTasks.length || !project.phases.length ? [{ key: "", phase: null, index: -1 }] : []),
@@ -502,8 +678,18 @@ export default function ProjectDetailPage() {
               {project.late ? <span className="chip bg-burgundy/[0.08] text-burgundy">Atrasado</span> : null}
               <PipelineChip stageName={stageName} />
               <ContractChip project={project} />
+              {project.hiddenFromBoard ? (
+                <button
+                  type="button"
+                  className="chip bg-charcoal/[0.06] text-charcoal/65 hover:text-tan"
+                  title="Este cartão não aparece no quadro de projetos"
+                  onClick={() => void update({ hiddenFromBoard: false })}
+                >
+                  <HiOutlineEye className="h-3.5 w-3.5" /> Oculto do quadro · mostrar
+                </button>
+              ) : null}
               {project.dueDate && project.durationValue ? (
-                <span className={`chip ${project.late ? "bg-burgundy/[0.08] text-burgundy" : "bg-charcoal/[0.06] text-charcoal/65"}`}>Prazo final {formatDateOnly(project.dueDate)}</span>
+                <span className={`chip ${project.late ? "bg-burgundy/[0.08] text-burgundy" : "bg-charcoal/[0.06] text-charcoal/65"}`}>Deadline do projeto {formatDateOnly(project.dueDate)}</span>
               ) : null}
             </div>
           </div>
@@ -511,6 +697,12 @@ export default function ProjectDetailPage() {
             <div className="w-44">
               <Select value={project.status} onChange={(value) => void update({ status: value as ProjectStatus })} options={PROJECT_STATUSES} />
             </div>
+            <button type="button" className="btn-secondary !rounded-full !px-4" onClick={() => setImportOpen(true)}>
+              <HiOutlineArrowUpTray className="h-4 w-4" /> Importar demandas
+            </button>
+            <button type="button" className="btn-secondary !rounded-full !px-4" onClick={() => setSaveTemplateOpen(true)}>
+              <HiOutlineDocumentDuplicate className="h-4 w-4" /> Salvar como modelo
+            </button>
             <Link href={`/projetos/${project._id}/editar`} className="btn-secondary !rounded-full !px-4">
               Editar
             </Link>
@@ -519,6 +711,15 @@ export default function ProjectDetailPage() {
       </div>
 
       {notice ? <p className="mb-4 rounded-lg border border-burgundy/20 bg-burgundy/[0.06] px-4 py-3 text-sm text-burgundy">{notice}</p> : null}
+      {saved ? (
+        <p className="mb-4 flex items-center gap-2 rounded-lg border border-sage/25 bg-sage/[0.08] px-4 py-3 text-sm text-charcoal" role="status">
+          <HiCheck className="h-4 w-4 shrink-0 text-sage" />
+          <span className="min-w-0 flex-1">{saved}</span>
+          <button type="button" className="btn-ghost !h-6 !w-6" aria-label="Fechar aviso" onClick={() => setSaved("")}>
+            <HiOutlineXMark className="h-3.5 w-3.5" />
+          </button>
+        </p>
+      ) : null}
 
       <section className="mb-6 border-t border-charcoal/[0.07] pt-5">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
@@ -620,9 +821,17 @@ export default function ProjectDetailPage() {
 
                   {phase || !project.phases.length ? (
                     <ColumnAdd
-                      onAdd={(title) =>
+                      templates={templateOptions}
+                      onAdd={(title, options) =>
                         run(async () => {
-                          const created = await projectsApi.addTask(project._id, { title, ownerId: defaultOwner, dueDate: "", ...(phase ? { phaseId: phase._id } : {}) });
+                          const created = await projectsApi.addTask(project._id, {
+                            title,
+                            // Copiando responsáveis do modelo, o responsável vem dele.
+                            ...(options.fromTaskId && options.copyPeople ? {} : { ownerId: defaultOwner }),
+                            dueDate: "",
+                            ...(phase ? { phaseId: phase._id } : {}),
+                            ...options,
+                          });
                           selectTask(created._id);
                         }, "Não foi possível criar a demanda.")
                       }
@@ -631,6 +840,7 @@ export default function ProjectDetailPage() {
                 </div>
               );
             })}
+            <AddPhaseColumn onAdd={addPhase} />
           </div>
         </div>
         <p className="mt-1 hidden text-[11.5px] text-charcoal/40 md:block">Arraste as demandas entre as etapas · clique para ver os detalhes abaixo · duplo clique abre a demanda.</p>
@@ -705,6 +915,14 @@ export default function ProjectDetailPage() {
             canOpen={can("briefing")}
             onLink={(docId) => void update({ briefingId: docId })}
           />
+          <DocumentLink
+            label="Roteiro"
+            doc={project.script || null}
+            href={(docId) => `/roteiros?id=${docId}`}
+            options={scripts}
+            canOpen={can("briefing")}
+            onLink={(docId) => void update({ scriptId: docId })}
+          />
         </section>
 
         <section className="card p-4 sm:p-5">
@@ -721,6 +939,27 @@ export default function ProjectDetailPage() {
           <p className="mt-1 text-[11px] text-charcoal/45">Salva ao sair do campo.</p>
         </section>
       </div>
+
+      <DemandImportModal
+        open={importOpen}
+        projectId={project._id}
+        phaseNames={project.phases.map((phase) => phase.name)}
+        onClose={() => setImportOpen(false)}
+        onImported={() => void reload()}
+      />
+      <SaveTemplateDialog
+        open={saveTemplateOpen}
+        projectId={project._id}
+        projectName={project.name}
+        hidden={project.hiddenFromBoard}
+        onClose={() => setSaveTemplateOpen(false)}
+        onSaved={(result) => {
+          setSaveTemplateOpen(false);
+          setNotice("");
+          if (result.hiddenFromBoard !== Boolean(project.hiddenFromBoard)) void reload();
+          setSaved(`Modelo “${result.name}” salvo. Ele aparece em “Novo cartão”.`);
+        }}
+      />
     </>
   );
 }

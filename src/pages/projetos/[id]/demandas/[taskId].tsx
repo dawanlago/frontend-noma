@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { HiOutlineArrowUpTray, HiOutlineChatBubbleLeftRight, HiOutlinePlus, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
+import DemandDocuments from "@/components/projects/DemandDocuments";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import TaskSteps from "@/components/tasks/TaskSteps";
 import Select from "@/components/ui/Select";
@@ -582,6 +583,8 @@ export default function DemandPage() {
               Ver pareceres desta demanda →
             </Link>
           </section>
+
+          <DemandDocuments project={project} taskId={task._id} />
 
           <section className="panel-glass p-5">
             <p className="label-caps mb-3">Arquivos e anexos</p>

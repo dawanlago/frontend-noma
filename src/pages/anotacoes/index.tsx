@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { HiOutlineArrowLeft, HiOutlineClipboardDocumentCheck, HiOutlineCog6Tooth, HiOutlineMagnifyingGlass, HiOutlinePlus } from "react-icons/hi2";
+import { HiOutlineArrowLeft, HiOutlineArrowUpTray, HiOutlineClipboardDocumentCheck, HiOutlineCog6Tooth, HiOutlineMagnifyingGlass, HiOutlinePaperClip, HiOutlinePlus } from "react-icons/hi2";
 import NotesMural from "@/components/notes/NotesMural";
 import Modal from "@/components/ui/Modal";
 import { KindBadge, PillOption, SpaceModal, Toggle, notePreview, peopleLabel, shortDate } from "@/components/notes/noteUi";
@@ -11,6 +11,7 @@ import { useWorkspaceMode } from "@/contexts/WorkspaceModeContext";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
+import { uploadToCloudinary } from "@/lib/upload";
 import type { Note, NoteKind, NoteSpace } from "@/types";
 
 /*
@@ -20,12 +21,13 @@ import type { Note, NoteKind, NoteSpace } from "@/types";
  * Notas antigas, sem espaço, ficam no cartão "Sem espaço".
  */
 
-type KindFilter = "todas" | NoteKind;
+type KindFilter = "todas" | NoteKind | "documentos";
 
 const KIND_FILTERS: { value: KindFilter; label: string }[] = [
   { value: "todas", label: "Todas" },
   { value: "nota", label: "Notas" },
   { value: "parecer", label: "Pareceres" },
+  { value: "documentos", label: "Documentos" },
 ];
 
 const normalize = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -46,8 +48,14 @@ function NoteRow({ note, isOwner, onOpen, onToggle }: { note: Note; isOwner: boo
       <div className="min-w-0 flex-1">
         <p className="truncate text-[14px] font-semibold text-charcoal">{note.title || "Sem título"}</p>
         {preview ? <p className="truncate text-[12.5px] text-charcoal/55">{preview}</p> : null}
-        <p className="mt-0.5 truncate text-[11.5px] text-charcoal/40">
+        <p className="mt-0.5 flex min-w-0 items-center gap-1 truncate text-[11.5px] text-charcoal/40">
           {shortDate(note.createdAt || note.updatedAt)} · {note.ownerName || "—"}
+          {note.attachments?.length ? (
+            <span className="inline-flex shrink-0 items-center gap-0.5 text-tan/80">
+              · <HiOutlinePaperClip className="h-3 w-3" />
+              {note.attachments.length}
+            </span>
+          ) : null}
         </p>
       </div>
       <Toggle
@@ -130,6 +138,7 @@ export default function NotesPage() {
   const [quick, setQuick] = useState<{ title: string; content: string; kind: NoteKind; spaceId: string; shared: boolean } | null>(null);
   const [quickSaving, setQuickSaving] = useState(false);
   const [mobileTab, setMobileTab] = useState<"espacos" | "mural">("espacos");
+  const [uploading, setUploading] = useState(false);
 
   // Links antigos (/anotacoes?nota=<id>, nas atividades criadas de uma ata) abrem a página da nota.
   const linkedNote = typeof router.query.nota === "string" ? router.query.nota : "";
@@ -150,7 +159,9 @@ export default function NotesPage() {
   const filtered = useMemo(() => {
     const query = normalize(search.trim());
     return notes
-      .filter((note) => kindFilter === "todas" || (note.kind || "nota") === kindFilter)
+      .filter((note) =>
+        kindFilter === "todas" ? true : kindFilter === "documentos" ? Boolean(note.attachments?.length) : (note.kind || "nota") === kindFilter,
+      )
       .filter((note) => !query || normalize(`${note.title} ${note.content} ${note.ownerName}`).includes(query))
       .sort((a, b) => (b.createdAt || b.updatedAt).localeCompare(a.createdAt || a.updatedAt));
   }, [notes, search, kindFilter]);
@@ -212,6 +223,29 @@ export default function NotesPage() {
     }
   }
 
+  /** Sobe um documento (PDF, planilha, imagem...) como uma nota com o arquivo anexado e abre a nota. */
+  async function uploadDocument(file: File) {
+    setUploading(true);
+    setError("");
+    try {
+      const asset = await uploadToCloudinary(file, "arquivos", { fileName: file.name });
+      const note = await resources.notes.create({
+        title: file.name.replace(/\.[^.]+$/, "") || file.name,
+        content: "",
+        kind: "nota",
+        spaceId: defaultSpaceId || undefined,
+        shared: false,
+        attachments: [{ name: file.name, url: asset.url }],
+      });
+      setNotes((current) => [note, ...current]);
+      void router.push(`/anotacoes/${note._id}`);
+    } catch (err) {
+      setError(apiError(err, "Não foi possível enviar o documento."));
+    } finally {
+      setUploading(false);
+    }
+  }
+
   const fullPageHref = (spaceId?: string) => (spaceId ? `/anotacoes/nova?espaco=${spaceId}` : "/anotacoes/nova");
 
   return (
@@ -232,6 +266,22 @@ export default function NotesPage() {
           <Link href={fullPageHref()} className="btn-primary whitespace-nowrap rounded-full px-5">
             Escrever em página inteira
           </Link>
+          <label
+            className={`btn-secondary cursor-pointer whitespace-nowrap rounded-full px-4 ${uploading ? "pointer-events-none opacity-60" : ""}`}
+            title="PDF, planilhas, imagens e outros arquivos de até 10 MB"
+          >
+            <HiOutlineArrowUpTray className="h-4 w-4" /> {uploading ? "Enviando..." : "Enviar documento"}
+            <input
+              type="file"
+              className="sr-only"
+              disabled={uploading}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) void uploadDocument(file);
+              }}
+            />
+          </label>
           <Link href="/anotacoes/pareceres" className="btn-secondary whitespace-nowrap rounded-full px-4">
             <HiOutlineClipboardDocumentCheck className="h-4 w-4" /> Histórico de pareceres
           </Link>

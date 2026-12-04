@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -13,6 +13,7 @@ import {
   HiOutlineSun,
 } from "react-icons/hi2";
 import OptionSelect from "@/components/options/OptionSelect";
+import ActivityBoard, { type ActivityBoardHandle } from "@/components/tasks/ActivityBoard";
 import { AvatarStack, TaskIndicators, taskPeople } from "@/components/tasks/TaskBits";
 import TaskCreateModal from "@/components/tasks/TaskCreateModal";
 import TaskDetailModal from "@/components/tasks/TaskDetailModal";
@@ -23,6 +24,7 @@ import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useAsyncData } from "@/hooks/useAsyncData";
+import { boardMove, type BoardColumn } from "@/lib/activityBoard";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
 import { tasksApi } from "@/lib/tasks";
@@ -32,10 +34,13 @@ import { formatDateOnly, todayISO } from "@/utils/format";
 type StatusFilter = "pending" | "overdue" | "today" | "done" | "all";
 type GroupKey = "overdue" | "today" | "tomorrow" | "upcoming" | "nodate" | "done";
 
+type View = "list" | "board";
+const VIEW_KEY = "noma.atividades.view";
+
 const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
-  { value: "pending", label: "Pendentes" },
   { value: "overdue", label: "Atrasadas" },
-  { value: "today", label: "Hoje" },
+  { value: "pending", label: "Pendentes" },
+  { value: "today", label: "Para hoje" },
   { value: "done", label: "Concluídas" },
   { value: "all", label: "Todas" },
 ];
@@ -203,6 +208,35 @@ export default function TasksPage() {
   const [notice, setNotice] = useState("");
   const [creating, setCreating] = useState<{ title?: string; dueDate?: string } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [view, setView] = useState<View>("list");
+  const boardRef = useRef<ActivityBoardHandle>(null);
+
+  // Lista ou quadro: lembra a última escolha neste navegador.
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(VIEW_KEY) === "board") setView("board");
+    } catch {
+      // Sem acesso ao armazenamento: fica na lista.
+    }
+  }, []);
+
+  function changeView(next: View) {
+    setView(next);
+    try {
+      window.localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Ignora: a escolha vale só nesta visita.
+    }
+  }
+
+  /** Cartões de resumo: na lista filtram; no quadro levam à coluna. */
+  function pickStatus(next: BoardColumn) {
+    if (view === "board") {
+      boardRef.current?.focusColumn(next);
+      return;
+    }
+    setStatus(status === next && next !== "pending" ? "pending" : next);
+  }
 
   const today = todayISO();
   const tomorrow = addDays(today, 1);
@@ -264,6 +298,20 @@ export default function TasksPage() {
     });
   }
 
+  /** Quadro: soltar numa coluna conclui, reabre ou muda a data (ver boardMove). */
+  async function move(task: Task, target: BoardColumn) {
+    const payload = boardMove(task, target, today);
+    if (!payload) return;
+    setNotice("");
+    upsert({ ...task, ...payload, ...(payload.done !== undefined ? { doneAt: payload.done ? new Date().toISOString() : undefined } : {}) });
+    try {
+      upsert(await tasksApi.update(task._id, payload));
+    } catch (err) {
+      upsert(task);
+      setNotice(apiError(err, "Não foi possível mover a atividade."));
+    }
+  }
+
   async function toggle(task: Task) {
     upsert({ ...task, done: !task.done, doneAt: !task.done ? new Date().toISOString() : undefined });
     try {
@@ -311,31 +359,64 @@ export default function TasksPage() {
       />
 
       <div className="mb-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <StatTile icon={HiOutlineExclamationTriangle} label="Atrasadas" value={counts.overdue} tone="text-burgundy" active={status === "overdue"} onClick={() => setStatus(status === "overdue" ? "pending" : "overdue")} />
-        <StatTile icon={HiOutlineSun} label="Para hoje" value={counts.today} tone="text-gold" active={status === "today"} onClick={() => setStatus(status === "today" ? "pending" : "today")} />
-        <StatTile icon={HiOutlineClipboardDocumentList} label="Pendentes" hint={`${counts.week} nos próximos 7 dias`} value={counts.pending} tone="text-tan" active={status === "pending"} onClick={() => setStatus("pending")} />
-        <StatTile icon={HiOutlineCheckCircle} label="Concluídas" value={counts.done} tone="text-sage" active={status === "done"} onClick={() => setStatus(status === "done" ? "pending" : "done")} />
+        <StatTile icon={HiOutlineExclamationTriangle} label="Atrasadas" value={counts.overdue} tone="text-burgundy" active={view === "list" && status === "overdue"} onClick={() => pickStatus("overdue")} />
+        <StatTile
+          icon={HiOutlineClipboardDocumentList}
+          label="Pendentes"
+          hint={`${counts.week} nos próximos 7 dias`}
+          value={view === "board" ? counts.pending - counts.overdue - counts.today : counts.pending}
+          tone="text-tan"
+          active={view === "list" && status === "pending"}
+          onClick={() => pickStatus("pending")}
+        />
+        <StatTile icon={HiOutlineSun} label="Para hoje" value={counts.today} tone="text-gold" active={view === "list" && status === "today"} onClick={() => pickStatus("today")} />
+        <StatTile icon={HiOutlineCheckCircle} label="Concluídas" value={counts.done} tone="text-sage" active={view === "list" && status === "done"} onClick={() => pickStatus("done")} />
       </div>
 
       <FilterBar
         search={{ value: query, onChange: setQuery, placeholder: "Buscar atividade, negociação ou projeto" }}
-        count={`${visible.length} atividade${visible.length === 1 ? "" : "s"}`}
+        count={view === "board" ? `${base.length} atividade${base.length === 1 ? "" : "s"}` : `${visible.length} atividade${visible.length === 1 ? "" : "s"}`}
         chips={chips}
       >
-        <Select
-          value={status}
-          onChange={(value) => setStatus(value as StatusFilter)}
-          options={STATUS_FILTERS.map((item) => ({
-            value: item.value,
-            label: `${item.label} (${base.filter((task) => matchesStatus(task, item.value, today)).length})`,
-          }))}
-        />
+        <div className="seg shrink-0" role="tablist" aria-label="Visualização">
+          {(
+            [
+              { value: "list", label: "Lista" },
+              { value: "board", label: "Quadro" },
+            ] as const
+          ).map((option) => (
+            <button key={option.value} type="button" role="tab" aria-selected={view === option.value} className="seg-item px-3 py-1 text-[12.5px]" onClick={() => changeView(option.value)}>
+              {option.label}
+            </button>
+          ))}
+        </div>
+        {view === "list" ? (
+          <Select
+            value={status}
+            onChange={(value) => setStatus(value as StatusFilter)}
+            options={STATUS_FILTERS.map((item) => ({
+              value: item.value,
+              label: `${item.label} (${base.filter((task) => matchesStatus(task, item.value, today)).length})`,
+            }))}
+          />
+        ) : null}
         <Select value={person} onChange={setPerson} placeholder="Todas as pessoas" options={[{ value: "", label: "Todas as pessoas" }, ...userOptions]} />
         <OptionSelect list="taskType" value={type} onChange={setType} emptyLabel="Todos os tipos" placeholder="Todos os tipos" noAdd />
       </FilterBar>
 
       {notice || error ? <p className="mb-3 rounded-lg border border-burgundy/20 bg-burgundy/[0.06] px-4 py-3 text-sm text-burgundy">{notice || error}</p> : null}
 
+      {view === "board" ? (
+        isLoading ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[0, 1, 2, 3].map((item) => (
+              <div key={item} className="skeleton h-48 rounded-3xl" />
+            ))}
+          </div>
+        ) : (
+          <ActivityBoard ref={boardRef} tasks={base} today={today} onOpen={(task) => setOpenId(task._id)} onMove={(task, target) => void move(task, target)} />
+        )
+      ) : (
       <section className="card p-3 sm:p-5">
         <form onSubmit={quickAdd} className="mb-2 flex items-center gap-2 px-1 sm:px-0">
           <input
@@ -396,6 +477,7 @@ export default function TasksPage() {
           </div>
         )}
       </section>
+      )}
 
       <TaskCreateModal
         open={creating !== null}

@@ -2,15 +2,26 @@ import { useEffect, useMemo, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { HiOutlineArrowLeft, HiOutlineXMark } from "react-icons/hi2";
+import { HiOutlineArrowLeft, HiOutlineChevronDown, HiOutlineEye, HiOutlineEyeSlash, HiOutlineXMark } from "react-icons/hi2";
 import { ClientPicker, TeamChips } from "@/components/projects/CardFields";
 import ContractFields from "@/components/projects/ContractFields";
 import TemplatePhasesEditor from "@/components/projects/TemplatePhasesEditor";
 import { confirmDialog } from "@/components/ui/DialogHost";
+import Select from "@/components/ui/Select";
 import { api } from "@/lib/api";
 import { apiError } from "@/lib/errors";
-import { boardApi, recurrenceLabel, recurrenceShape, type CardPayload, type CardTemplate, type Recurrence, type TemplatePhase } from "@/lib/projectBoard";
-import { contractLabel, type DurationUnit, type Project } from "@/lib/projects";
+import {
+  boardApi,
+  recurrenceLabel,
+  recurrenceShape,
+  splitTemplates,
+  type CardPayload,
+  type CardTemplate,
+  type Recurrence,
+  type TemplatePhase,
+  type TemplateShape,
+} from "@/lib/projectBoard";
+import { contractLabel, projectsApi, type DurationUnit, type Project } from "@/lib/projects";
 import { resources } from "@/lib/resources";
 import type { User } from "@/types";
 import { todayISO } from "@/utils/format";
@@ -56,7 +67,11 @@ function recurrenceShapeFor(recurrence: Recurrence) {
 }
 
 function clonePhases(phases: TemplatePhase[]) {
-  return phases.map((phase) => ({ name: phase.name, weight: phase.weight, demands: phase.demands.map((demand) => ({ ...demand })) }));
+  return phases.map((phase) => ({
+    name: phase.name,
+    weight: phase.weight,
+    demands: phase.demands.map((demand) => ({ ...demand, ...(demand.steps ? { steps: [...demand.steps] } : {}) })),
+  }));
 }
 
 function Label({ children }: { children: React.ReactNode }) {
@@ -81,6 +96,11 @@ export default function NewCardPage() {
   const [saveTemplate, setSaveTemplate] = useState(false);
   const [templateName, setTemplateName] = useState("");
   const [existing, setExisting] = useState<Project | null>(null);
+  // Cartões do quadro que podem servir de modelo ("MODELO BASE"...).
+  const [cards, setCards] = useState<Project[]>([]);
+  const [cardSource, setCardSource] = useState<{ id: string; name: string } | null>(null);
+  const [loadingCard, setLoadingCard] = useState(false);
+  const [showHidden, setShowHidden] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -94,6 +114,10 @@ export default function NewCardPage() {
       .templates()
       .then(setTemplates)
       .catch(() => setTemplates([]));
+    projectsApi
+      .list()
+      .then((list) => setCards([...list].sort((a, b) => Number(/modelo/i.test(b.name)) - Number(/modelo/i.test(a.name)) || a.name.localeCompare(b.name))))
+      .catch(() => setCards([]));
   }, []);
 
   // Negociação ganha (/projetos/novo?leadId=): preenche nome, cliente e prazo; avisa se já tem projeto.
@@ -127,7 +151,46 @@ export default function NewCardPage() {
     setForm((current) => ({ ...current, [key]: value }));
   }
 
+  function apply(shape: Pick<TemplateShape, "recurrence" | "deliveryType" | "format" | "phases">) {
+    setForm((current) => ({
+      ...current,
+      recurrence: shape.recurrence,
+      ...recurrenceShapeFor(shape.recurrence),
+      deliveryType: shape.deliveryType,
+      format: shape.format,
+      phases: clonePhases(shape.phases),
+    }));
+  }
+
+  /** Usa um cartão existente como modelo (etapas, demandas, descrição e etapas das demandas). */
+  async function pickCard(projectId: string) {
+    const card = cards.find((item) => item._id === projectId);
+    if (!card) return;
+    setLoadingCard(true);
+    setError("");
+    try {
+      apply(await boardApi.templateShape(projectId));
+      setTemplateId(`card:${projectId}`);
+      setCardSource({ id: projectId, name: card.name });
+    } catch (err) {
+      setError(apiError(err, "Não foi possível carregar o cartão."));
+    } finally {
+      setLoadingCard(false);
+    }
+  }
+
+  async function setHidden(template: CardTemplate, hidden: boolean) {
+    try {
+      const saved = await boardApi.setTemplateHidden(template._id, hidden);
+      setTemplates((current) => current.map((item) => (item._id === template._id ? { ...item, hidden: saved.hidden } : item)));
+      if (hidden && templateId === template._id) pick(null);
+    } catch (err) {
+      setError(apiError(err, hidden ? "Não foi possível ocultar o modelo." : "Não foi possível mostrar o modelo."));
+    }
+  }
+
   function pick(template: CardTemplate | null) {
+    setCardSource(null);
     setTemplateId(template?._id || BLANK);
     setForm((current) => ({
       ...current,
@@ -157,6 +220,7 @@ export default function NewCardPage() {
   }
 
   const selectedTemplate = templates.find((item) => item._id === templateId) || null;
+  const { visible: visibleTemplates, hidden: hiddenTemplates } = splitTemplates(templates);
   const demandCount = useMemo(() => form.phases.reduce((sum, phase) => sum + phase.demands.filter((demand) => demand.title.trim()).length, 0), [form.phases]);
 
   async function submit(event: React.FormEvent) {
@@ -166,7 +230,7 @@ export default function NewCardPage() {
       return;
     }
     if (form.startDate && form.dueDate && form.dueDate < form.startDate) {
-      setError("O prazo final não pode ser antes do início.");
+      setError("O deadline do projeto não pode ser antes do início.");
       return;
     }
     setSaving(true);
@@ -227,33 +291,96 @@ export default function NewCardPage() {
         <section className="panel-glass mt-6 p-4 sm:p-6" aria-label="Modelos salvos">
           <p className="label-caps mb-3">Modelos salvos</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {[...templates, null].map((template) => {
+            {[...visibleTemplates, null].map((template) => {
               const active = (template?._id || BLANK) === templateId;
               return (
                 <div
                   key={template?._id || BLANK}
                   className={`relative rounded-2xl border transition ${active ? "border-transparent bg-pill text-pill-ink shadow-soft" : "border-charcoal/[0.08] bg-charcoal/[0.05] hover:bg-charcoal/[0.08]"}`}
                 >
-                  <button type="button" aria-pressed={active} onClick={() => pick(template)} className="block w-full rounded-2xl p-4 pr-10 text-left">
+                  <button type="button" aria-pressed={active} onClick={() => pick(template)} className={`block w-full rounded-2xl p-4 text-left ${template ? "pr-[72px]" : ""}`}>
                     <span className={`block text-[14px] font-semibold ${active ? "" : "text-charcoal"}`}>{template ? template.name : "Em branco"}</span>
                     <span className={`mt-0.5 block text-[12px] ${active ? "opacity-70" : "text-charcoal/55"}`}>
                       {template ? template.summary || recurrenceLabel(template.recurrence) : "Sem etapas nem demandas"}
                     </span>
                   </button>
                   {template ? (
-                    <button
-                      type="button"
-                      aria-label={`Excluir modelo ${template.name}`}
-                      onClick={() => void removeTemplate(template)}
-                      className={`absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full transition ${active ? "opacity-60 hover:opacity-100" : "text-charcoal/45 hover:bg-charcoal/[0.08] hover:text-charcoal"}`}
-                    >
-                      <HiOutlineXMark className="h-4 w-4" />
-                    </button>
+                    <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center">
+                      <button
+                        type="button"
+                        aria-label={`Ocultar modelo ${template.name}`}
+                        title="Ocultar modelo (fica em “Modelos ocultos”)"
+                        onClick={() => void setHidden(template, true)}
+                        className={`flex h-7 w-7 items-center justify-center rounded-full transition ${active ? "opacity-60 hover:opacity-100" : "text-charcoal/45 hover:bg-charcoal/[0.08] hover:text-charcoal"}`}
+                      >
+                        <HiOutlineEyeSlash className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Excluir modelo ${template.name}`}
+                        title="Excluir modelo"
+                        onClick={() => void removeTemplate(template)}
+                        className={`flex h-7 w-7 items-center justify-center rounded-full transition ${active ? "opacity-60 hover:opacity-100" : "text-charcoal/45 hover:bg-charcoal/[0.08] hover:text-charcoal"}`}
+                      >
+                        <HiOutlineXMark className="h-4 w-4" />
+                      </button>
+                    </div>
                   ) : null}
                 </div>
               );
             })}
           </div>
+
+          {cards.length ? (
+            <div className="mt-4 flex flex-col gap-2 border-t border-charcoal/[0.07] pt-4 sm:flex-row sm:items-center">
+              <span className="shrink-0 text-[12.5px] text-charcoal/60">Ou use um cartão existente como modelo:</span>
+              <div className="min-w-0 sm:w-80">
+                <Select
+                  value={cardSource?.id || ""}
+                  placeholder={loadingCard ? "Carregando…" : "Escolha o cartão"}
+                  onChange={(value) => void pickCard(value)}
+                  options={cards.map((card) => ({ value: card._id, label: `${card.name}${card.clientName ? ` · ${card.clientName}` : ""}${card.hiddenFromBoard ? " (oculto)" : ""}` }))}
+                />
+              </div>
+              {cardSource ? (
+                <button type="button" className="text-[12px] font-semibold text-tan hover:underline" onClick={() => pick(null)}>
+                  Limpar
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {hiddenTemplates.length ? (
+            <div className="mt-4 border-t border-charcoal/[0.07] pt-3">
+              <button
+                type="button"
+                aria-expanded={showHidden}
+                onClick={() => setShowHidden((value) => !value)}
+                className="flex items-center gap-1.5 text-[12.5px] font-semibold text-charcoal/60 hover:text-charcoal"
+              >
+                <HiOutlineChevronDown className={`h-4 w-4 transition ${showHidden ? "rotate-180" : ""}`} />
+                Modelos ocultos ({hiddenTemplates.length})
+              </button>
+              {showHidden ? (
+                <ul className="mt-2 space-y-1.5">
+                  {hiddenTemplates.map((template) => (
+                    <li key={template._id} className="card-muted flex items-center gap-2 px-3 py-2">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-medium text-charcoal">{template.name}</span>
+                        <span className="block truncate text-[11.5px] text-charcoal/50">{template.summary || recurrenceLabel(template.recurrence)}</span>
+                      </span>
+                      <button type="button" className="btn-secondary !px-3 !py-1.5 text-[12px]" onClick={() => void setHidden(template, false)}>
+                        <HiOutlineEye className="h-3.5 w-3.5" /> Mostrar
+                      </button>
+                      <button type="button" className="btn-ghost !h-7 !w-7" aria-label={`Excluir modelo ${template.name}`} onClick={() => void removeTemplate(template)}>
+                        <HiOutlineXMark className="h-4 w-4" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
         </section>
 
         <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -328,7 +455,7 @@ export default function NewCardPage() {
 
             <section className="panel-glass p-4 sm:p-6" aria-label="Resumo">
               <p className="label-caps mb-2">Resumo</p>
-              <SummaryRow label="Modelo" value={selectedTemplate?.name || "Em branco"} />
+              <SummaryRow label="Modelo" value={cardSource ? `Cartão: ${cardSource.name}` : selectedTemplate?.name || "Em branco"} />
               <SummaryRow label="Contrato" value={contractLabel({ ...form, kind: form.recurrence === "none" ? "unico" : "recorrente" })} />
               <SummaryRow label="Recorrência" value={recurrenceLabel(form.recurrence)} />
               <SummaryRow label="Etapas" value={String(form.phases.filter((phase) => phase.name.trim()).length)} />

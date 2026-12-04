@@ -75,18 +75,19 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
   }
 
   return (
-    <header className="relative z-[1100] grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-2 sm:h-[72px] sm:px-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-8">
-      <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
+    <header className="relative z-[1100] grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 px-2 sm:gap-2 sm:h-[72px] sm:px-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-8">
+      <div className="flex min-w-0 items-center gap-1 sm:gap-3">
         <IconButton onClick={onMenuClick} sx={{ display: { lg: "none" } }} aria-label="Abrir menu">
           <MenuRounded />
         </IconButton>
-        <Link href="/" aria-label="Início" className="hidden shrink-0 items-center min-[380px]:flex">
+        {/* No celular a logo fica menor para sobrar espaço para o seletor de empresa. */}
+        <Link href="/" aria-label="Início" className="hidden shrink-0 items-center min-[340px]:flex">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={LOGO_DARK_THEME} alt="noma" className="noma-only-dark h-[18px] w-auto sm:h-5" />
+          <img src={LOGO_DARK_THEME} alt="noma" className="noma-only-dark h-[12px] w-auto sm:h-5" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={LOGO_RED} alt="noma" className="noma-only-light h-[18px] w-auto sm:h-5" />
+          <img src={LOGO_RED} alt="noma" className="noma-only-light h-[12px] w-auto sm:h-5" />
         </Link>
-        <div className="min-w-0">
+        <div className="flex min-w-0">
           <OrgSwitcher />
         </div>
       </div>
@@ -100,7 +101,7 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
         {createItems.length ? (
           <button
             type="button"
-            className="btn-primary h-9 gap-1 px-3.5 sm:h-10 sm:px-5"
+            className="btn-primary h-9 w-9 shrink-0 gap-1 px-0 sm:h-10 sm:w-auto sm:px-5"
             aria-haspopup="menu"
             aria-expanded={Boolean(createAnchor)}
             aria-label="Criar"
@@ -113,7 +114,7 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
 
         <NotificationBell />
 
-        <IconButton onClick={(event) => setUserAnchor(event.currentTarget)} aria-label="Sua conta" sx={{ p: 0.5 }}>
+        <IconButton onClick={(event) => setUserAnchor(event.currentTarget)} aria-label="Sua conta" sx={{ p: { xs: 0.25, sm: 0.5 } }}>
           <Avatar
             sx={{
               width: 32,

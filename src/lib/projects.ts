@@ -76,7 +76,7 @@ export function contractEnd(project: Pick<Project, "startDate" | "durationValue"
 /**
  * Duração do contrato no lugar da antiga "Entrega":
  * recorrente → "Contrato: 3 meses · até 04/03/2027"; único → "Projeto único · 30 dias · até 10/01/2027".
- * Sem duração, o único mostra o prazo final (se houver).
+ * Sem duração, o único mostra o deadline do projeto (se houver).
  */
 export function contractLabel(project: Pick<Project, "kind" | "startDate" | "durationValue" | "durationUnit" | "endDate" | "dueDate">) {
   const duration = durationLabel(project.durationValue, project.durationUnit || "meses");
@@ -84,7 +84,7 @@ export function contractLabel(project: Pick<Project, "kind" | "startDate" | "dur
   const until = end ? ` · até ${end}` : "";
   if (project.kind === "recorrente") return `Contrato: ${duration || "sem duração"}${until}`;
   if (duration) return `Projeto único · ${duration}${until}`;
-  return project.dueDate ? `Projeto único · prazo final ${brDate(project.dueDate)}` : "Projeto único";
+  return project.dueDate ? `Projeto único · deadline do projeto ${brDate(project.dueDate)}` : "Projeto único";
 }
 
 export interface ProjectPhase {
@@ -128,6 +128,8 @@ export interface Project {
   leadId?: string;
   proposalId?: string;
   briefingId?: string;
+  /** Roteiro (ferramenta Roteiros). */
+  scriptId?: string;
   value: number;
   status: ProjectStatus;
   startDate: string;
@@ -146,6 +148,8 @@ export interface Project {
   autoRenew?: boolean;
   deliveryType?: string;
   format?: string;
+  /** Cartão oculto do quadro (ex.: usado só como modelo). */
+  hiddenFromBoard?: boolean;
   completedAt?: string;
   progress: ProjectProgress;
   late: boolean;
@@ -153,18 +157,28 @@ export interface Project {
   updatedAt: string;
 }
 
-export type ProjectTask = Task & { projectId?: string; phaseId?: string; ownerAvatar?: string };
-
 export interface LinkedDoc {
   _id: string;
   title: string;
   updatedAt: string;
 }
 
+export type ProjectTask = Task & {
+  projectId?: string;
+  phaseId?: string;
+  ownerAvatar?: string;
+  /** Roteiro ligado à demanda. */
+  scriptId?: string;
+  script?: LinkedDoc | null;
+  /** Demanda salva como modelo ("Usar modelo" ao criar demandas). */
+  isTemplate?: boolean;
+};
+
 export interface ProjectDetail extends Project {
   tasks: ProjectTask[];
   proposal: LinkedDoc | null;
   briefing: LinkedDoc | null;
+  script?: LinkedDoc | null;
   lead: { _id: string; name: string; status: string } | null;
 }
 
@@ -181,6 +195,8 @@ export type ProjectPayload = Partial<{
   leadId: string;
   proposalId: string;
   briefingId: string;
+  scriptId: string;
+  hiddenFromBoard: boolean;
   value: number;
   status: ProjectStatus;
   startDate: string;
@@ -207,7 +223,27 @@ export type ProjectTaskPayload = Partial<{
   phaseId: string;
   done: boolean;
   notes: string;
+  type: string;
+  scriptId: string;
+  isTemplate: boolean;
+  /** Criar a partir de uma demanda-modelo (copia descrição, cartão e etapas). */
+  fromTaskId: string;
+  /** Com `fromTaskId`: copia também responsável e membros. */
+  copyPeople: boolean;
 }>;
+
+export type LinkableTool = "proposal" | "briefing" | "script";
+
+/** Demanda salva como modelo (GET /projects/demand-templates). */
+export interface DemandTemplate {
+  _id: string;
+  title: string;
+  projectId: string;
+  projectName: string;
+  deliveryType: string;
+  format: string;
+  stepsCount: number;
+}
 
 export const projectsApi = {
   list: async (params?: { status?: string; ownerId?: string }) =>
@@ -230,6 +266,6 @@ export const projectsApi = {
   template: async () => (await api.get<{ data: { phases: ProjectPhase[] } }>("/projects/template")).data.data.phases,
   saveTemplate: async (phases: ProjectPhase[]) =>
     (await api.put<{ data: { phases: ProjectPhase[] } }>("/projects/template", { phases })).data.data.phases,
-  documents: async (tool: "proposal" | "briefing") =>
-    (await api.get<{ data: LinkableDoc[] }>(`/projects/documents/${tool}`)).data.data,
+  documents: async (tool: LinkableTool) => (await api.get<{ data: LinkableDoc[] }>(`/projects/documents/${tool}`)).data.data,
+  demandTemplates: async () => (await api.get<{ data: DemandTemplate[] }>("/projects/demand-templates")).data.data,
 };

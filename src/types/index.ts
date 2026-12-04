@@ -44,6 +44,21 @@ export interface OrgSummary {
   /** Nome da função nesta empresa ("Financeiro", "Vendedor"...). */
   roleName?: string;
   isActive?: boolean;
+  /** A primeira empresa (guarda os dados de antes da separação): não pode ser excluída. */
+  isPrimary?: boolean;
+  /** "empresa" (estrutura completa) ou "pessoal" (pessoa física, só os módulos escolhidos). Sem isso: empresa. */
+  kind?: OrgKind;
+  /** Módulos ativos na conta (empresa: todos). */
+  modules?: ModuleKey[];
+}
+
+export type OrgKind = "empresa" | "pessoal";
+
+/** O que some junto com uma empresa excluída. */
+export interface OrgUsage {
+  members: { _id: string; name: string; email: string; onlyOrg: boolean }[];
+  records: Record<string, number>;
+  total: number;
 }
 
 /** Janela semanal de atendimento (0 = domingo). */

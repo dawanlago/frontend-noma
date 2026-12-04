@@ -1,5 +1,15 @@
 import { api } from "./api";
 
+/** Demanda mencionada num registro de tempo. */
+export interface TimeEntryTask {
+  _id: string;
+  title: string;
+  projectId?: string;
+  /** Só no front (escolha de demandas). */
+  projectName?: string;
+  done?: boolean;
+}
+
 /** Registro de tempo (timer ou lançamento manual). `endedAt` null = timer rodando. */
 export interface TimeEntry {
   _id: string;
@@ -7,7 +17,12 @@ export interface TimeEntry {
   userName: string;
   userAvatar?: string;
   projectId?: string;
+  /** Primeira demanda mencionada (compatibilidade: = taskIds[0]). */
   taskId?: string;
+  /** Demandas em que se trabalhou (o tempo conta para cada uma). */
+  taskIds?: string[];
+  /** Demandas mencionadas, com título (as removidas não vêm). */
+  tasks?: TimeEntryTask[];
   leadId?: string;
   /** Texto livre para tempo sem projeto (ex.: "Comercial"). */
   label: string;
@@ -39,7 +54,8 @@ export interface TimeSummary {
     name: string;
     avatar: string;
     sec: number;
-    running: { projectName: string; taskTitle: string; startedAt: string } | null;
+    /** taskTitle: títulos das demandas mencionadas, separados por vírgula. */
+    running: { projectName: string; taskTitle: string; tasks?: { _id: string; title: string }[]; startedAt: string } | null;
   }[];
   /** Segundos por dia (hoje: últimos 7 dias; semana: seg–dom; mês: dias do mês; all: últimos 30). */
   series: { date: string; sec: number }[];
@@ -54,7 +70,8 @@ export interface TeamMember {
   roleName: string;
   avatar: string;
   status: TeamStatus;
-  current: { projectName: string; taskTitle: string; startedAt?: string } | null;
+  /** taskTitle: demandas mencionadas no timer ("Natal – ACN, Teaser") ou a descrição. */
+  current: { projectName: string; taskTitle: string; tasks?: { _id: string; title: string }[]; startedAt?: string } | null;
   openTasks: number;
   overdueTasks: number;
   sec: number;
@@ -65,6 +82,8 @@ export interface TeamMember {
 export interface TimeLinks {
   projectId?: string;
   taskId?: string;
+  /** Demandas mencionadas (substitui taskId; a primeira vira o taskId). */
+  taskIds?: string[];
   leadId?: string;
   label?: string;
   description?: string;
@@ -90,6 +109,18 @@ export interface EntriesQuery {
 
 const clean = <T extends object>(params: T) =>
   Object.fromEntries(Object.entries(params).filter(([, value]) => value !== undefined && value !== "")) as Partial<T>;
+
+/** Ids das demandas mencionadas num registro (novos: taskIds; antigos: taskId). */
+export function entryTaskIds(entry: Pick<TimeEntry, "taskId" | "taskIds"> | null | undefined): string[] {
+  if (!entry) return [];
+  return [...new Set([...(entry.taskId ? [entry.taskId] : []), ...(entry.taskIds || [])].filter(Boolean))];
+}
+
+/** "[P02.12] Natal – ACN, Teaser" (títulos das demandas mencionadas). */
+export function entryTasksLabel(entry: Pick<TimeEntry, "tasks" | "taskTitle">): string {
+  const titles = (entry.tasks || []).map((task) => task.title).filter(Boolean);
+  return titles.length ? titles.join(", ") : entry.taskTitle || "";
+}
 
 export const timeApi = {
   active: async () => (await api.get<{ data: TimeEntry | null }>("/time/active")).data.data,
@@ -151,7 +182,7 @@ export function clockTime(value: string | Date): string {
   return new Date(value).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
 
-/** O que o registro/timer está medindo: atividade, projeto ou rótulo. */
-export function entryContext(entry: Pick<TimeEntry, "taskTitle" | "projectName" | "label" | "description">): string {
-  return entry.taskTitle || entry.projectName || entry.label || entry.description || "Sem projeto";
+/** O que o registro/timer está medindo: demandas, projeto ou rótulo. */
+export function entryContext(entry: Pick<TimeEntry, "taskTitle" | "tasks" | "projectName" | "label" | "description">): string {
+  return entryTasksLabel(entry) || entry.projectName || entry.label || entry.description || "Sem projeto";
 }

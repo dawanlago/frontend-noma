@@ -17,6 +17,8 @@ interface TimerContextValue {
   /** Encerra o que estiver rodando e começa um novo para o projeto/atividade/rótulo. */
   start: (opts?: TimeLinks) => Promise<TimeEntry | null>;
   stop: () => Promise<TimeEntry | null>;
+  /** Troca as demandas mencionadas no timer rodando (mantém projeto/negociação quando ficar sem demanda). */
+  setTasks: (taskIds: string[]) => Promise<TimeEntry | null>;
   refresh: () => Promise<void>;
   /** Avisa os widgets que registros mudaram (lançamento manual, edição, exclusão). */
   notifyChange: () => void;
@@ -35,6 +37,8 @@ export function TimerProvider({ children }: { children: ReactNode }) {
   const [version, setVersion] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const entryIdRef = useRef<string | null>(null);
+  const entryRef = useRef<TimeEntry | null>(null);
+  entryRef.current = entry;
 
   const apply = useCallback((next: TimeEntry | null) => {
     const id = next?._id || null;
@@ -109,14 +113,32 @@ export function TimerProvider({ children }: { children: ReactNode }) {
     }
   }, [apply]);
 
+  const setTasks = useCallback(
+    async (taskIds: string[]) => {
+      const current = entryRef.current;
+      if (!current || current.endedAt) return null;
+      setBusy(true);
+      try {
+        const next = await timeApi.update(current._id, { taskIds, projectId: current.projectId || "", leadId: current.leadId || "" });
+        setEntry(next);
+        // Resumos/visão da equipe mostram as demandas: recarregam.
+        setVersion((value) => value + 1);
+        return next;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [],
+  );
+
   const notifyChange = useCallback(() => setVersion((value) => value + 1), []);
 
   const running = Boolean(entry && !entry.endedAt);
   const elapsedSec = running && entry ? entrySeconds(entry, now) : 0;
 
   const value = useMemo(
-    () => ({ entry: running ? entry : null, elapsedSec, running, ready, busy, version, start, stop, refresh, notifyChange }),
-    [entry, elapsedSec, running, ready, busy, version, start, stop, refresh, notifyChange],
+    () => ({ entry: running ? entry : null, elapsedSec, running, ready, busy, version, start, stop, setTasks, refresh, notifyChange }),
+    [entry, elapsedSec, running, ready, busy, version, start, stop, setTasks, refresh, notifyChange],
   );
 
   return <TimerContext.Provider value={value}>{children}</TimerContext.Provider>;
@@ -131,6 +153,7 @@ const FALLBACK: TimerContextValue = {
   version: 0,
   start: async () => null,
   stop: async () => null,
+  setTasks: async () => null,
   refresh: async () => undefined,
   notifyChange: () => undefined,
 };

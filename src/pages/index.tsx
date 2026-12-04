@@ -38,7 +38,8 @@ const isProductionEvent = (event: ActivityEvent) => event.module !== "CRM";
 const COLUMN = "contents xl:flex xl:min-w-0 xl:flex-col xl:gap-4";
 
 export default function HomePage() {
-  const { can } = useAuth();
+  const { can, org } = useAuth();
+  const personal = org?.kind === "pessoal";
   const { mode } = useWorkspaceMode();
   const [tab, setTab] = useState<Tab>(mode);
   const [ownerId, setOwnerId] = useState("");
@@ -100,7 +101,10 @@ export default function HomePage() {
       </Head>
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Visão do painel" className="flex items-baseline gap-5">
+        {personal ? (
+          <h1 className="text-[24px] font-semibold tracking-tight text-charcoal sm:text-[28px]">Início</h1>
+        ) : (
+          <div role="tablist" aria-label="Visão do painel" className="flex items-baseline gap-5">
           {TABS.map((item) => (
             <button
               key={item.value}
@@ -115,9 +119,10 @@ export default function HomePage() {
               {item.label}
             </button>
           ))}
-        </div>
+          </div>
+        )}
         <div className="flex items-center gap-2">
-          <HideValuesToggle />
+          {commercial ? <HideValuesToggle /> : null}
           <OwnerFilter value={ownerId} onChange={setOwnerId} />
         </div>
       </div>

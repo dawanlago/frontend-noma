@@ -3,7 +3,8 @@ import FormField from "@/components/ui/FormField";
 import Modal from "@/components/ui/Modal";
 import Select from "@/components/ui/Select";
 import { apiError } from "@/lib/errors";
-import { localDay, timeApi, type TimeEntry } from "@/lib/time";
+import { entryTaskIds, localDay, timeApi, type TimeEntry, type TimeEntryTask } from "@/lib/time";
+import DemandPickerModal from "./DemandPickerModal";
 import { QUICK_LABELS } from "./TimerWidget";
 
 export interface ProjectChoice {
@@ -43,11 +44,16 @@ export default function TimeEntryModal({ open, entry, projects, onClose, onSaved
   const [end, setEnd] = useState("10:00");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  /** Demandas mencionadas (a primeira define o projeto). */
+  const [tasks, setTasks] = useState<TimeEntryTask[]>([]);
+  const [picking, setPicking] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setError("");
     if (entry) {
+      const ids = entryTaskIds(entry);
+      setTasks(ids.map((id) => entry.tasks?.find((task) => task._id === id) || { _id: id, title: id === entry.taskId ? entry.taskTitle || "Demanda" : "Demanda" }));
       setProjectId(entry.projectId || "");
       setLabel(entry.label || "");
       setDescription(entry.description || "");
@@ -57,6 +63,7 @@ export default function TimeEntryModal({ open, entry, projects, onClose, onSaved
     } else {
       const now = new Date();
       const hourAgo = new Date(now.getTime() - 3600_000);
+      setTasks([]);
       setProjectId("");
       setLabel("");
       setDescription("");
@@ -69,6 +76,9 @@ export default function TimeEntryModal({ open, entry, projects, onClose, onSaved
   const options = [...projects];
   if (entry?.projectId && !options.some((item) => item._id === entry.projectId)) {
     options.unshift({ _id: entry.projectId, name: entry.projectName || "Projeto" });
+  }
+  for (const task of tasks) {
+    if (task.projectId && !options.some((item) => item._id === task.projectId)) options.push({ _id: task.projectId, name: task.projectName || "Projeto" });
   }
 
   async function submit(event: FormEvent) {
@@ -86,9 +96,8 @@ export default function TimeEntryModal({ open, entry, projects, onClose, onSaved
     }
     const links = {
       projectId,
-      // Trocar de projeto solta a atividade (ela é de outro projeto).
-      ...(entry && entry.taskId && projectId !== (entry.projectId || "") ? { taskId: "" } : {}),
-      ...(entry?.taskId && projectId === (entry.projectId || "") ? { taskId: entry.taskId } : {}),
+      // Com demandas, o projeto é o da primeira (as de outro projeto saem ao trocar o projeto).
+      taskIds: tasks.map((task) => task._id),
       label: projectId ? "" : label.trim(),
       description: description.trim(),
     };
@@ -123,15 +132,26 @@ export default function TimeEntryModal({ open, entry, projects, onClose, onSaved
       }
     >
       <form id="time-entry-form" onSubmit={submit} className="pt-1">
-        {entry?.taskTitle ? (
-          <p className="mb-4 text-[13px] text-charcoal/60">
-            Atividade: <span className="font-semibold text-charcoal">{entry.taskTitle}</span>
-          </p>
-        ) : null}
+        <FormField label="Demandas" hint="Em que se trabalhou neste período (o tempo conta para cada uma).">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {tasks.map((task) => (
+              <span key={task._id} className="pill is-active max-w-full py-1 text-[12.5px]">
+                <span className="truncate">{task.title}</span>
+              </span>
+            ))}
+            <button type="button" className="btn-secondary h-8 px-3 text-[12.5px]" onClick={() => setPicking(true)}>
+              {tasks.length ? "Alterar" : "Mencionar demandas"}
+            </button>
+          </div>
+        </FormField>
         <FormField label="Projeto">
           <Select
             value={projectId}
-            onChange={setProjectId}
+            onChange={(next) => {
+              setProjectId(next);
+              // Demandas de outro projeto saem (as sem projeto ficam).
+              setTasks((current) => current.filter((task) => !task.projectId || task.projectId === next));
+            }}
             placeholder="Sem projeto"
             options={[{ value: "", label: "Sem projeto" }, ...options.map((item) => ({ value: item._id, label: item.name }))]}
           />
@@ -170,6 +190,20 @@ export default function TimeEntryModal({ open, entry, projects, onClose, onSaved
         </div>
         {error ? <p className="text-[13px] text-burgundy">{error}</p> : null}
       </form>
+      <DemandPickerModal
+        open={picking}
+        mode="edit"
+        initial={tasks.map((task) => task._id)}
+        known={tasks}
+        projectId={projectId || undefined}
+        onClose={() => setPicking(false)}
+        onConfirm={(_ids, picked) => {
+          setTasks(picked);
+          const first = picked.find((task) => task.projectId);
+          if (first?.projectId) setProjectId(first.projectId);
+          setPicking(false);
+        }}
+      />
     </Modal>
   );
 }

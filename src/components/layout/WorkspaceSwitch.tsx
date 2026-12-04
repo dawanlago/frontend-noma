@@ -1,9 +1,13 @@
+import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspaceMode } from "@/contexts/WorkspaceModeContext";
 import { WORKSPACE_MODES } from "./navigation";
 
 /** Comercial | Produção: controle segmentado do topo (e da gaveta no celular). */
 export default function WorkspaceSwitch({ className = "", size = "md" }: { className?: string; size?: "sm" | "md" }) {
   const { mode, setMode } = useWorkspaceMode();
+  const { org } = useAuth();
+  // Conta pessoal: o menu já junta tudo o que está ligado, sem separar Comercial | Produção.
+  if (org?.kind === "pessoal") return null;
   return (
     <div role="radiogroup" aria-label="Espaço de trabalho" className={`seg ${className}`}>
       {WORKSPACE_MODES.map((item) => (

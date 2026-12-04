@@ -36,7 +36,10 @@ function useAllowed() {
 function useMenu() {
   const allowed = useAllowed();
   const { mode } = useWorkspaceMode();
-  const visible = (item: NavItem, group?: NavGroup) => allowed(item) && inWorkspace(item, mode, group);
+  const { org } = useAuth();
+  // Conta pessoal (pessoa física): sem Comercial | Produção — o menu mostra tudo o que está ligado.
+  const personal = org?.kind === "pessoal";
+  const visible = (item: NavItem, group?: NavGroup) => allowed(item) && (personal || inWorkspace(item, mode, group));
   return {
     allowed,
     top: topItems.filter((item) => visible(item)),
@@ -76,6 +79,7 @@ function SectionLabel({ children }: { children: string }) {
 function MenuBody({ onNavigate, onCompact }: { onNavigate?: () => void; onCompact?: () => void }) {
   const router = useRouter();
   const menu = useMenu();
+  const { org } = useAuth();
   const companyName = useCompanyName();
   const [search, setSearch] = useState("");
   const isDrawer = !onCompact;
@@ -105,9 +109,11 @@ function MenuBody({ onNavigate, onCompact }: { onNavigate?: () => void; onCompac
             </button>
           </div>
           <p className="-mt-1 truncate px-4 pb-3 text-[12px] text-charcoal/55">{companyName}</p>
-          <div className="px-3 pb-3">
-            <WorkspaceSwitch size="sm" className="flex w-full" />
-          </div>
+          {org?.kind === "pessoal" ? null : (
+            <div className="px-3 pb-3">
+              <WorkspaceSwitch size="sm" className="flex w-full" />
+            </div>
+          )}
           <div className="px-3 pb-2">
             <label className="relative block">
               <span className="sr-only">Buscar no menu</span>

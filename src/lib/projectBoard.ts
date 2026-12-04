@@ -41,6 +41,9 @@ export interface TemplateDemand {
   title: string;
   type?: string;
   offsetDays?: number | null;
+  /** Descrição e etapas (checklist) copiadas para a demanda criada. */
+  notes?: string;
+  steps?: string[];
 }
 
 export interface TemplatePhase {
@@ -57,10 +60,26 @@ export interface CardTemplate {
   phases: TemplatePhase[];
   deliveryType: string;
   format: string;
+  /** Oculto: fora da lista de modelos ao criar cartão (fica em "Modelos ocultos"). */
+  hidden?: boolean;
   createdAt: string;
 }
 
+/** Cartão existente no formato de modelo (GET /projects/:id/template-shape). */
+export interface TemplateShape {
+  name: string;
+  recurrence: Recurrence;
+  deliveryType: string;
+  format: string;
+  phases: TemplatePhase[];
+}
+
 export type CardTemplatePayload = Partial<Omit<CardTemplate, "_id" | "createdAt">>;
+
+/** Modelos visíveis (lista ao criar) e ocultos (seção "Modelos ocultos"). */
+export function splitTemplates(templates: CardTemplate[]) {
+  return { visible: templates.filter((item) => !item.hidden), hidden: templates.filter((item) => item.hidden) };
+}
 
 export type CardPayload = Omit<ProjectPayload, "phases"> & {
   recurrence: Recurrence;
@@ -96,4 +115,10 @@ export const boardApi = {
   removeTemplate: async (id: string) => {
     await api.delete(`/project-card-templates/${id}`);
   },
+  setTemplateHidden: async (id: string, hidden: boolean) =>
+    (await api.patch<{ data: CardTemplate }>(`/project-card-templates/${id}`, { hidden })).data.data,
+  /** Salva um cartão existente como modelo; `hideProject` tira o cartão do quadro. */
+  templateFromProject: async (projectId: string, payload: { name?: string; hideProject?: boolean }) =>
+    (await api.post<{ data: CardTemplate; hiddenFromBoard: boolean }>(`/project-card-templates/from-project/${projectId}`, payload)).data,
+  templateShape: async (projectId: string) => (await api.get<{ data: TemplateShape }>(`/projects/${projectId}/template-shape`)).data.data,
 };

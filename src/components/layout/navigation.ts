@@ -29,6 +29,7 @@ import StorageOutlined from "@mui/icons-material/StorageOutlined";
 import TrendingUpOutlined from "@mui/icons-material/TrendingUpOutlined";
 import AccountTreeOutlined from "@mui/icons-material/AccountTreeOutlined";
 import TimerOutlined from "@mui/icons-material/TimerOutlined";
+import SpaceDashboardOutlined from "@mui/icons-material/SpaceDashboardOutlined";
 
 /** Espaço de trabalho escolhido no topo (Comercial | Produção): define o que aparece no menu. */
 export type WorkspaceMode = "comercial" | "producao";
@@ -60,6 +61,7 @@ export interface NavGroup {
 /** Itens soltos no topo (sem grupo). */
 export const topItems: NavItem[] = [
   { href: "/", label: "Início", icon: HomeOutlined },
+  { href: "/meu-painel", label: "Meu painel", icon: SpaceDashboardOutlined },
   { href: "/assistente", label: "Assistente", icon: AutoAwesomeOutlined },
 ];
 

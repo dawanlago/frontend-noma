@@ -64,7 +64,7 @@ function ProjectCard({ project, onOpen }: { project: Project; onOpen?: (project:
         />
         <span className={`flex shrink-0 items-center gap-1 text-xs ${project.late ? "font-semibold text-burgundy" : "text-charcoal/60"}`}>
           <HiOutlineCalendarDays className="h-3.5 w-3.5" />
-          {project.dueDate ? `Prazo final ${formatDateOnly(project.dueDate)}` : "Sem prazo final"}
+          {project.dueDate ? `Deadline do projeto ${formatDateOnly(project.dueDate)}` : "Sem deadline do projeto"}
           {project.late ? " · atrasado" : ""}
         </span>
       </div>

@@ -86,10 +86,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [user],
   );
 
+  /** Módulos ativos na conta (pessoa física liga só alguns); vale para todos, inclusive admins. */
+  const orgModules = user?.orgs?.find((item) => item._id === user.orgId)?.modules;
+
   const can = useCallback(
     (...modules: ModuleKey[]) =>
-      user?.role === "admin" || modules.some((key) => (user?.permissions || []).includes(key)),
-    [user],
+      modules.some(
+        (key) => (!orgModules || orgModules.includes(key)) && (user?.role === "admin" || (user?.permissions || []).includes(key)),
+      ),
+    [user, orgModules],
   );
 
   const value = useMemo(

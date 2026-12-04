@@ -13,7 +13,10 @@ import type {
   SchedulingLink,
   DistributionBucket,
   NotificationPrefs,
+  ModuleKey,
+  OrgKind,
   OrgSummary,
+  OrgUsage,
   Birthday,
   CaptureForm,
   Company,
@@ -243,8 +246,10 @@ export const resources = {
   },
   orgs: {
     list: () => listData<OrgSummary>("/orgs"),
-    create: (payload: { name: string; logo?: string; color?: string; copyFrom?: string }) => create<OrgSummary>("/orgs", payload),
-    update: (id: string, payload: Partial<Pick<OrgSummary, "name" | "logo" | "color" | "isActive">>) => update<OrgSummary>(`/orgs/${id}`, payload),
+    create: (payload: { name: string; logo?: string; color?: string; copyFrom?: string; kind?: OrgKind; modules?: ModuleKey[] }) => create<OrgSummary>("/orgs", payload),
+    update: (id: string, payload: Partial<Pick<OrgSummary, "name" | "logo" | "color" | "isActive" | "kind" | "modules">>) => update<OrgSummary>(`/orgs/${id}`, payload),
+    usage: (id: string) => api.get<{ data: OrgUsage }>(`/orgs/${id}/usage`).then((response) => response.data.data),
+    remove: (id: string, payload: { confirmName: string; confirmMembers?: boolean }) => api.delete(`/orgs/${id}`, { data: payload }),
   },
   customFields: crud<CustomField>("/custom-fields"),
   users: {

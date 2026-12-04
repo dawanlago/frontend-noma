@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { HiOutlineArrowLeft, HiOutlinePencilSquare, HiOutlinePlay, HiOutlinePlus, HiOutlineStop, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
 import TimeEntryModal, { type ProjectChoice } from "@/components/time/TimeEntryModal";
+import { TimerWorkingOn, useStartWithDemands } from "@/components/time/TimerTasks";
 import { QUICK_LABELS } from "@/components/time/TimerWidget";
 import { alertDialog, confirmDialog } from "@/components/ui/DialogHost";
 import { useAuth } from "@/contexts/AuthContext";
@@ -11,7 +12,18 @@ import { useActiveTimer } from "@/contexts/TimerContext";
 import { api } from "@/lib/api";
 import { apiError } from "@/lib/errors";
 import { projectsApi } from "@/lib/projects";
-import { clockTime, dayLabel, entrySeconds, formatClock, formatDuration, localDay, shiftDay, timeApi, type TimeEntry } from "@/lib/time";
+import {
+  clockTime,
+  dayLabel,
+  entrySeconds,
+  entryTasksLabel,
+  formatClock,
+  formatDuration,
+  localDay,
+  shiftDay,
+  timeApi,
+  type TimeEntry,
+} from "@/lib/time";
 
 /** Filtro de projeto/rótulo: "p:<id>" (projeto) ou "l:<rótulo>" (tempo sem projeto). */
 type FilterKey = string;
@@ -43,6 +55,7 @@ export default function TimeLogPage() {
   const router = useRouter();
   const { user, can, seesAll } = useAuth();
   const timer = useActiveTimer();
+  const starter = useStartWithDemands();
   const isManager = user?.role === "admin" || seesAll("projetos");
   const taskFilter = typeof router.query.taskId === "string" ? router.query.taskId : "";
   const projectFilter = typeof router.query.projectId === "string" ? router.query.projectId : "";
@@ -126,7 +139,8 @@ export default function TimeLogPage() {
     setPick(next);
     if (timer.entry) {
       try {
-        await timeApi.update(timer.entry._id, { projectId: next?.projectId || "", taskId: "", label: next?.label || "" });
+        // Trocar o projeto solta as demandas mencionadas.
+        await timeApi.update(timer.entry._id, { projectId: next?.projectId || "", taskIds: [], label: next?.label || "" });
         await timer.refresh();
         timer.notifyChange();
       } catch (err) {
@@ -138,7 +152,7 @@ export default function TimeLogPage() {
   async function toggleTimer() {
     try {
       if (timer.running) await timer.stop();
-      else await timer.start({ projectId: pick?.projectId, label: pick?.label });
+      else starter.begin({ projectId: pick?.projectId, label: pick?.label });
     } catch (err) {
       await alertDialog({ title: "Não foi possível", message: apiError(err, "Tente de novo.") });
     }
@@ -203,7 +217,9 @@ export default function TimeLogPage() {
   }, [visible]);
 
   const filterTitle = taskFilter
-    ? entries?.find((entry) => entry.taskId === taskFilter)?.taskTitle || "demanda"
+    ? entries?.flatMap((entry) => entry.tasks || []).find((task) => task._id === taskFilter)?.title ||
+      entries?.find((entry) => entry.taskId === taskFilter)?.taskTitle ||
+      "demanda"
     : projectFilter
       ? entries?.find((entry) => entry.projectId === projectFilter)?.projectName || "projeto"
       : "";
@@ -256,9 +272,10 @@ export default function TimeLogPage() {
             ))}
             {timer.running && timer.entry && !timerChoices.some((choice) => choice.key === runningKey) ? (
               <span className="pill is-active max-w-[260px]">
-                <span className="truncate">{timer.entry.taskTitle || nameOf(timer.entry)}</span>
+                <span className="truncate">{nameOf(timer.entry)}</span>
               </span>
             ) : null}
+            <TimerWorkingOn className="w-full" />
           </div>
         </div>
         <button type="button" className="pill is-active h-11 shrink-0 gap-1.5 self-start px-6 md:self-auto" disabled={timer.busy} onClick={() => void toggleTimer()}>
@@ -339,15 +356,19 @@ export default function TimeLogPage() {
               <ul className="space-y-1.5">
                 {list.map((entry) => {
                   const live = !entry.endedAt;
-                  const title = entry.taskTitle || entry.description || nameOf(entry);
-                  const subtitle = entry.taskTitle && entry.description ? `${nameOf(entry)} · ${entry.description}` : nameOf(entry);
+                  const tasksLabel = entryTasksLabel(entry);
+                  const title = tasksLabel || entry.description || nameOf(entry);
+                  const subtitle = tasksLabel && entry.description ? `${nameOf(entry)} · ${entry.description}` : nameOf(entry);
                   return (
                     <li key={entry._id} className="card-muted group flex items-center gap-3 px-4 py-3 sm:gap-5">
                       <span className="hidden w-[104px] shrink-0 text-[12px] text-charcoal/55 [font-variant-numeric:tabular-nums] sm:block">
                         {clockTime(entry.startedAt)} – {live ? "agora" : clockTime(entry.endedAt as string)}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13.5px] font-semibold text-charcoal">{title}</p>
+                        <p className="truncate text-[13.5px] font-semibold text-charcoal" title={title}>
+                          {(entry.tasks?.length || 0) > 1 ? <span className="mr-1 hidden font-medium text-charcoal/50 sm:inline">{entry.tasks!.length} demandas:</span> : null}
+                          {title}
+                        </p>
                         <p className="truncate text-[12px] text-charcoal/50">
                           <span className="sm:hidden [font-variant-numeric:tabular-nums]">
                             {clockTime(entry.startedAt)} – {live ? "agora" : clockTime(entry.endedAt as string)} ·{" "}
@@ -393,6 +414,7 @@ export default function TimeLogPage() {
         </div>
       )}
 
+      {starter.modal}
       <TimeEntryModal
         open={modalOpen}
         entry={editing}

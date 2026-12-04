@@ -9,10 +9,12 @@ import { useActiveTimer } from "@/contexts/TimerContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiError } from "@/lib/errors";
 import { projectsApi } from "@/lib/projects";
+import { TimerWorkingOn, useStartWithDemands } from "./TimerTasks";
 import {
   dayLabel,
   entryContext,
   entrySeconds,
+  entryTaskIds,
   formatClock,
   formatDuration,
   localDay,
@@ -55,7 +57,7 @@ async function guard<T>(action: () => Promise<T>, fallback: string): Promise<T |
 /** O timer rodando é deste projeto/atividade? */
 function matches(entry: TimeEntry | null, projectId?: string, taskId?: string) {
   if (!entry) return false;
-  if (taskId) return entry.taskId === taskId;
+  if (taskId) return entryTaskIds(entry).includes(taskId);
   if (projectId) return entry.projectId === projectId;
   return true;
 }
@@ -143,6 +145,7 @@ function HubTimer({ className = "" }: { className?: string }) {
   const [pick, setPick] = useState<{ projectId?: string; label?: string; name: string } | null>(null);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const projects = useProjectOptions(Boolean(anchor));
+  const starter = useStartWithDemands();
 
   useEffect(() => {
     let alive = true;
@@ -160,7 +163,8 @@ function HubTimer({ className = "" }: { className?: string }) {
   const liveTotal =
     (summary?.totalSec || 0) + (timer.running && summary ? Math.max(0, Math.floor((Date.now() - summary.fetchedAt) / 1000)) : 0);
 
-  const context = timer.entry ? entryContext(timer.entry) : pick?.name;
+  // O seletor "Projeto:" mostra o projeto/rótulo; as demandas aparecem em "Trabalhando em".
+  const context = timer.entry ? timer.entry.projectName || timer.entry.label || (timer.entry.tasks?.length ? "Sem projeto" : entryContext(timer.entry)) : pick?.name;
   const caption = RANGES.find((item) => item.value === range)?.caption || "";
   const clock = timer.running ? timer.elapsedSec : 0;
 
@@ -170,7 +174,8 @@ function HubTimer({ className = "" }: { className?: string }) {
     if (timer.entry) {
       // Troca o projeto do timer que já está rodando.
       await guard(async () => {
-        await timeApi.update(timer.entry!._id, { projectId: next?.projectId || "", taskId: "", label: next?.label || "" });
+        // Trocar o projeto solta as demandas mencionadas (são de outro projeto).
+        await timeApi.update(timer.entry!._id, { projectId: next?.projectId || "", taskIds: [], label: next?.label || "" });
         await timer.refresh();
       }, "Não foi possível trocar o projeto.");
     }
@@ -236,6 +241,7 @@ function HubTimer({ className = "" }: { className?: string }) {
           ver registros
         </Link>
       </p>
+      <TimerWorkingOn className="mt-1" />
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {timer.running ? (
@@ -247,7 +253,7 @@ function HubTimer({ className = "" }: { className?: string }) {
             type="button"
             className="pill is-active h-10 gap-1.5 px-5"
             disabled={timer.busy}
-            onClick={() => void guard(() => timer.start({ projectId: pick?.projectId, label: pick?.label }), "Não foi possível iniciar o timer.")}
+            onClick={() => starter.begin({ projectId: pick?.projectId, label: pick?.label })}
           >
             <HiOutlinePlay className="text-[15px]" /> Iniciar
           </button>
@@ -258,6 +264,7 @@ function HubTimer({ className = "" }: { className?: string }) {
       </div>
 
       <TimeSparkline series={summary?.series || []} className="mt-5" />
+      {starter.modal}
 
       <Menu
         anchorEl={anchor}
@@ -286,6 +293,7 @@ function HubTimer({ className = "" }: { className?: string }) {
 
 function CompactTimer({ projectId, taskId, label, showLines = true, className = "" }: Omit<TimerWidgetProps, "variant">) {
   const timer = useActiveTimer();
+  const starter = useStartWithDemands();
   const [entries, setEntries] = useState<TimeEntry[]>([]);
   const mine = matches(timer.entry, projectId, taskId) && (projectId || taskId || label) ? timer.entry : null;
   const elsewhere = timer.running && !mine;
@@ -317,8 +325,9 @@ function CompactTimer({ projectId, taskId, label, showLines = true, className = 
     return [...groups.values()].sort((a, b) => (a.day === b.day ? b.sec - a.sec : b.day.localeCompare(a.day)));
   }, [entries, timer.entry, timer.elapsedSec]);
 
-  async function start() {
-    await guard(() => timer.start({ projectId, taskId, label: projectId || taskId ? undefined : label }), "Não foi possível iniciar o timer.");
+  function start() {
+    // Pergunta as demandas (a desta tela já vem marcada).
+    starter.begin({ projectId, label: projectId || taskId ? undefined : label }, taskId ? [taskId] : [], projectId);
   }
 
   return (
@@ -332,11 +341,12 @@ function CompactTimer({ projectId, taskId, label, showLines = true, className = 
             <HiOutlineStop className="text-[14px]" /> Parar
           </button>
         ) : (
-          <button type="button" className="pill is-active h-9 gap-1.5 px-4" disabled={timer.busy} onClick={() => void start()}>
+          <button type="button" className="pill is-active h-9 gap-1.5 px-4" disabled={timer.busy} onClick={start}>
             <HiOutlinePlay className="text-[14px]" /> Iniciar timer
           </button>
         )}
       </div>
+      {mine ? <TimerWorkingOn className="mt-2" projectId={projectId} /> : null}
       {elsewhere && timer.entry ? (
         <p className="mt-2 text-[12px] text-charcoal/50">
           Timer rodando em <span className="font-semibold text-charcoal/70">{entryContext(timer.entry)}</span> — iniciar aqui encerra aquele.
@@ -357,6 +367,7 @@ function CompactTimer({ projectId, taskId, label, showLines = true, className = 
           ))}
         </ul>
       ) : null}
+      {starter.modal}
     </div>
   );
 }

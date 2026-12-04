@@ -9,7 +9,7 @@ export interface ContractValue {
   durationValue: number;
   durationUnit: DurationUnit;
   startDate: string;
-  /** Prazo final (atraso e alertas). Sem duração, é o próprio fim do contrato. */
+  /** Deadline do projeto (atraso e alertas). Sem duração, é o próprio fim do contrato. */
   dueDate: string;
   autoRenew?: boolean;
 }
@@ -53,7 +53,7 @@ export function contractSentence(value: ContractValue) {
 /**
  * Pipeline/duração do contrato (substitui o antigo campo "Entrega"): recorrência e duração são o
  * controle principal; o "Fim do contrato" é calculado (início + duração) e só é editável sem duração.
- * O prazo final (dueDate) continua existindo para atrasos.
+ * O deadline do projeto (dueDate) continua existindo para atrasos.
  */
 export default function ContractFields({
   value,
@@ -155,7 +155,7 @@ export default function ContractFields({
         </div>
         {hasDuration ? (
           <div className="min-w-0">
-            <Label htmlFor={`${idPrefix}-prazo`}>Prazo final (opcional)</Label>
+            <Label htmlFor={`${idPrefix}-prazo`}>Deadline do projeto (opcional)</Label>
             <input
               id={`${idPrefix}-prazo`}
               type="date"
@@ -169,7 +169,7 @@ export default function ContractFields({
       </div>
       <p className="mt-3 text-[12px] text-charcoal/55">
         {contractSentence(value)}
-        {hasDuration ? " O prazo final marca o projeto como atrasado depois da data." : ""}
+        {hasDuration ? " O deadline do projeto marca o projeto como atrasado depois da data." : ""}
       </p>
     </div>
   );

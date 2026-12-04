@@ -14,12 +14,16 @@ import {
   HiOutlineArrowsRightLeft,
   HiOutlineChatBubbleLeftEllipsis,
   HiOutlineCheck,
+  HiOutlineDocumentDuplicate,
+  HiOutlineEye,
+  HiOutlineEyeSlash,
   HiOutlineInformationCircle,
   HiOutlinePencilSquare,
   HiOutlineQueueList,
 } from "react-icons/hi2";
 import DailyUpdates from "@/components/projects/DailyUpdates";
 import { ContractChip, PipelineChip, ProgressBar, StatusChip } from "@/components/projects/ProjectBits";
+import SaveTemplateDialog from "@/components/projects/SaveTemplateDialog";
 import SelectedDemand from "@/components/projects/SelectedDemand";
 import { StepsIndicator } from "@/components/tasks/TaskSteps";
 import TimerWidget from "@/components/time/TimerWidget";
@@ -31,7 +35,7 @@ import { formatDateOnly } from "@/utils/format";
 
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[110px_1fr] gap-3 border-b border-charcoal/[0.07] py-2.5 text-[13px] last:border-b-0">
+    <div className="grid grid-cols-[130px_1fr] gap-3 border-b border-charcoal/[0.07] py-2.5 text-[13px] last:border-b-0">
       <dt className="text-charcoal/55">{label}</dt>
       <dd className="min-w-0 break-words text-charcoal">{children}</dd>
     </div>
@@ -68,7 +72,7 @@ function ProjectInfoList({ project, stage }: { project: Project; stage?: BoardSt
       <InfoRow label="Pipeline">{stage?.name || EMPTY}</InfoRow>
       <InfoRow label="Contrato">{contractLabel(project).replace(/^Contrato: /, "")}</InfoRow>
       {project.dueDate && project.durationValue ? (
-        <InfoRow label="Prazo final">
+        <InfoRow label="Deadline do projeto">
           <span className={project.late ? "font-semibold text-burgundy" : ""}>{formatDateOnly(project.dueDate)}</span>
         </InfoRow>
       ) : null}
@@ -213,6 +217,8 @@ interface ProjectModalProps {
   totalSec: number;
   onClose: () => void;
   onMove: (project: Project, stageId: string) => void;
+  /** Ocultar/mostrar o cartão no quadro. */
+  onHiddenChange?: (project: Project, hidden: boolean) => void;
 }
 
 /**
@@ -220,10 +226,14 @@ interface ProjectModalProps {
  * Coluna principal com informações, demandas e atualizações; lateral com ações e tempo.
  * No celular vira uma folha em tela cheia.
  */
-export default function ProjectModal({ projectId, project, stages, stageId, totalSec, onClose, onMove }: ProjectModalProps) {
+export default function ProjectModal({ projectId, project, stages, stageId, totalSec, onClose, onMove, onHiddenChange }: ProjectModalProps) {
   const isPhone = useMediaQuery("(max-width:639.95px)");
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
   const [error, setError] = useState("");
+  const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
+  const [savedTemplate, setSavedTemplate] = useState("");
+
+  useEffect(() => setSavedTemplate(""), [projectId]);
 
   useEffect(() => {
     setDetail(null);
@@ -340,10 +350,25 @@ export default function ProjectModal({ projectId, project, stages, stageId, tota
                   <Link href={`${href}/editar`} className="btn-secondary w-full !justify-start">
                     <HiOutlinePencilSquare className="h-4 w-4" /> Editar
                   </Link>
+                  <button type="button" className="btn-secondary w-full !justify-start" onClick={() => setSaveTemplateOpen(true)}>
+                    <HiOutlineDocumentDuplicate className="h-4 w-4" /> Salvar como modelo
+                  </button>
+                  {onHiddenChange ? (
+                    <button type="button" className="btn-secondary w-full !justify-start" onClick={() => onHiddenChange(current, !current.hiddenFromBoard)}>
+                      {current.hiddenFromBoard ? <HiOutlineEye className="h-4 w-4" /> : <HiOutlineEyeSlash className="h-4 w-4" />}
+                      {current.hiddenFromBoard ? "Mostrar no quadro" : "Ocultar do quadro"}
+                    </button>
+                  ) : null}
                   <Link href={href} className="btn-primary col-span-2 w-full !justify-start md:col-span-1">
                     <HiOutlineArrowTopRightOnSquare className="h-4 w-4" /> Abrir página do projeto
                   </Link>
                 </div>
+                {current.hiddenFromBoard ? <p className="mt-2 text-[12px] text-charcoal/55">Este cartão está oculto do quadro.</p> : null}
+                {savedTemplate ? (
+                  <p className="mt-2 text-[12px] text-sage" role="status">
+                    Modelo “{savedTemplate}” salvo em Novo cartão.
+                  </p>
+                ) : null}
               </div>
 
               <div className="card-muted p-4">
@@ -354,6 +379,18 @@ export default function ProjectModal({ projectId, project, stages, stageId, tota
               </div>
             </aside>
           </div>
+          <SaveTemplateDialog
+            open={saveTemplateOpen}
+            projectId={current._id}
+            projectName={current.name}
+            hidden={current.hiddenFromBoard}
+            onClose={() => setSaveTemplateOpen(false)}
+            onSaved={(result) => {
+              setSaveTemplateOpen(false);
+              setSavedTemplate(result.name);
+              if (result.hiddenFromBoard && !current.hiddenFromBoard) onHiddenChange?.({ ...current, hiddenFromBoard: false }, true);
+            }}
+          />
         </div>
       )}
     </Dialog>
