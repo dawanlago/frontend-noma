@@ -1,79 +1,299 @@
 import { useEffect, useMemo, useState } from "react";
 import Head from "next/head";
+import Link from "next/link";
 import { useRouter } from "next/router";
-import { HiOutlinePlus } from "react-icons/hi2";
-import TaskChecklist from "@/components/tasks/TaskChecklist";
-import OwnerFilter, { useOwnerName } from "@/components/tools/OwnerFilter";
+import type { IconType } from "react-icons";
+import {
+  HiCheck,
+  HiOutlineCalendarDays,
+  HiOutlineCheckCircle,
+  HiOutlineClipboardDocumentList,
+  HiOutlineExclamationTriangle,
+  HiOutlinePlus,
+  HiOutlineSun,
+} from "react-icons/hi2";
+import OptionSelect from "@/components/options/OptionSelect";
+import { AvatarStack, TaskIndicators, taskPeople } from "@/components/tasks/TaskBits";
+import TaskCreateModal from "@/components/tasks/TaskCreateModal";
+import TaskDetailModal from "@/components/tasks/TaskDetailModal";
+import { TaskTypeBadge } from "@/components/tasks/TaskType";
 import FilterBar from "@/components/ui/FilterBar";
 import ListHeader from "@/components/ui/ListHeader";
 import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useAsyncData } from "@/hooks/useAsyncData";
+import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
+import { tasksApi } from "@/lib/tasks";
 import type { Task } from "@/types";
-import { todayISO } from "@/utils/format";
+import { formatDateOnly, todayISO } from "@/utils/format";
 
-type Filter = "pending" | "today" | "overdue" | "done" | "all";
+type StatusFilter = "pending" | "overdue" | "today" | "done" | "all";
+type GroupKey = "overdue" | "today" | "tomorrow" | "upcoming" | "nodate" | "done";
 
-const FILTERS: { value: Filter; label: string }[] = [
+const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: "pending", label: "Pendentes" },
-  { value: "today", label: "Para hoje" },
   { value: "overdue", label: "Atrasadas" },
+  { value: "today", label: "Hoje" },
   { value: "done", label: "Concluídas" },
   { value: "all", label: "Todas" },
 ];
 
-function applyFilter(tasks: Task[], filter: Filter, today: string) {
-  switch (filter) {
+const GROUPS: { key: GroupKey; label: string; tone: string }[] = [
+  { key: "overdue", label: "Atrasadas", tone: "text-burgundy" },
+  { key: "today", label: "Hoje", tone: "text-gold" },
+  { key: "tomorrow", label: "Amanhã", tone: "text-charcoal" },
+  { key: "upcoming", label: "Próximos dias", tone: "text-charcoal" },
+  { key: "nodate", label: "Sem data", tone: "text-charcoal/60" },
+  { key: "done", label: "Concluídas", tone: "text-sage" },
+];
+
+function addDays(iso: string, days: number) {
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+function groupOf(task: Task, today: string, tomorrow: string): GroupKey {
+  if (task.done) return "done";
+  if (!task.dueDate) return "nodate";
+  if (task.dueDate < today) return "overdue";
+  if (task.dueDate === today) return "today";
+  if (task.dueDate === tomorrow) return "tomorrow";
+  return "upcoming";
+}
+
+function matchesStatus(task: Task, status: StatusFilter, today: string) {
+  switch (status) {
     case "pending":
-      return tasks.filter((task) => !task.done);
-    case "today":
-      return tasks.filter((task) => !task.done && task.dueDate === today);
+      return !task.done;
     case "overdue":
-      return tasks.filter((task) => !task.done && task.dueDate && task.dueDate < today);
+      return !task.done && Boolean(task.dueDate) && task.dueDate < today;
+    case "today":
+      return !task.done && task.dueDate === today;
     case "done":
-      return tasks.filter((task) => task.done);
+      return task.done;
     default:
-      return tasks;
+      return true;
   }
 }
 
+function normalize(text: string) {
+  return text
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
+}
+
+function weekday(iso: string) {
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Intl.DateTimeFormat("pt-BR", { weekday: "short", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, day))).replace(".", "");
+}
+
+function StatTile({
+  icon: Icon,
+  label,
+  hint,
+  value,
+  tone,
+  active,
+  onClick,
+}: {
+  icon: IconType;
+  label: string;
+  hint?: string;
+  value: number;
+  tone: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`card flex items-center gap-3 p-3.5 text-left transition hover:border-tan/30 sm:p-4 ${active ? "!border-tan/50 ring-1 ring-tan/30" : ""}`}
+    >
+      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-beige ${tone}`}>
+        <Icon className="h-5 w-5" />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-xl font-semibold leading-none text-charcoal [font-variant-numeric:tabular-nums]">{value}</span>
+        <span className="mt-1 block truncate text-xs text-charcoal/55">
+          {label}
+          {hint ? <span className="hidden text-charcoal/45 xl:inline"> · {hint}</span> : null}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function TaskRow({ task, today, onOpen, onToggle }: { task: Task; today: string; onOpen: () => void; onToggle: () => void }) {
+  const late = !task.done && task.dueDate && task.dueDate < today;
+  const people = taskPeople(task);
+  return (
+    <li
+      className="group flex cursor-pointer items-start gap-3 rounded-xl px-2 py-2.5 transition hover:bg-beige sm:px-3"
+      onClick={onOpen}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && event.target === event.currentTarget) onOpen();
+      }}
+    >
+      <button
+        type="button"
+        aria-label={task.done ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          onToggle();
+        }}
+        className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md border transition ${task.done ? "border-sage bg-sage text-white" : "border-charcoal/25 bg-surface hover:border-tan"}`}
+      >
+        {task.done ? <HiCheck className="h-3 w-3" /> : null}
+      </button>
+      <div className="min-w-0 flex-1">
+        <p className={`break-words text-sm font-medium ${task.done ? "text-charcoal/40 line-through" : "text-charcoal"}`}>{task.title}</p>
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+          {task.dueDate ? (
+            <span className={`inline-flex items-center gap-1 ${task.done ? "text-charcoal/45" : late ? "font-semibold text-burgundy" : task.dueDate === today ? "font-semibold text-gold" : "text-charcoal/55"}`}>
+              <HiOutlineCalendarDays className="h-3.5 w-3.5" />
+              {formatDateOnly(task.dueDate)}
+              {task.time ? ` · ${task.time}` : ""}
+            </span>
+          ) : task.time ? (
+            <span className="text-charcoal/55">{task.time}</span>
+          ) : null}
+          <TaskTypeBadge type={task.type} />
+          {task.projectId ? (
+            <Link href={`/projetos/${task.projectId}`} onClick={(event) => event.stopPropagation()} className="font-medium text-tan hover:underline">
+              {task.projectName || "Projeto"}
+            </Link>
+          ) : null}
+          {task.leadId && !task.projectId ? (
+            <Link href={`/crm/${task.leadId}`} onClick={(event) => event.stopPropagation()} className="font-medium text-tan hover:underline">
+              {task.leadName || "Negociação"}
+            </Link>
+          ) : null}
+          <TaskIndicators task={task} />
+        </p>
+      </div>
+      <div className="hidden shrink-0 items-center gap-2 sm:flex">
+        <span className="max-w-[9rem] truncate text-xs text-charcoal/50">{task.ownerName}</span>
+        <AvatarStack people={people} />
+      </div>
+      <div className="shrink-0 sm:hidden">
+        <AvatarStack people={people} max={2} size={20} />
+      </div>
+    </li>
+  );
+}
+
 export default function TasksPage() {
-  const { isAdmin } = useAuth();
-  const [ownerId, setOwnerId] = useState("");
-  const [filter, setFilter] = useState<Filter>("pending");
-  const { data, isLoading, error, setData } = useAsyncData(() => resources.tasks.list({ ownerId }), [ownerId]);
-  const today = todayISO();
-  const tasks = useMemo(() => data || [], [data]);
-  const visible = useMemo(() => applyFilter(tasks, filter, today), [tasks, filter, today]);
-  const ownerName = useOwnerName(ownerId);
   const router = useRouter();
+  const { user } = useAuth();
+  const { labelOf } = useWorkspace();
+  const { data, isLoading, error, setData } = useAsyncData(() => resources.tasks.list(), []);
+  const { data: users } = useAsyncData(() => resources.users.list(), []);
+  const [status, setStatus] = useState<StatusFilter>("pending");
+  const [person, setPerson] = useState("");
+  const [type, setType] = useState("");
+  const [query, setQuery] = useState("");
+  const [quick, setQuick] = useState("");
+  const [notice, setNotice] = useState("");
+  const [creating, setCreating] = useState<{ title?: string; dueDate?: string } | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
 
-  function focusNew() {
-    const input = document.getElementById("nova-atividade");
-    input?.scrollIntoView({ behavior: "smooth", block: "center" });
-    input?.focus();
-  }
+  const today = todayISO();
+  const tomorrow = addDays(today, 1);
+  const tasks = useMemo(() => data || [], [data]);
 
-  // Botão "Criar" do topo: /atividades?novo=1 foca o campo de nova atividade.
+  // Filtros de pessoa, tipo e busca (o status fica de fora para os contadores).
+  const base = useMemo(() => {
+    const q = normalize(query.trim());
+    return tasks.filter(
+      (task) =>
+        (!person || task.ownerId === person || (task.assigneeIds || []).includes(person)) &&
+        (!type || task.type === type) &&
+        (!q || normalize(`${task.title} ${task.leadName || ""} ${task.projectName || ""} ${task.notes || ""}`).includes(q)),
+    );
+  }, [tasks, person, type, query]);
+
+  const counts = useMemo(() => {
+    const result = { pending: 0, overdue: 0, today: 0, week: 0, done: 0 };
+    const week = addDays(today, 7);
+    for (const task of base) {
+      if (task.done) result.done += 1;
+      else {
+        result.pending += 1;
+        if (task.dueDate && task.dueDate < today) result.overdue += 1;
+        if (task.dueDate === today) result.today += 1;
+        if (task.dueDate && task.dueDate > today && task.dueDate <= week) result.week += 1;
+      }
+    }
+    return result;
+  }, [base, today]);
+
+  const visible = useMemo(() => base.filter((task) => matchesStatus(task, status, today)), [base, status, today]);
+
+  const groups = useMemo(() => {
+    const map = new Map<GroupKey, Task[]>();
+    for (const task of visible) {
+      const key = groupOf(task, today, tomorrow);
+      map.set(key, [...(map.get(key) || []), task]);
+    }
+    // Concluídas: as mais recentes primeiro.
+    map.get("done")?.sort((a, b) => String(b.doneAt || b.updatedAt).localeCompare(String(a.doneAt || a.updatedAt)));
+    return GROUPS.filter((group) => map.get(group.key)?.length).map((group) => ({ ...group, tasks: map.get(group.key)! }));
+  }, [visible, today, tomorrow]);
+
+  // /atividades?novo=1 abre o formulário; ?tarefa=<id> abre o painel da atividade (links dos avisos).
   useEffect(() => {
-    if (!router.isReady || router.query.novo !== "1" || isLoading) return;
-    focusNew();
-    void router.replace({ pathname: router.pathname }, undefined, { shallow: true });
+    if (!router.isReady) return;
+    const { novo, tarefa } = router.query;
+    if (novo === "1") setCreating({});
+    if (typeof tarefa === "string" && tarefa) setOpenId(tarefa);
+    if (novo || tarefa) void router.replace({ pathname: router.pathname }, undefined, { shallow: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router.isReady, router.query.novo, isLoading]);
+  }, [router.isReady, router.query.novo, router.query.tarefa]);
 
-  // O checklist devolve a lista visível alterada; mescla de volta na lista completa.
-  function handleChange(next: Task[]) {
+  function upsert(task: Task) {
     setData((current) => {
-      const all = current || [];
-      const byId = new Map(next.map((task) => [task._id, task]));
-      const kept = all.filter((task) => !visible.some((item) => item._id === task._id) || byId.has(task._id));
-      const merged = kept.map((task) => byId.get(task._id) || task);
-      const added = next.filter((task) => !all.some((item) => item._id === task._id));
-      return [...merged, ...added];
+      const list = current || [];
+      return list.some((item) => item._id === task._id) ? list.map((item) => (item._id === task._id ? { ...item, ...task } : item)) : [...list, task];
     });
   }
+
+  async function toggle(task: Task) {
+    upsert({ ...task, done: !task.done, doneAt: !task.done ? new Date().toISOString() : undefined });
+    try {
+      upsert(await tasksApi.update(task._id, { done: !task.done }));
+    } catch (err) {
+      upsert(task);
+      setNotice(apiError(err, "Não foi possível atualizar a atividade."));
+    }
+  }
+
+  async function quickAdd(event: React.FormEvent) {
+    event.preventDefault();
+    if (!quick.trim()) return;
+    setNotice("");
+    try {
+      const created = await tasksApi.create({ title: quick.trim(), dueDate: status === "today" ? today : "", ownerId: person || user?._id });
+      upsert(created);
+      setQuick("");
+    } catch (err) {
+      setNotice(apiError(err, "Não foi possível criar a atividade."));
+    }
+  }
+
+  const userOptions = (users || []).filter((item) => item.isActive !== false).map((item) => ({ value: item._id, label: item._id === user?._id ? `${item.name} (eu)` : item.name }));
+  const personName = userOptions.find((item) => item.value === person)?.label || "";
+  const chips = [
+    ...(person ? [{ key: "person", label: personName || "Pessoa", onRemove: () => setPerson("") }] : []),
+    ...(type ? [{ key: "type", label: labelOf("taskType", type), onRemove: () => setType("") }] : []),
+  ];
+  const openTask = openId ? tasks.find((task) => task._id === openId) || null : null;
 
   return (
     <>
@@ -82,35 +302,118 @@ export default function TasksPage() {
       </Head>
       <ListHeader
         title="Atividades"
-        description="O que precisa ser feito. Atividades criadas dentro de uma negociação também aparecem aqui."
+        description="Tudo o que precisa ser feito: suas atividades, as que você participa e as demandas dos projetos."
         actions={
-          <button type="button" className="btn-primary" onClick={focusNew}>
-            <HiOutlinePlus className="h-4 w-4" /> Criar atividade
+          <button type="button" className="btn-primary" onClick={() => setCreating({})}>
+            <HiOutlinePlus className="h-4 w-4" /> Nova atividade
           </button>
         }
       />
+
+      <div className="mb-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <StatTile icon={HiOutlineExclamationTriangle} label="Atrasadas" value={counts.overdue} tone="text-burgundy" active={status === "overdue"} onClick={() => setStatus(status === "overdue" ? "pending" : "overdue")} />
+        <StatTile icon={HiOutlineSun} label="Para hoje" value={counts.today} tone="text-gold" active={status === "today"} onClick={() => setStatus(status === "today" ? "pending" : "today")} />
+        <StatTile icon={HiOutlineClipboardDocumentList} label="Pendentes" hint={`${counts.week} nos próximos 7 dias`} value={counts.pending} tone="text-tan" active={status === "pending"} onClick={() => setStatus("pending")} />
+        <StatTile icon={HiOutlineCheckCircle} label="Concluídas" value={counts.done} tone="text-sage" active={status === "done"} onClick={() => setStatus(status === "done" ? "pending" : "done")} />
+      </div>
+
       <FilterBar
+        search={{ value: query, onChange: setQuery, placeholder: "Buscar atividade, negociação ou projeto" }}
         count={`${visible.length} atividade${visible.length === 1 ? "" : "s"}`}
-        chips={ownerId ? [{ key: "owner", label: ownerName || "Usuário", onRemove: () => setOwnerId("") }] : []}
+        chips={chips}
       >
         <Select
-          value={filter}
-          onChange={(value) => setFilter(value as Filter)}
-          options={FILTERS.map((item) => ({ value: item.value, label: `${item.label} (${applyFilter(tasks, item.value, today).length})` }))}
+          value={status}
+          onChange={(value) => setStatus(value as StatusFilter)}
+          options={STATUS_FILTERS.map((item) => ({
+            value: item.value,
+            label: `${item.label} (${base.filter((task) => matchesStatus(task, item.value, today)).length})`,
+          }))}
         />
-        {isAdmin ? <OwnerFilter value={ownerId} onChange={setOwnerId} /> : null}
+        <Select value={person} onChange={setPerson} placeholder="Todas as pessoas" options={[{ value: "", label: "Todas as pessoas" }, ...userOptions]} />
+        <OptionSelect list="taskType" value={type} onChange={setType} emptyLabel="Todos os tipos" placeholder="Todos os tipos" noAdd />
       </FilterBar>
-      <section className="card p-5 sm:p-6">
-        {error ? <p className="mb-3 text-sm text-burgundy">{error}</p> : null}
+
+      {notice || error ? <p className="mb-3 rounded-lg border border-burgundy/20 bg-burgundy/[0.06] px-4 py-3 text-sm text-burgundy">{notice || error}</p> : null}
+
+      <section className="card p-3 sm:p-5">
+        <form onSubmit={quickAdd} className="mb-2 flex items-center gap-2 px-1 sm:px-0">
+          <input
+            id="nova-atividade"
+            className="input-search min-w-0 flex-1"
+            placeholder={status === "today" ? "Adicionar atividade para hoje (Enter)" : "Adicionar atividade rápida (Enter)"}
+            value={quick}
+            onChange={(event) => setQuick(event.target.value)}
+          />
+          <button type="button" className="btn-secondary shrink-0" onClick={() => setCreating({ title: quick.trim(), dueDate: status === "today" ? today : "" })}>
+            Mais detalhes
+          </button>
+        </form>
+
         {isLoading ? (
-          <div className="space-y-2">
-            <div className="skeleton h-10" />
-            <div className="skeleton h-10" />
+          <div className="space-y-2 pt-2">
+            <div className="skeleton h-12" />
+            <div className="skeleton h-12" />
+            <div className="skeleton h-12" />
+          </div>
+        ) : groups.length ? (
+          <div className="space-y-5 pt-2">
+            {groups.map((group) => (
+              <section key={group.key} aria-label={group.label}>
+                <header className="mb-1 flex items-center gap-2 border-b border-charcoal/[0.06] px-2 pb-1.5 sm:px-3">
+                  <h2 className={`text-[13px] font-semibold ${group.tone}`}>{group.label}</h2>
+                  <span className="rounded-md bg-charcoal/[0.06] px-1.5 py-0.5 text-[11px] font-semibold text-charcoal/60">{group.tasks.length}</span>
+                  {group.key === "today" || group.key === "tomorrow" ? (
+                    <span className="text-xs text-charcoal/45">
+                      {weekday(group.key === "today" ? today : tomorrow)}, {formatDateOnly(group.key === "today" ? today : tomorrow)}
+                    </span>
+                  ) : null}
+                </header>
+                <ul className="divide-y divide-charcoal/[0.04]">
+                  {group.tasks.map((task) => (
+                    <TaskRow key={task._id} task={task} today={today} onOpen={() => setOpenId(task._id)} onToggle={() => void toggle(task)} />
+                  ))}
+                </ul>
+              </section>
+            ))}
           </div>
         ) : (
-          <TaskChecklist tasks={visible} onChange={handleChange} showLead showOwner={isAdmin} addInputId="nova-atividade" />
+          <div className="flex flex-col items-center px-4 py-12 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-beige text-tan">
+              <HiOutlineCheckCircle className="h-6 w-6" />
+            </span>
+            <p className="mt-3 text-sm font-semibold text-charcoal">
+              {tasks.length === 0 ? "Nenhuma atividade ainda" : status === "overdue" ? "Nada atrasado. Tudo em dia!" : status === "today" ? "Nada para hoje" : "Nenhuma atividade com esses filtros"}
+            </p>
+            <p className="mt-1 max-w-sm text-xs text-charcoal/55">
+              {tasks.length === 0
+                ? "Crie tarefas, reuniões e compromissos, defina responsável e mencione quem participa."
+                : "Ajuste os filtros ou crie uma nova atividade."}
+            </p>
+            <button type="button" className="btn-primary mt-4" onClick={() => setCreating({ dueDate: status === "today" ? today : "" })}>
+              <HiOutlinePlus className="h-4 w-4" /> Nova atividade
+            </button>
+          </div>
         )}
       </section>
+
+      <TaskCreateModal
+        open={creating !== null}
+        defaults={creating || undefined}
+        onClose={() => setCreating(null)}
+        onCreated={(task) => {
+          upsert(task);
+          setCreating(null);
+          setQuick("");
+        }}
+      />
+      <TaskDetailModal
+        taskId={openId}
+        initial={openTask}
+        onClose={() => setOpenId(null)}
+        onChanged={upsert}
+        onDeleted={(id) => setData((current) => (current || []).filter((task) => task._id !== id))}
+      />
     </>
   );
 }

@@ -26,12 +26,14 @@ interface YearSheetProps {
   ownerId: string;
   cashbox?: string;
   onEdit: (entry: FinanceEntry) => void;
+  /** Abre a importação de planilha (ao lado da exportação). */
+  onImport?: () => void;
   /** Muda quando uma movimentação é salva, para recarregar. */
   version: number;
 }
 
 /** Planilha do ano: categorias × meses e a lista completa de lançamentos com filtros. */
-export default function YearSheet({ year, ownerId, cashbox = "", onEdit, version }: YearSheetProps) {
+export default function YearSheet({ year, ownerId, cashbox = "", onEdit, onImport, version }: YearSheetProps) {
   const { labelOf } = useWorkspace();
   const { data, isLoading, error } = useAsyncData(() => resources.finance.yearEntries(year, { ownerId, cashbox }), [year, ownerId, cashbox, version]);
   const [mode, setMode] = useState<SheetMode>("all");
@@ -214,9 +216,16 @@ export default function YearSheet({ year, ownerId, cashbox = "", onEdit, version
         <div className="space-y-3 border-b border-charcoal/[0.06] p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-charcoal">Lançamentos de {year}</h2>
-            <button type="button" className="btn-secondary !py-1.5" onClick={exportEntries} disabled={!filtered.length}>
-              Exportar lançamentos (CSV)
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {onImport ? (
+                <button type="button" className="btn-secondary !py-1.5" onClick={onImport}>
+                  Importar planilha
+                </button>
+              ) : null}
+              <button type="button" className="btn-secondary !py-1.5" onClick={exportEntries} disabled={!filtered.length}>
+                Exportar lançamentos (CSV)
+              </button>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,1fr)_150px_220px_150px_140px]">
             <label className="relative col-span-2 block lg:col-span-1">

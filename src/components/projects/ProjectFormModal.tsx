@@ -6,10 +6,23 @@ import MoneyInput from "@/components/ui/MoneyInput";
 import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiError } from "@/lib/errors";
-import { PROJECT_STATUSES, projectsApi, type Project, type ProjectPayload, type ProjectPhase, type ProjectStatus } from "@/lib/projects";
+import {
+  DURATION_UNITS,
+  PROJECT_KINDS,
+  PROJECT_STATUSES,
+  computeEndDate,
+  durationLabel,
+  projectsApi,
+  type DurationUnit,
+  type Project,
+  type ProjectKind,
+  type ProjectPayload,
+  type ProjectPhase,
+  type ProjectStatus,
+} from "@/lib/projects";
 import { resources } from "@/lib/resources";
 import type { Company, Contact, User } from "@/types";
-import { maskCurrencyBRL, parseCurrencyBRL, todayISO } from "@/utils/format";
+import { formatDateOnly, maskCurrencyBRL, parseCurrencyBRL, todayISO } from "@/utils/format";
 import PhasesEditor from "./PhasesEditor";
 
 interface ProjectFormModalProps {
@@ -27,6 +40,9 @@ interface FormState {
   status: ProjectStatus;
   startDate: string;
   dueDate: string;
+  kind: ProjectKind;
+  durationValue: string;
+  durationUnit: DurationUnit;
   value: string;
   ownerId: string;
   supervisorId: string;
@@ -41,6 +57,9 @@ function toForm(project?: Project | null): FormState {
     status: project?.status || "planejamento",
     startDate: project?.startDate || todayISO(),
     dueDate: project?.dueDate || "",
+    kind: project?.kind || "unico",
+    durationValue: project?.durationValue ? String(project.durationValue) : "",
+    durationUnit: project?.durationUnit || (project?.kind === "recorrente" ? "meses" : "dias"),
     value: project?.value ? maskCurrencyBRL(project.value) : "",
     ownerId: project?.ownerId || "",
     supervisorId: project?.supervisorId || "",
@@ -92,6 +111,9 @@ export default function ProjectFormModal({ open, project, onClose, onSaved }: Pr
       status: form.status,
       startDate: form.startDate,
       dueDate: form.dueDate,
+      kind: form.kind,
+      durationValue: Math.max(0, Math.round(Number(form.durationValue) || 0)),
+      durationUnit: form.durationUnit,
       value: parseCurrencyBRL(form.value),
       supervisorId: form.supervisorId,
       phases: form.phases.filter((phase) => phase.name.trim()),
@@ -108,6 +130,8 @@ export default function ProjectFormModal({ open, project, onClose, onSaved }: Pr
   }
 
   const userOptions = users.map((item) => ({ value: item._id, label: item.name }));
+  const recurring = form.kind === "recorrente";
+  const endDate = computeEndDate(form.startDate, Number(form.durationValue) || 0, form.durationUnit);
 
   return (
     <Modal
@@ -162,10 +186,61 @@ export default function ProjectFormModal({ open, project, onClose, onSaved }: Pr
           <Field label="Valor" group>
             <MoneyInput value={form.value} onChange={(value) => set("value", value)} />
           </Field>
+          <Field label="Tipo de projeto" group full>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Tipo de projeto">
+              {PROJECT_KINDS.map((item) => {
+                const active = form.kind === item.value;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() =>
+                      setForm((current) => ({
+                        ...current,
+                        kind: item.value,
+                        // Contrato recorrente costuma ser em meses.
+                        durationUnit: item.value === "recorrente" && !current.durationValue ? "meses" : current.durationUnit,
+                      }))
+                    }
+                    className={`rounded-xl border px-3 py-2.5 text-left transition ${active ? "border-tan bg-tan/[0.08]" : "border-charcoal/[0.1] hover:border-tan/40"}`}
+                  >
+                    <span className={`block text-sm font-semibold ${active ? "text-tan" : "text-charcoal"}`}>{item.label}</span>
+                    <span className="mt-0.5 block text-xs text-charcoal/55">
+                      {item.value === "unico" ? "Entrega pontual, com prazo." : "Contrato com duração (ex.: 12 meses)."}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </Field>
           <Field label="Início">
             <input type="date" className="input-search" value={form.startDate} onChange={(event) => set("startDate", event.target.value)} />
           </Field>
-          <Field label="Prazo de entrega">
+          <Field label={recurring ? "Duração do contrato" : "Duração prevista"} group>
+            <div className="flex gap-2">
+              <input
+                type="number"
+                min={0}
+                inputMode="numeric"
+                className="input-search min-w-0 flex-1"
+                aria-label={recurring ? "Duração do contrato" : "Duração prevista"}
+                placeholder={recurring ? "Ex.: 12" : "Ex.: 30"}
+                value={form.durationValue}
+                onChange={(event) => set("durationValue", event.target.value)}
+              />
+              <div className="w-32 shrink-0">
+                <Select value={form.durationUnit} onChange={(value) => set("durationUnit", value as DurationUnit)} options={DURATION_UNITS} />
+              </div>
+            </div>
+            <span className="mt-1 block text-xs text-charcoal/50">
+              {endDate
+                ? `${durationLabel(Number(form.durationValue), form.durationUnit)} · ${recurring ? "contrato até" : "termina em"} ${formatDateOnly(endDate)}`
+                : "Informe o início e a duração para calcular o fim."}
+            </span>
+          </Field>
+          <Field label={recurring ? "Próxima entrega (opcional)" : "Prazo de entrega"}>
             <input type="date" className="input-search" value={form.dueDate} onChange={(event) => set("dueDate", event.target.value)} />
           </Field>
           {seesAll("projetos") ? (

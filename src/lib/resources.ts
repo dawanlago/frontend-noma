@@ -1,5 +1,7 @@
 import { api } from "./api";
+import type { ImportBatch, ImportPayload, ImportRowResult, ImportSummary } from "./finance/importSheet";
 import type {
+  UserRoleDef,
   AppNotification,
   AppSettings,
   BucketMovement,
@@ -25,12 +27,15 @@ import type {
   FinanceEntry,
   FinanceMonthSummary,
   FormInvite,
+  FormResponseView,
+  LinkedBriefing,
   FormResponse,
   Funnel,
   Label,
   Lead,
   LeadStatus,
   Note,
+  DemandExtractMode,
   NoteDemandInput,
   NoteGroup,
   NotePermission,
@@ -65,18 +70,32 @@ export interface DashboardData {
   wonValue: number;
   leadsDueToday: number;
   month: string;
+  /** Resumo do CRM (negociações no alcance do usuário). */
+  crm?: {
+    openCount: number;
+    openValue: number;
+    wonMonthCount: number;
+    wonMonthValue: number;
+    lostMonthCount: number;
+    /** % de ganhas sobre as fechadas no mês; null sem nenhuma fechada. */
+    conversion: number | null;
+    overdueActions: number;
+  };
   /** null quando o usuário não tem acesso ao financeiro. */
   finance: {
     monthReceived: number;
     monthExpenses: number;
     monthResult: number;
     monthPending: number;
+    /** Últimos 6 meses, o atual por último. */
+    series?: { month: string; received: number; expenses: number; result: number }[];
   } | null;
   documents: Partial<Record<ToolKey, number>>;
   birthdays: Birthday[];
   tasks: {
     pending: number;
     overdue: number;
+    today?: number;
     preview: Task[];
   };
 }
@@ -221,6 +240,14 @@ export const resources = {
     create: (payload: UserPayload) => create<User>("/users", payload),
     update: (id: string, payload: UserPayload) => update<User>(`/users/${id}`, payload),
   },
+  roles: {
+    /** `scope: "managed"` = funções de todas as empresas que o administrador gerencia. */
+    list: (params?: { scope?: "managed" }) => listData<UserRoleDef>("/roles", params),
+    create: (payload: Pick<UserRoleDef, "name" | "description" | "base" | "access">) => create<UserRoleDef>("/roles", payload),
+    update: (id: string, payload: Partial<Pick<UserRoleDef, "name" | "description" | "base" | "access">>) => update<UserRoleDef>(`/roles/${id}`, payload),
+    /** `reassignTo` = função para quem ainda usa esta. */
+    remove: (id: string, reassignTo?: string) => remove(`/roles/${id}`, reassignTo ? { reassignTo } : undefined),
+  },
   contacts: {
     ...crud<Contact>("/contacts"),
     /** `allowDuplicate` salva mesmo havendo outro contato com o mesmo telefone/e-mail (senão a API responde 409). */
@@ -237,6 +264,7 @@ export const resources = {
       }
     },
     profile: (id: string) => getOne<ContactProfile>(`/contacts/${id}/profile`),
+    formResponses: (id: string) => getOne<{ responses: FormResponseView[]; briefings: LinkedBriefing[] }>(`/contacts/${id}/form-responses`),
     duplicates: () => listData<DuplicateGroup>("/contacts/duplicates"),
     /** Mescla `fromId` neste contato (o outro é excluído). */
     merge: (id: string, fromId: string) => create<Contact>(`/contacts/${id}/merge`, { fromId }),
@@ -272,6 +300,7 @@ export const resources = {
     updateComment: (id: string, commentId: string, text: string) =>
       update<Lead>(`/leads/${id}/comments/${commentId}`, { text }),
     formInvites: (id: string) => listData<FormInvite>(`/leads/${id}/form-invites`),
+    formResponses: (id: string) => listData<FormResponseView>(`/leads/${id}/form-responses`),
     sendForm: (id: string, formId: string) => create<FormInvite>(`/leads/${id}/form-invites`, { formId }),
     removeComment: async (id: string, commentId: string) => {
       const { data } = await api.delete<ApiItemResponse<Lead>>(`/leads/${id}/comments/${commentId}`);
@@ -300,10 +329,15 @@ export const resources = {
       await api.delete(`/notes/${id}/share/${userId}`);
     },
     groups: crud<NoteGroup>("/note-groups"),
-    /** Claude separa as demandas da ata (guarda a lista na anotação). */
-    extractDemands: async (id: string) => {
-      const { data } = await api.post<ApiItemResponse<Note>>(`/notes/${id}/demands/extract`, {}, { timeout: 150_000 });
+    /** Separa as demandas da ata (guarda a lista na anotação). "local" é grátis; "ai" usa o Claude. */
+    extractDemands: async (id: string, mode: DemandExtractMode = "local") => {
+      const { data } = await api.post<ApiItemResponse<Note>>(`/notes/${id}/demands/extract`, { mode }, { timeout: mode === "ai" ? 150_000 : 30_000 });
       return data.data;
+    },
+    /** Se dá para refinar as demandas com o Claude (chave da Anthropic configurada). */
+    demandsAiAvailable: async () => {
+      const { data } = await api.get<ApiItemResponse<{ available: boolean }>>("/notes/demands/ai-available");
+      return data.data.available;
     },
     /** Cadastra a demanda como atividade. */
     registerDemand: async (id: string, demandId: string, payload: NoteDemandInput) => {
@@ -401,6 +435,14 @@ export const resources = {
     /** Lançamentos (parcelas) ligados a uma negociação. */
     leadEntries: (leadId: string) => listData<FinanceEntry>("/finance/entries", { leadId }),
     createInstallments: (payload: InstallmentsPayload) => create<FinanceEntry[]>("/finance/installments", payload),
+    /** Importação de planilha: `dryRun` só analisa (prévia); sem ele, cria os lançamentos num lote. */
+    importPreview: (payload: ImportPayload) => create<{ results: ImportRowResult[] }>("/finance/import", { ...payload, dryRun: true }),
+    importEntries: (payload: ImportPayload) => create<ImportSummary>("/finance/import", payload),
+    imports: () => listData<ImportBatch>("/finance/imports"),
+    undoImport: async (batchId: string) => {
+      const { data } = await api.delete<ApiItemResponse<{ deleted: number }>>(`/finance/import/${batchId}`);
+      return data.data;
+    },
     createEntry: (payload: FinanceEntryPayload) => create<FinanceEntry>("/finance/entries", payload),
     updateEntry: (id: string, payload: FinanceEntryPayload) => update<FinanceEntry>(`/finance/entries/${id}`, payload),
     /** `scope: "series"` encerra a recorrência; sem ele, só pula o mês. */

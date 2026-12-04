@@ -145,11 +145,11 @@ export function briefingToHtml(summary: BriefingSummary, brand: BriefingBrand): 
         (block) => `
       <section>
         <h2>${escapeHtml(block.title)}</h2>
-        <table>
+        <div class="items">
           ${block.items
-            .map((entry) => `<tr><th>${escapeHtml(entry.label)}</th><td>${value(entry.value)}</td></tr>`)
+            .map((entry) => `<div class="item"><p class="label">${escapeHtml(entry.label)}</p><div class="value">${value(entry.value)}</div></div>`)
             .join("")}
-        </table>
+        </div>
       </section>`,
       )
       .join("")}
@@ -160,17 +160,20 @@ export function briefingToHtml(summary: BriefingSummary, brand: BriefingBrand): 
 export function briefingPrintCss(color: string) {
   const safe = /^#[0-9a-fA-F]{6}$/.test(color) ? color : "#111111";
   return `
-  header { border-bottom: 3px solid ${safe}; padding-bottom: 12px; margin-bottom: 8px; }
-  .logo { display: block; max-height: 48px; max-width: 180px; object-fit: contain; margin: 0 0 12px; }
-  .eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: ${safe}; margin: 0 0 4px; text-align: left; }
-  h1 { text-align: left; font-size: 22px; margin: 0 0 4px; }
-  .progress { font-size: 11px; color: #666; margin: 0; text-align: left; }
-  section { break-inside: avoid; margin-top: 22px; }
-  h2 { font-size: 11px; color: ${safe}; margin: 0 0 8px; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid #e6e8ec; font-size: 12px; }
-  th { width: 34%; color: #555; font-weight: 600; background: #f7f8fa; }
-  .empty { color: #aaa; font-style: italic; }
-  footer { margin-top: 24px; font-size: 10px; color: #999; text-align: center; }
+  body { line-height: 1.6; }
+  header { border-bottom: 3px solid ${safe}; padding-bottom: 20px; margin-bottom: 12px; }
+  .logo { display: block; max-height: 48px; max-width: 180px; object-fit: contain; margin: 0 0 18px; }
+  .eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: ${safe}; margin: 0 0 8px; text-align: left; }
+  h1 { text-align: left; font-size: 28px; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 8px; }
+  .progress { font-size: 11px; color: #777; margin: 0; text-align: left; }
+  section { break-inside: avoid; margin-top: 36px; }
+  h2 { font-size: 15px; letter-spacing: .02em; color: #111; margin: 0 0 14px; padding-bottom: 8px; border-bottom: 1px solid #e6e8ec; }
+  h2::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: ${safe}; margin-right: 8px; vertical-align: 1px; }
+  .items { display: grid; gap: 16px; }
+  .item { break-inside: avoid; }
+  .label { margin: 0 0 3px; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #8a8f98; }
+  .value { font-size: 13px; color: #1a1a1a; white-space: pre-line; }
+  .empty { color: #b3b3b3; font-style: italic; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid #eee; font-size: 10px; color: #999; text-align: center; }
 `;
 }

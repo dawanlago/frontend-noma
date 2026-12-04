@@ -41,6 +41,8 @@ export interface OrgSummary {
   logo: string;
   color: string;
   role?: UserRole;
+  /** Nome da função nesta empresa ("Financeiro", "Vendedor"...). */
+  roleName?: string;
   isActive?: boolean;
 }
 
@@ -124,7 +126,26 @@ export interface NotificationPrefs {
 export interface UserMembership {
   orgId: string;
   role: UserRole;
+  /** Função personalizada da empresa (null = função do sistema). */
+  roleId?: string | null;
+  roleName?: string;
   access: Record<ModuleKey, AccessLevel>;
+}
+
+/**
+ * Função de usuário da empresa. As do sistema (`system`) têm `_id` = papel ("admin" | "manager" | "seller");
+ * as personalizadas (Comercial, Financeiro...) têm `base` = papel em que se baseiam.
+ */
+export interface UserRoleDef {
+  _id: string;
+  orgId: string;
+  name: string;
+  description: string;
+  base: UserRole;
+  access: Record<ModuleKey, AccessLevel>;
+  system: boolean;
+  /** Quantas pessoas usam a função. */
+  members: number;
 }
 
 export interface User {
@@ -133,6 +154,10 @@ export interface User {
   email: string;
   /** Papel na empresa ativa. */
   role: UserRole;
+  /** Função personalizada na empresa ativa (null = função do sistema). */
+  roleId?: string | null;
+  /** Nome da função na empresa ativa ("Financeiro", "Vendedor"...). */
+  roleName?: string;
   avatarUrl?: string;
   isActive: boolean;
   /** Módulos liberados na empresa ativa. */
@@ -362,9 +387,37 @@ export interface Lead extends Owned {
 
 export type TaskStatus = "todo" | "doing" | "done";
 
+/** Pessoa mencionada numa atividade (membro). */
+export interface TaskPerson {
+  _id: string;
+  name: string;
+  avatarUrl?: string;
+}
+
+/** Comentário de uma atividade/demanda. */
+export interface TaskComment {
+  _id: string;
+  userId: string;
+  userName: string;
+  text: string;
+  at: string;
+}
+
 export interface Task extends Owned {
   _id: string;
   title: string;
+  ownerAvatar?: string;
+  /** Membros além do responsável (também veem a atividade nas próprias listas). */
+  assigneeIds?: string[];
+  assignees?: TaskPerson[];
+  /** Só no detalhe (GET /tasks/:id); nas listas vem `commentsCount`. */
+  comments?: TaskComment[];
+  commentsCount?: number;
+  /** Demanda de projeto. */
+  projectId?: string;
+  projectName?: string;
+  phaseId?: string;
+  projectPhases?: { _id: string; name: string }[];
   /** Valor da lista `taskType` (reunião, ligação...). */
   type?: string;
   /** YYYY-MM-DD ou vazio. */
@@ -406,15 +459,20 @@ export interface Note {
   rev?: number;
   order: number;
   shares: NoteShare[];
-  /** Demandas que o Claude encontrou na anotação (última extração). */
+  /** Demandas encontradas na anotação (última extração). */
   demands?: NoteDemand[];
   demandsExtractedAt?: string;
   /** Revisão do texto quando as demandas foram extraídas. */
   demandsRev?: number;
+  /** Como a última lista foi lida: regras locais (sem custo) ou Claude. */
+  demandsMode?: DemandExtractMode;
   updatedAt: string;
 }
 
 export type DemandLevel = "baixa" | "media" | "alta";
+
+/** "local": regras de texto, sem IA e sem custo. "ai": Claude (usa créditos da Anthropic). */
+export type DemandExtractMode = "local" | "ai";
 
 export interface NoteDemand {
   _id: string;
@@ -860,6 +918,36 @@ export interface FormInvite {
   sentAt: string;
   submittedAt?: string;
   answers: { label: string; value: string }[];
+  /** Resposta gravada (quando já preenchido). */
+  responseId?: string;
+}
+
+/** Resposta de formulário com as perguntas (negociação e perfil do contato). */
+export interface FormResponseView {
+  _id: string;
+  formId: string;
+  formName: string;
+  leadId: string;
+  leadName: string;
+  contactId: string;
+  /** Código do envio pela negociação (vazio = link público). */
+  inviteCode: string;
+  submittedAt: string;
+  eventDate: string;
+  daysUntilEvent?: number;
+  unavailable: boolean;
+  answers: { key: string; label: string; type: FormFieldType | ""; value: string | string[] | boolean; text: string }[];
+}
+
+/** Briefing (ferramenta) ligado ao contato pela negociação ou pelo nome do cliente. */
+export interface LinkedBriefing {
+  _id: string;
+  title: string;
+  updatedAt: string;
+  clientName: string;
+  projectName: string;
+  leadId: string;
+  leadName: string;
 }
 
 export interface PublicFormData {

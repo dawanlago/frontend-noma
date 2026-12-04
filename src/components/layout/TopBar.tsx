@@ -153,7 +153,7 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
           <Typography sx={{ fontWeight: 700 }}>{user?.name}</Typography>
           <Typography variant="body2" color="text.secondary">{user?.email}</Typography>
           <Typography variant="caption" color="primary" sx={{ mt: 0.75, display: "block" }}>
-            {user?.role ? USER_ROLE_LABELS[user.role] : "Administrador"}
+            {user?.roleName || (user?.role ? USER_ROLE_LABELS[user.role] : "Administrador")}
           </Typography>
         </Box>
         <Divider />

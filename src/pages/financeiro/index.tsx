@@ -7,6 +7,7 @@ import {
   HiOutlineChevronLeft,
   HiOutlineChevronRight,
   HiOutlineClock,
+  HiOutlineDocumentArrowUp,
   HiOutlinePlus,
   HiOutlineScale,
 } from "react-icons/hi2";
@@ -18,6 +19,7 @@ import EntryModal, { useCategoryDefaults } from "@/components/finance/EntryModal
 import GoalCard from "@/components/finance/GoalCard";
 import GoalModal from "@/components/finance/GoalModal";
 import HealthCard from "@/components/finance/HealthCard";
+import ImportModal from "@/components/finance/ImportModal";
 import StatCard from "@/components/finance/StatCard";
 import YearSheet from "@/components/finance/YearSheet";
 import YearView from "@/components/finance/YearView";
@@ -80,6 +82,7 @@ export default function FinancePage() {
   /** Entrada recebida que vai ser distribuída nas caixas. */
   const [distributing, setDistributing] = useState<FinanceEntry | null>(null);
   const [goalOpen, setGoalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const today = todayISO();
@@ -259,6 +262,9 @@ export default function FinancePage() {
         description="O que entrou, o que saiu e o que ainda falta receber."
         actions={
           <>
+            <button type="button" className="btn-secondary" onClick={() => setImportOpen(true)}>
+              <HiOutlineDocumentArrowUp className="h-4 w-4" /> Importar planilha
+            </button>
             <button type="button" className="btn-secondary" onClick={() => openNew("expense")}>
               <HiOutlinePlus className="h-4 w-4" /> Despesa
             </button>
@@ -360,7 +366,14 @@ export default function FinancePage() {
           onPendingDone={() => setDistributing(null)}
         />
       ) : view === "sheet" ? (
-        <YearSheet year={year} ownerId={ownerId} cashbox={cashbox} version={sheetVersion} onEdit={openEdit} />
+        <YearSheet
+          year={year}
+          ownerId={ownerId}
+          cashbox={cashbox}
+          version={sheetVersion}
+          onEdit={openEdit}
+          onImport={() => setImportOpen(true)}
+        />
       ) : view === "year" ? (
         <YearView
           year={year}
@@ -469,6 +482,16 @@ export default function FinancePage() {
         cashbox={cashbox}
         onClose={closeEntryModal}
         onSave={handleSaveEntry}
+      />
+      <ImportModal
+        open={importOpen}
+        cashbox={cashbox}
+        onClose={() => setImportOpen(false)}
+        onChanged={() => {
+          setSheetVersion((current) => current + 1);
+          if (view === "month") void monthData.reload();
+          if (view === "year") void yearData.reload();
+        }}
       />
       <DeleteEntryModal entry={deleting} onClose={() => setDeleting(null)} onConfirm={handleDelete} />
       <GoalModal

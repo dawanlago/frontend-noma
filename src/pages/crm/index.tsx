@@ -7,6 +7,7 @@ import EmptyState from "@/components/crm/EmptyState";
 import FunnelPicker from "@/components/crm/FunnelPicker";
 import LeadModal from "@/components/crm/LeadModal";
 import LeadsTable from "@/components/crm/LeadsTable";
+import OnTableSummary from "@/components/crm/OnTableSummary";
 import { useLostReason } from "@/components/crm/LostReasonDialog";
 import PipelineBoard from "@/components/crm/PipelineBoard";
 import ReportsView from "@/components/crm/ReportsView";
@@ -92,11 +93,7 @@ export default function CrmPage() {
   const leads = useMemo(() => (data || []).filter((lead) => lead.funnelId === funnel?._id), [data, funnel]);
   const filtered = useMemo(() => filterLeads(leads, filters), [leads, filters]);
   const metrics = useMemo(() => computeLeadMetrics(filtered), [filtered]);
-  // "Na mesa": tudo o que está em aberto, somando todos os funis.
-  const onTable = useMemo(() => {
-    const open = (data || []).filter((lead) => lead.status === "open");
-    return { count: open.length, value: open.reduce((total, lead) => total + (Number(lead.value) || 0), 0) };
-  }, [data]);
+  const openCount = useMemo(() => filtered.filter((lead) => lead.status === "open").length, [filtered]);
   const ownerName = useOwnerName(ownerId, "crm");
   const chips: FilterChip[] = [
     filters.search ? { key: "search", label: `Busca: ${filters.search}`, onRemove: () => setFilters((f) => ({ ...f, search: "" })) } : null,
@@ -354,8 +351,18 @@ export default function CrmPage() {
         }
       />
 
+      {/* "Na mesa" soma todos os funis; os cartões abaixo são só do funil aberto, com os filtros. */}
+      {data && funnels.length ? (
+        <OnTableSummary leads={data} funnels={funnels} currentFunnelId={funnel?._id} ownerName={ownerId ? ownerName : ""} onPickFunnel={pickFunnel} />
+      ) : null}
+
       <section className="noma-stagger mb-5 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-5 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">
-        <MetricCard label="Potencial em aberto" value={formatCurrencyBRL(metrics.openValue)} money />
+        <MetricCard
+          label="Em aberto neste funil"
+          value={formatCurrencyBRL(metrics.openValue)}
+          hint={`${openCount} negociaç${openCount === 1 ? "ão" : "ões"}`}
+          money
+        />
         <MetricCard label="Vendas feitas" value={formatCurrencyBRL(metrics.wonValue)} hint={`${metrics.wonCount} vendas`} tone="sage" money />
         <MetricCard label="Ticket médio" value={formatCurrencyBRL(metrics.averageTicket)} money />
         <MetricCard
@@ -370,22 +377,11 @@ export default function CrmPage() {
       <FilterBar
         search={{ value: filters.search, onChange: (search) => setFilters({ ...filters, search }), placeholder: "Buscar negociação, contato ou empresa" }}
         count={
-          <>
-            {filtered.length} negociaç{filtered.length === 1 ? "ão" : "ões"} · <span data-money>{formatCurrencyBRL(metrics.openValue)}</span> em aberto
-          </>
+          filtered.length === leads.length
+            ? `${filtered.length} negociaç${filtered.length === 1 ? "ão" : "ões"} neste funil`
+            : `${filtered.length} de ${leads.length} negociações neste funil`
         }
         chips={chips}
-        aside={
-          <div className="flex items-center gap-3 rounded-lg border border-tan/20 bg-tan/[0.06] px-3 py-1.5" title="Negociações em aberto somando todos os funis">
-            <span className="text-xs font-semibold uppercase tracking-[0.08em] text-tan">Na mesa</span>
-            <span data-money className="text-sm font-semibold tabular-nums text-charcoal">
-              {formatCurrencyBRL(onTable.value)}
-            </span>
-            <span className="text-xs text-charcoal/55">
-              {onTable.count} em aberto · todos os funis
-            </span>
-          </div>
-        }
       >
         <OptionSelect
           list="leadService"

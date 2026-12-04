@@ -1,5 +1,7 @@
 import EntityAvatar from "@/components/base/Avatar";
-import { statusInfo, type ProjectStatus } from "@/lib/projects";
+import { HiOutlineArrowPath, HiOutlineClock } from "react-icons/hi2";
+import { contractMonth, durationLabel, statusInfo, type Project, type ProjectStatus } from "@/lib/projects";
+import { formatDateOnly, todayISO } from "@/utils/format";
 
 /** Barra de progresso com o percentual. Concluído fica verde; atrasado, vinho. */
 export function ProgressBar({ percent, late, size = "md" }: { percent: number; late?: boolean; size?: "sm" | "md" | "lg" }) {
@@ -60,5 +62,22 @@ export function PeopleAvatars({
         {supervisorName ? <span className="text-charcoal/40"> · sup. {supervisorName}</span> : null}
       </span>
     </div>
+  );
+}
+
+/** Tipo do projeto e duração: "Recorrente · 12 meses · mês 3/12" ou "Único · 30 dias". */
+export function ProjectKindBadge({ project, showEnd }: { project: Pick<Project, "kind" | "durationValue" | "durationUnit" | "startDate" | "endDate">; showEnd?: boolean }) {
+  const recurring = project.kind === "recorrente";
+  const duration = durationLabel(project.durationValue, project.durationUnit);
+  const month = recurring && project.durationUnit === "meses" ? contractMonth(project.startDate, project.durationValue || 0, todayISO()) : null;
+  const Icon = recurring ? HiOutlineArrowPath : HiOutlineClock;
+  return (
+    <span className={`chip !font-medium ${recurring ? "bg-tan/10 text-tan" : "bg-charcoal/[0.06] text-charcoal/60"}`}>
+      <Icon className="h-3.5 w-3.5" aria-hidden />
+      {recurring ? "Recorrente" : "Único"}
+      {duration ? ` · ${duration}` : ""}
+      {month ? ` · mês ${month}/${project.durationValue}` : ""}
+      {showEnd && project.endDate ? ` · até ${formatDateOnly(project.endDate)}` : ""}
+    </span>
   );
 }

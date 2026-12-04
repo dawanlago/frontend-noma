@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import StageChip from "@/components/crm/StageChip";
 import MetricCard from "@/components/ui/MetricCard";
@@ -7,13 +8,13 @@ import type { ProfileHistory as History } from "@/types";
 import { formatCurrencyBRL, formatDate, formatDateOnly, formatDateTime } from "@/utils/format";
 
 /** Históricos do perfil: vendas, pareceres, recebimentos e contratos. */
-export default function ProfileHistory({ history, showCompany }: { history: History; showCompany?: boolean }) {
+export default function ProfileHistory({ history, showCompany, afterSales }: { history: History; showCompany?: boolean; afterSales?: ReactNode }) {
   const { funnels } = useWorkspace();
   const stageOf = (funnelId: string, stageId: string) =>
     funnels.find((funnel) => funnel._id === funnelId)?.stages.find((stage) => stage._id === stageId);
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <section className="noma-stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Vendas feitas" value={formatCurrencyBRL(history.totals.wonValue)} hint={`${history.totals.wonCount} vendas`} tone="sage" />
         <MetricCard label="Em negociação" value={formatCurrencyBRL(history.totals.openValue)} hint={`${history.totals.openCount} abertas`} />
@@ -66,6 +67,8 @@ export default function ProfileHistory({ history, showCompany }: { history: Hist
           <p className="px-5 py-6 text-sm text-charcoal/50">Nenhuma negociação vinculada ainda.</p>
         )}
       </section>
+
+      {afterSales}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="card p-5 sm:p-6">

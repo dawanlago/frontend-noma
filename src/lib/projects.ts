@@ -17,6 +17,52 @@ export function statusInfo(status: ProjectStatus) {
   return PROJECT_STATUSES.find((item) => item.value === status) || PROJECT_STATUSES[0];
 }
 
+export type ProjectKind = "unico" | "recorrente";
+export type DurationUnit = "dias" | "semanas" | "meses";
+
+export const PROJECT_KINDS: { value: ProjectKind; label: string }[] = [
+  { value: "unico", label: "Único (avulso)" },
+  { value: "recorrente", label: "Recorrente (contrato)" },
+];
+
+export const DURATION_UNITS: { value: DurationUnit; label: string; one: string }[] = [
+  { value: "dias", label: "dias", one: "dia" },
+  { value: "semanas", label: "semanas", one: "semana" },
+  { value: "meses", label: "meses", one: "mês" },
+];
+
+/** "12 meses", "1 semana"... ("" sem duração). */
+export function durationLabel(value?: number, unit: DurationUnit = "meses") {
+  if (!value) return "";
+  const info = DURATION_UNITS.find((item) => item.value === unit) || DURATION_UNITS[2];
+  return `${value} ${value === 1 ? info.one : info.label}`;
+}
+
+/** Último dia do período (início + duração, inclusivo), igual ao cálculo do servidor. */
+export function computeEndDate(startDate: string, value: number, unit: DurationUnit): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(startDate || "");
+  const amount = Math.round(Number(value) || 0);
+  if (!match || amount <= 0) return "";
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  if (unit === "meses") {
+    const end = new Date(Date.UTC(year, month - 1 + amount, 1));
+    const lastDay = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 0)).getUTCDate();
+    end.setUTCDate(Math.min(day, lastDay));
+    if (end.getUTCDate() === day) end.setUTCDate(day - 1);
+    return end.toISOString().slice(0, 10);
+  }
+  return new Date(Date.UTC(year, month - 1, day + amount * (unit === "semanas" ? 7 : 1) - 1)).toISOString().slice(0, 10);
+}
+
+/** Mês atual de um contrato recorrente ("mês 3 de 12"), ou null fora do período. */
+export function contractMonth(startDate: string, months: number, today: string) {
+  if (!startDate || !months || today < startDate) return null;
+  const [sy, sm, sd] = startDate.split("-").map(Number);
+  const [ty, tm, td] = today.split("-").map(Number);
+  const elapsed = (ty - sy) * 12 + (tm - sm) - (td < sd ? 1 : 0);
+  return elapsed >= months ? null : elapsed + 1;
+}
+
 export interface ProjectPhase {
   _id?: string;
   name: string;
@@ -59,6 +105,12 @@ export interface Project {
   status: ProjectStatus;
   startDate: string;
   dueDate: string;
+  /** Projetos antigos não têm: tratar como "unico" sem duração. */
+  kind?: ProjectKind;
+  durationValue?: number;
+  durationUnit?: DurationUnit;
+  /** Fim calculado (início + duração). */
+  endDate?: string;
   phases: (ProjectPhase & { _id: string })[];
   notes: string;
   completedAt?: string;
@@ -100,6 +152,9 @@ export type ProjectPayload = Partial<{
   status: ProjectStatus;
   startDate: string;
   dueDate: string;
+  kind: ProjectKind;
+  durationValue: number;
+  durationUnit: DurationUnit;
   ownerId: string;
   supervisorId: string;
   notes: string;
@@ -109,6 +164,7 @@ export type ProjectPayload = Partial<{
 export type ProjectTaskPayload = Partial<{
   title: string;
   ownerId: string;
+  assigneeIds: string[];
   dueDate: string;
   phaseId: string;
   done: boolean;

@@ -13,6 +13,7 @@ import {
 import EntityAvatar from "@/components/base/Avatar";
 import RelationsCard from "@/components/base/RelationsCard";
 import LeadContactLink from "@/components/crm/LeadContactLink";
+import { FormResponsesList, splitFormNotes } from "@/components/crm/FormResponses";
 import LeadForms from "@/components/crm/LeadForms";
 import LeadModal from "@/components/crm/LeadModal";
 import LeadOwnerField from "@/components/crm/LeadOwnerField";
@@ -33,7 +34,7 @@ import { formToPayload, leadDateOnly, type LeadFormState } from "@/lib/crm/model
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
 import { projectsApi } from "@/lib/projects";
-import type { Contact, FinanceEntry, Lead, LeadComment, LeadStatus, Task } from "@/types";
+import type { Contact, FinanceEntry, FormResponseView, Lead, LeadComment, LeadStatus, Task } from "@/types";
 import { formatCurrencyBRL, formatDateOnly, formatDateTime, instagramLink, whatsappLink } from "@/utils/format";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import HideValuesToggle from "@/components/ui/HideValuesToggle";
@@ -178,6 +179,7 @@ export default function LeadDashboardPage() {
   const [launchMode, setLaunchMode] = useState<"won" | "launch">("won");
   const [payments, setPayments] = useState<FinanceEntry[]>([]);
   const [npsOpen, setNpsOpen] = useState(false);
+  const [formResponses, setFormResponses] = useState<FormResponseView[]>([]);
   const customDisplay = useCustomFieldDisplay("lead", lead?.custom, lead?.funnelId);
 
   useEffect(() => {
@@ -187,6 +189,10 @@ export default function LeadDashboardPage() {
       .get(id)
       .then(setLead)
       .catch((err) => setError(apiError(err, "Negociação não encontrada.")));
+    resources.leads
+      .formResponses(id)
+      .then(setFormResponses)
+      .catch(() => setFormResponses([]));
     resources.tasks
       .list({ leadId: id })
       .then(setTasks)
@@ -284,6 +290,8 @@ export default function LeadDashboardPage() {
   }
 
   const date = leadDateOnly(lead);
+  // As respostas do formulário aparecem organizadas no cartão próprio; aqui ficam só as anotações.
+  const notes = splitFormNotes(lead.notes || "", formResponses);
 
   return (
     <>
@@ -443,6 +451,11 @@ export default function LeadDashboardPage() {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
+          {formResponses.length ? (
+            <Section title={formResponses.length === 1 ? "Formulário respondido" : `Formulários respondidos (${formResponses.length})`}>
+              <FormResponsesList responses={formResponses} subject={lead.contactName || lead.name} />
+            </Section>
+          ) : null}
           <Section title="Pareceres">
             <Comments lead={lead} onChange={setLead} />
           </Section>
@@ -560,7 +573,23 @@ export default function LeadDashboardPage() {
                 <Info key={item.label} label={item.label} value={item.value} />
               ))}
             </dl>
-            {lead.notes ? <p className="mt-4 whitespace-pre-line rounded-lg bg-beige px-3 py-2 text-sm text-charcoal/75">{lead.notes}</p> : null}
+            {notes.manual ? (
+              <div className="mt-4">
+                <p className="label-caps mb-1.5">Observações</p>
+                <p className="whitespace-pre-line rounded-lg bg-beige px-3 py-2 text-sm text-charcoal/75">{notes.manual}</p>
+              </div>
+            ) : null}
+            {notes.fromForms ? (
+              <details className="group mt-4 rounded-lg border border-charcoal/[0.08]">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-charcoal/55 hover:text-charcoal [&::-webkit-details-marker]:hidden">
+                  Texto das respostas anexado às observações
+                  <span className="text-charcoal/40 transition group-open:rotate-180" aria-hidden>
+                    ▾
+                  </span>
+                </summary>
+                <p className="whitespace-pre-line border-t border-charcoal/[0.06] px-3 py-2 text-xs leading-relaxed text-charcoal/60">{notes.fromForms}</p>
+              </details>
+            ) : null}
           </Section>
 
           {can("financeiro") && (lead.status === "won" || payments.length) ? (

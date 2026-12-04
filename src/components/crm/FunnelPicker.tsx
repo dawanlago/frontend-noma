@@ -41,18 +41,18 @@ export default function FunnelPicker({ funnels, value, counts, canManage, onChan
         type="button"
         aria-haspopup="listbox"
         aria-expanded={Boolean(anchor)}
+        aria-label={`Funil: ${current?.name || "escolha o funil"}`}
+        title={`${funnels.length} ${funnels.length === 1 ? "funil" : "funis"} · trocar de funil`}
         onClick={(event) => setAnchor(event.currentTarget)}
-        className="group flex min-w-0 max-w-full items-center gap-3 rounded-xl border border-charcoal/10 bg-surface py-2 pl-3 pr-3 text-left shadow-soft transition hover:border-tan/40"
+        className={`group flex h-9 min-w-0 max-w-full items-center gap-2 rounded-lg border bg-surface pl-2.5 pr-2 text-left transition hover:border-tan/40 ${
+          anchor ? "border-tan/40 shadow-glow" : "border-charcoal/10"
+        }`}
       >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-tan/10 text-tan">
-          <HiOutlineFunnel className="h-4 w-4" />
-        </span>
-        <span className="min-w-0">
-          <span className="block text-[11px] font-semibold uppercase tracking-[0.1em] text-charcoal/45">
-            Funil · {funnels.length} {funnels.length === 1 ? "funil" : "funis"}
-          </span>
-          <span className="block truncate text-[15px] font-semibold text-charcoal">{current?.name || "Escolha o funil"}</span>
-        </span>
+        <HiOutlineFunnel className="h-4 w-4 shrink-0 text-tan" />
+        <span className="min-w-0 truncate text-[13.5px] font-semibold text-charcoal sm:max-w-[16rem]">{current?.name || "Escolha o funil"}</span>
+        {funnels.length > 1 ? (
+          <span className="shrink-0 rounded-md bg-beige px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-charcoal/55">{funnels.length}</span>
+        ) : null}
         <HiChevronDown className={`h-4 w-4 shrink-0 text-charcoal/45 transition ${anchor ? "rotate-180" : ""}`} />
       </button>
 

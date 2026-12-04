@@ -111,7 +111,11 @@ export default function LeadForms({ lead, phone }: { lead: Lead; phone?: string 
                   <span className={`chip ${filled ? "bg-sage/15 text-sage" : "bg-gold/15 text-gold"}`}>{filled ? "Preenchido" : "Aguardando"}</span>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {filled ? (
+                  {filled && invite.responseId ? (
+                    <a href={`#resposta-${invite.responseId}`} className="btn-secondary !py-1.5">
+                      Ver respostas
+                    </a>
+                  ) : filled ? (
                     <button type="button" className="btn-secondary !py-1.5" onClick={() => setOpen(expanded ? null : invite._id)}>
                       {expanded ? "Ocultar respostas" : "Ver respostas"}
                     </button>

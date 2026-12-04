@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { HiOutlineChevronLeft, HiOutlineChevronRight, HiOutlineLink } from "react-icons/hi2";
 import Head from "next/head";
 import Link from "next/link";
+import { useRouter } from "next/router";
 import DayBusy from "@/components/agenda/DayBusy";
+import DayTimeline, { shiftDate } from "@/components/agenda/DayTimeline";
 import GoogleCalendarConnect from "@/components/agenda/GoogleCalendarConnect";
 import SchedulingPanel from "@/components/agenda/SchedulingPanel";
 import EntityPicker from "@/components/base/EntityPicker";
@@ -28,7 +30,17 @@ const STATUSES: { value: TaskStatus; label: string; tone: string }[] = [
   { value: "done", label: "Concluído", tone: "bg-sage/15 text-sage" },
 ];
 const statusOf = (task: Task) => STATUSES.find((item) => item.value === (task.status || (task.done ? "done" : "todo"))) || STATUSES[0];
+const STATUS_DOT: Record<TaskStatus, string> = { todo: "bg-gold", doing: "bg-tan", done: "bg-sage" };
 const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+
+type View = "mes" | "semana" | "dia";
+const VIEWS: { value: View; label: string }[] = [
+  { value: "mes", label: "Mês" },
+  { value: "semana", label: "Semana" },
+  { value: "dia", label: "Dia" },
+];
+const isView = (value: unknown): value is View => VIEWS.some((item) => item.value === value);
+const isIsoDate = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
 function iso(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -93,8 +105,30 @@ export default function AgendaPage() {
   const [busy, setBusy] = useState(false);
   const [googleConnected, setGoogleConnected] = useState(false);
   const [schedulingOpen, setSchedulingOpen] = useState(false);
+  const router = useRouter();
+  const [view, setViewState] = useState<View>("mes");
 
-  const tasks = useMemo(() => (data || []).filter((task) => task.dueDate), [data]);
+  // A visão e o dia ficam no endereço (?view=dia&data=AAAA-MM-DD): dá para voltar, recarregar e compartilhar.
+  useEffect(() => {
+    if (!router.isReady) return;
+    const { view: queryView, data: queryDate } = router.query;
+    if (isView(queryView)) setViewState(queryView);
+    if (isIsoDate(queryDate)) {
+      setSelectedDate(queryDate);
+      setCursor(queryDate.slice(0, 7));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.isReady, router.query.view, router.query.data]);
+
+  function navigate(nextView: View, nextDate: string) {
+    setViewState(nextView);
+    setSelectedDate(nextDate);
+    setCursor(nextDate.slice(0, 7));
+    const query = { ...router.query, view: nextView, data: nextDate };
+    void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true, scroll: false });
+  }
+
+  const tasks =useMemo(() => (data || []).filter((task) => task.dueDate), [data]);
   const byDay = useMemo(() => {
     const map = new Map<string, Task[]>();
     tasks.forEach((task) => map.set(task.dueDate, [...(map.get(task.dueDate) || []), task]));
@@ -131,14 +165,31 @@ export default function AgendaPage() {
   const dayBirthdays = birthdaysOn(selectedDate);
   const openTask = (data || []).find((task) => task._id === openTaskId) || null;
 
-  function goToMonth(offset: number) {
+  // Semana de domingo a sábado, como no mês.
+  const weekStart = shiftDate(selectedDate, -fromIso(selectedDate).getDay());
+  const weekDays = Array.from({ length: 7 }, (_, index) => shiftDate(weekStart, index));
+
+  /** Anterior/próximo conforme a visão: um mês, uma semana ou um dia. */
+  function step(offset: number) {
+    if (view === "dia") return navigate("dia", shiftDate(selectedDate, offset));
+    if (view === "semana") return navigate("semana", shiftDate(selectedDate, offset * 7));
     const next = new Date(monthStart.getFullYear(), monthStart.getMonth() + offset, 1);
-    setCursor(iso(next).slice(0, 7));
+    const lastDay = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
+    // Mantém o mesmo dia do mês (ou o último, se o mês for mais curto).
+    navigate("mes", iso(new Date(next.getFullYear(), next.getMonth(), Math.min(fromIso(selectedDate).getDate(), lastDay))));
   }
 
-  function openCreate(date = selectedDate) {
+  const periodTitle =
+    view === "dia"
+      ? longDay(selectedDate)
+      : view === "semana"
+        ? `${fromIso(weekDays[0]).toLocaleDateString("pt-BR", { day: "numeric", month: "short" })} – ${fromIso(weekDays[6]).toLocaleDateString("pt-BR", { day: "numeric", month: "short", year: "numeric" })}`
+        : monthStart.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  const stepLabels = view === "dia" ? ["Dia anterior", "Próximo dia"] : view === "semana" ? ["Semana anterior", "Próxima semana"] : ["Mês anterior", "Próximo mês"];
+
+  function openCreate(date = selectedDate, time = "10:00") {
     setFormError("");
-    setEditor({ task: null, draft: { type: "", title: "", date, time: "10:00", duration: "60", leadId: "", notes: "" } });
+    setEditor({ task: null, draft: { type: "", title: "", date, time, duration: "60", leadId: "", notes: "" } });
   }
 
   function openEdit(task: Task) {
@@ -186,8 +237,7 @@ export default function AgendaPage() {
       const saved = task ? await resources.tasks.update(task._id, payload) : await resources.tasks.create(payload);
       upsert(saved);
       setEditor(null);
-      setSelectedDate(draft.date);
-      setCursor(draft.date.slice(0, 7));
+      navigate(view, draft.date);
     } catch (err) {
       setFormError(apiError(err, "Não foi possível salvar o compromisso."));
     } finally {
@@ -219,7 +269,7 @@ export default function AgendaPage() {
       <PageHeader
         eyebrow="Visão geral"
         title="Agenda"
-        description="Clique no dia para ver a agenda, dê dois cliques para marcar um compromisso e abra para atualizar o status. Atividades com data também aparecem aqui."
+        description="Veja por mês, semana ou dia. Dê dois cliques num dia (ou clique num horário, na visão Dia) para marcar um compromisso. Atividades com data também aparecem aqui."
         actions={
           <>
             {isAdmin ? <OwnerFilter value={ownerId} onChange={setOwnerId} /> : null}
@@ -240,28 +290,108 @@ export default function AgendaPage() {
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="label-caps">Calendário</p>
-              <h2 className="truncate text-[15px] font-semibold capitalize">{monthStart.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</h2>
+              <h2 className="truncate text-[15px] font-semibold first-letter:uppercase">{periodTitle}</h2>
             </div>
-            <div className="flex items-center gap-1">
-              <button type="button" className="btn-ghost h-8 w-8" aria-label="Mês anterior" onClick={() => goToMonth(-1)}>
-                <HiOutlineChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                className="rounded-md px-2.5 py-1 text-[13px] font-semibold text-charcoal/70 transition hover:bg-beige hover:text-charcoal"
-                onClick={() => {
-                  setCursor(today.slice(0, 7));
-                  setSelectedDate(today);
-                }}
-              >
-                Hoje
-              </button>
-              <button type="button" className="btn-ghost h-8 w-8" aria-label="Próximo mês" onClick={() => goToMonth(1)}>
-                <HiOutlineChevronRight className="h-4 w-4" />
-              </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div role="tablist" aria-label="Visão do calendário" className="inline-flex rounded-xl bg-beige p-1">
+                {VIEWS.map((item) => (
+                  <button
+                    key={item.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={view === item.value}
+                    onClick={() => navigate(item.value, selectedDate)}
+                    className={`rounded-lg px-3 py-1 text-[12.5px] font-semibold transition ${
+                      view === item.value ? "bg-surface text-charcoal shadow-sm" : "text-charcoal/50 hover:text-charcoal"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1">
+                <button type="button" className="btn-ghost h-8 w-8" aria-label={stepLabels[0]} onClick={() => step(-1)}>
+                  <HiOutlineChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  className={`rounded-md px-2.5 py-1 text-[13px] font-semibold transition hover:bg-beige hover:text-charcoal ${selectedDate === today ? "text-charcoal" : "text-charcoal/70"}`}
+                  onClick={() => navigate(view, today)}
+                >
+                  Hoje
+                </button>
+                <button type="button" className="btn-ghost h-8 w-8" aria-label={stepLabels[1]} onClick={() => step(1)}>
+                  <HiOutlineChevronRight className="h-4 w-4" />
+                </button>
+              </div>
             </div>
           </div>
 
+          {view === "dia" ? (
+            <DayTimeline
+              date={selectedDate}
+              tasks={dayTasks}
+              loading={isLoading}
+              toneOf={(task) => STATUS_DOT[statusOf(task).value]}
+              onSelect={(task) => setOpenTaskId(task._id)}
+              onCreateAt={(time) => openCreate(selectedDate, time)}
+            />
+          ) : view === "semana" ? (
+            <div className="grid gap-2 md:grid-cols-7">
+              {weekDays.map((date, index) => {
+                const items = byDay.get(date) || [];
+                const birthdays = birthdaysOn(date);
+                const isToday = date === today;
+                const isSelected = date === selectedDate;
+                return (
+                  <div
+                    key={date}
+                    className={`flex min-h-[88px] flex-col rounded-lg border p-1.5 transition md:min-h-[360px] ${
+                      isSelected ? "border-tan bg-tan/[0.08]" : isToday ? "border-tan/40 bg-tan/[0.04]" : "border-charcoal/[0.06] bg-surface"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => navigate("dia", date)}
+                      onDoubleClick={() => openCreate(date)}
+                      title="Abrir o dia"
+                      className="flex items-baseline justify-between gap-1 rounded-md px-1 py-0.5 text-left hover:bg-beige"
+                    >
+                      <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-charcoal/40">{WEEKDAYS[index]}</span>
+                      <span className={`text-[13px] font-semibold ${isToday || isSelected ? "text-tan" : "text-charcoal"}`}>{fromIso(date).getDate()}</span>
+                    </button>
+                    <div className="mt-1 space-y-1">
+                      {birthdays.map((person) => (
+                        <p key={person._id} className="truncate rounded-full bg-burgundy/10 px-2 py-0.5 text-[11px] text-burgundy">
+                          🎂 {person.name.split(" ")[0]}
+                        </p>
+                      ))}
+                      {items.map((task) => (
+                        <button
+                          key={task._id}
+                          type="button"
+                          onClick={() => setOpenTaskId(task._id)}
+                          className={`line-clamp-2 block w-full break-words rounded-md px-2 py-1 text-left text-[11.5px] leading-snug transition hover:opacity-80 ${statusOf(task).tone}`}
+                          title={task.orgName ? `${task.title} · ${task.orgName}` : task.title}
+                        >
+                          {task.time ? <span className="font-semibold">{task.time} </span> : null}
+                          {task.title}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openCreate(date)}
+                      className="mt-auto hidden rounded-md px-1 pt-2 text-left text-[11px] font-medium text-charcoal/35 hover:text-tan md:block"
+                    >
+                      + Marcar
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+          <>
           <div className="grid grid-cols-7 gap-0.5 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-charcoal/40 sm:gap-2 sm:text-[11px] sm:tracking-[0.12em]">
             {WEEKDAYS.map((day) => (
               <div key={day}>
@@ -292,11 +422,8 @@ export default function AgendaPage() {
                   <button
                     key={date}
                     type="button"
-                    onClick={() => setSelectedDate(date)}
-                    onDoubleClick={() => {
-                      setSelectedDate(date);
-                      openCreate(date);
-                    }}
+                    onClick={() => navigate("mes", date)}
+                    onDoubleClick={() => openCreate(date)}
                     className={`min-h-11 rounded-lg border p-1 text-left transition sm:min-h-[84px] sm:p-1.5 ${
                       isSelected
                         ? "border-tan bg-tan/[0.08] shadow-soft"
@@ -340,6 +467,8 @@ export default function AgendaPage() {
               })}
             </div>
           )}
+          </>
+          )}
         </section>
 
         <aside className="flex min-w-0 flex-col gap-3 self-start xl:sticky xl:top-16">
@@ -352,9 +481,16 @@ export default function AgendaPage() {
                   {dayTasks.length ? `${dayTasks.length} compromisso${dayTasks.length > 1 ? "s" : ""}` : "Nenhum compromisso neste dia"}
                 </p>
               </div>
-              <button type="button" className="btn-primary !px-3 !py-1.5" onClick={() => openCreate()}>
-                Novo
-              </button>
+              <div className="flex shrink-0 gap-1.5">
+                {view !== "dia" ? (
+                  <button type="button" className="btn-secondary !px-3 !py-1.5" onClick={() => navigate("dia", selectedDate)}>
+                    Ver dia
+                  </button>
+                ) : null}
+                <button type="button" className="btn-primary !px-3 !py-1.5" onClick={() => openCreate()}>
+                  Novo
+                </button>
+              </div>
             </div>
             {dayBirthdays.length ? (
               <ul className="mt-4 space-y-1.5">
@@ -369,7 +505,7 @@ export default function AgendaPage() {
                 ))}
               </ul>
             ) : null}
-            <div className="mt-4 space-y-2">
+            <div className={`mt-4 space-y-2 ${view === "dia" ? "hidden" : ""}`}>
               {dayTasks.length === 0 ? (
                 <p className="rounded-lg bg-beige/60 px-3 py-4 text-[13px] text-charcoal/50">Clique em Novo para marcar um horário.</p>
               ) : (
@@ -415,8 +551,7 @@ export default function AgendaPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          setCursor(task.dueDate.slice(0, 7));
-                          setSelectedDate(task.dueDate);
+                          navigate(view, task.dueDate);
                           setOpenTaskId(task._id);
                         }}
                         className="w-full rounded-lg border border-charcoal/[0.06] bg-surface p-3 text-left transition hover:border-tan/40"

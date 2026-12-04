@@ -3,6 +3,7 @@ import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import ContactForm from "@/components/base/ContactForm";
+import ContactForms from "@/components/base/ContactForms";
 import ProfileHeader, { InfoList } from "@/components/base/ProfileHeader";
 import PixKey from "@/components/base/PixKey";
 import ProfileHistory from "@/components/base/ProfileHistory";
@@ -175,7 +176,7 @@ export default function ContactProfilePage() {
           </section>
           <RelationsCard kind="contact" id={contact._id} />
         </aside>
-        <ProfileHistory history={profile} />
+        <ProfileHistory history={profile} afterSales={<ContactForms contactId={contact._id} contactName={contact.name} />} />
       </div>
 
       <SendNpsDialog open={npsOpen} onClose={() => setNpsOpen(false)} contactId={contact._id} />

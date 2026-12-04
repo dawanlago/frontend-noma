@@ -12,13 +12,16 @@ import {
   HiOutlineXMark,
 } from "react-icons/hi2";
 import ProjectFormModal from "@/components/projects/ProjectFormModal";
-import { PeopleAvatars, ProgressBar, StatusChip } from "@/components/projects/ProjectBits";
+import { PeopleAvatars, ProgressBar, ProjectKindBadge, StatusChip } from "@/components/projects/ProjectBits";
+import { AvatarStack, TaskIndicators, taskPeople } from "@/components/tasks/TaskBits";
+import TaskDetailModal from "@/components/tasks/TaskDetailModal";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiError } from "@/lib/errors";
 import {
   PROJECT_STATUSES,
+  durationLabel,
   projectsApi,
   type LinkableDoc,
   type LinkedDoc,
@@ -31,28 +34,25 @@ import { resources } from "@/lib/resources";
 import type { User } from "@/types";
 import { formatCurrencyBRL, formatDateOnly, todayISO } from "@/utils/format";
 
-type UserOption = { value: string; label: string };
-
 function TaskCard({
   task,
-  users,
-  phases,
   dragging,
-  onChange,
+  onToggle,
+  onOpen,
   onRemove,
   onDragStart,
   onDragEnd,
 }: {
   task: ProjectTask;
-  users: UserOption[];
-  phases: { _id: string; name: string }[];
   dragging: boolean;
-  onChange: (patch: Partial<ProjectTask>) => void;
+  onToggle: () => void;
+  onOpen: () => void;
   onRemove: () => void;
   onDragStart: () => void;
   onDragEnd: () => void;
 }) {
-  const late = !task.done && task.dueDate && task.dueDate < todayISO();
+  const today = todayISO();
+  const late = !task.done && task.dueDate && task.dueDate < today;
   return (
     <li
       draggable
@@ -62,13 +62,22 @@ function TaskCard({
         onDragStart();
       }}
       onDragEnd={onDragEnd}
-      className={`group cursor-grab rounded-xl border border-charcoal/[0.07] bg-surface p-3 shadow-sm transition active:cursor-grabbing ${dragging ? "opacity-40" : "hover:border-tan/30 hover:shadow-lift"}`}
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && event.target === event.currentTarget) onOpen();
+      }}
+      tabIndex={0}
+      aria-label={`Abrir demanda ${task.title}`}
+      className={`group cursor-pointer rounded-xl border border-charcoal/[0.07] bg-surface p-3 shadow-sm transition active:cursor-grabbing ${dragging ? "opacity-40" : "hover:border-tan/30 hover:shadow-lift"}`}
     >
       <div className="flex items-start gap-2.5">
         <button
           type="button"
           aria-label={task.done ? "Reabrir demanda" : "Concluir demanda"}
-          onClick={() => onChange({ done: !task.done })}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggle();
+          }}
           className={`mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md border transition ${task.done ? "border-sage bg-sage text-white" : "border-charcoal/25 bg-surface hover:border-tan"}`}
         >
           {task.done ? <HiCheck className="h-3 w-3" /> : null}
@@ -78,49 +87,29 @@ function TaskCard({
           type="button"
           className="-mr-1 -mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-charcoal/35 opacity-0 transition hover:bg-burgundy/[0.08] hover:text-burgundy focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
           aria-label="Excluir demanda"
-          onClick={onRemove}
+          onClick={(event) => {
+            event.stopPropagation();
+            onRemove();
+          }}
         >
           <HiOutlineTrash className="h-3.5 w-3.5" />
         </button>
       </div>
-      <div className="mt-2.5 flex items-center gap-1.5">
-        <select
-          className="input-search min-w-0 flex-1 !px-2 !py-1 !text-[11.5px]"
-          aria-label="Responsável"
-          value={task.ownerId}
-          onChange={(event) => onChange({ ownerId: event.target.value })}
-        >
-          {users.some((item) => item.value === task.ownerId) ? null : <option value={task.ownerId}>{task.ownerName || "—"}</option>}
-          {users.map((item) => (
-            <option key={item.value} value={item.value}>
-              {item.label}
-            </option>
-          ))}
-        </select>
-        <input
-          type="date"
-          aria-label="Prazo"
-          className={`input-search !w-[7.6rem] shrink-0 !px-2 !py-1 !text-[11.5px] [@media(hover:none)]:!w-[9.75rem] ${late ? "!border-burgundy/40 !text-burgundy" : ""}`}
-          value={task.dueDate}
-          onChange={(event) => onChange({ dueDate: event.target.value })}
-        />
+      <div className="mt-2.5 flex min-h-[22px] items-center gap-2 pl-[28px]">
+        {task.dueDate ? (
+          <span
+            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${task.done ? "bg-sage/[0.12] text-sage" : late ? "bg-burgundy/[0.08] text-burgundy" : task.dueDate === today ? "bg-gold/10 text-gold" : "bg-charcoal/[0.05] text-charcoal/60"}`}
+          >
+            <HiOutlineCalendarDays className="h-3 w-3" />
+            {formatDateOnly(task.dueDate).slice(0, 5)}
+            {task.time ? ` ${task.time}` : ""}
+          </span>
+        ) : null}
+        <TaskIndicators task={task} />
+        <span className="ml-auto">
+          <AvatarStack people={taskPeople(task)} size={22} />
+        </span>
       </div>
-      {/* No toque não dá para arrastar: troca de etapa pelo seletor. */}
-      {phases.length ? (
-        <select
-          className="input-search mt-1.5 !px-2 !py-1 !text-[11.5px] [@media(hover:hover)]:hidden"
-          aria-label="Mover para a etapa"
-          value={task.phaseId || ""}
-          onChange={(event) => onChange({ phaseId: event.target.value })}
-        >
-          <option value="">Sem etapa</option>
-          {phases.map((phase) => (
-            <option key={phase._id} value={phase._id}>
-              Etapa: {phase.name}
-            </option>
-          ))}
-        </select>
-      ) : null}
     </li>
   );
 }
@@ -269,6 +258,15 @@ export default function ProjectDetailPage() {
   // Arrastar demandas entre as colunas (etapas). "" = coluna "Sem etapa".
   const [dragId, setDragId] = useState("");
   const [dropPhase, setDropPhase] = useState<string | null>(null);
+  // Demanda aberta no painel (estilo Trello). ?demanda=<id> abre direto (links dos avisos).
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!router.isReady || typeof router.query.demanda !== "string") return;
+    setOpenTaskId(router.query.demanda);
+    void router.replace({ pathname: router.pathname, query: { id: router.query.id } }, undefined, { shallow: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.isReady, router.query.demanda]);
 
   const reload = useCallback(async () => {
     if (!id) return;
@@ -301,7 +299,6 @@ export default function ProjectDetailPage() {
   }, []);
 
   const userOptions = useMemo(() => users.map((item) => ({ value: item._id, label: item.name })), [users]);
-  const phaseList = useMemo(() => (project?.phases || []).map((phase) => ({ _id: phase._id, name: phase.name })), [project?.phases]);
 
   /** Documentos da mesma negociação primeiro. */
   const sortByLead = useCallback(
@@ -416,6 +413,7 @@ export default function ProjectDetailPage() {
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <StatusChip status={project.status} />
               {project.late ? <span className="chip bg-burgundy/[0.08] text-burgundy">Atrasado</span> : null}
+              <ProjectKindBadge project={project} showEnd />
               <span className="chip bg-charcoal/[0.06] text-charcoal/60">
                 <HiOutlineCalendarDays className="h-3.5 w-3.5" />
                 {project.dueDate ? `Entrega ${formatDateOnly(project.dueDate)}` : "Sem prazo"}
@@ -522,10 +520,9 @@ export default function ProjectDetailPage() {
                       <TaskCard
                         key={task._id}
                         task={task}
-                        users={userOptions}
-                        phases={phaseList}
                         dragging={dragId === task._id}
-                        onChange={(patch) => updateTask(task, patch)}
+                        onToggle={() => updateTask(task, { done: !task.done })}
+                        onOpen={() => setOpenTaskId(task._id)}
                         onRemove={() => void removeTask(task)}
                         onDragStart={() => setDragId(task._id)}
                         onDragEnd={() => {
@@ -558,7 +555,7 @@ export default function ProjectDetailPage() {
         </div>
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <section className="card p-4 sm:p-5">
           <p className="label-caps mb-3">Equipe</p>
           <PeopleAvatars
@@ -581,6 +578,20 @@ export default function ProjectDetailPage() {
               <dt className="text-charcoal/55">Início</dt>
               <dd className="font-medium text-charcoal">{formatDateOnly(project.startDate) || "—"}</dd>
             </div>
+            <div className="flex justify-between gap-3 py-2">
+              <dt className="text-charcoal/55">Tipo</dt>
+              <dd className="font-medium text-charcoal">{project.kind === "recorrente" ? "Recorrente" : "Único (avulso)"}</dd>
+            </div>
+            <div className="flex justify-between gap-3 py-2">
+              <dt className="text-charcoal/55">{project.kind === "recorrente" ? "Duração do contrato" : "Duração"}</dt>
+              <dd className="font-medium text-charcoal">{durationLabel(project.durationValue, project.durationUnit) || "—"}</dd>
+            </div>
+            {project.endDate ? (
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-charcoal/55">{project.kind === "recorrente" ? "Fim do contrato" : "Término previsto"}</dt>
+                <dd className="font-medium text-charcoal">{formatDateOnly(project.endDate)}</dd>
+              </div>
+            ) : null}
             <div className="flex justify-between gap-3 py-2">
               <dt className="text-charcoal/55">Entrega</dt>
               <dd className={`font-medium ${project.late ? "text-burgundy" : "text-charcoal"}`}>{formatDateOnly(project.dueDate) || "—"}</dd>
@@ -628,6 +639,17 @@ export default function ProjectDetailPage() {
           <p className="mt-1 text-[11px] text-charcoal/45">Salva ao sair do campo.</p>
         </section>
       </div>
+
+      <TaskDetailModal
+        taskId={openTaskId}
+        initial={openTaskId ? project.tasks.find((task) => task._id === openTaskId) || null : null}
+        onClose={() => setOpenTaskId(null)}
+        onChanged={(saved) => {
+          setProject((current) => (current ? { ...current, tasks: current.tasks.map((item) => (item._id === saved._id ? { ...item, ...saved } : item)) } : current));
+          void reload();
+        }}
+        onDeleted={() => void reload()}
+      />
 
       <ProjectFormModal
         open={editOpen}

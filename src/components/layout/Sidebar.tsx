@@ -8,7 +8,7 @@ import Tooltip from "@mui/material/Tooltip";
 import KeyboardDoubleArrowLeft from "@mui/icons-material/KeyboardDoubleArrowLeft";
 import KeyboardDoubleArrowRight from "@mui/icons-material/KeyboardDoubleArrowRight";
 import { HiChevronDown, HiOutlineMagnifyingGlass, HiXMark } from "react-icons/hi2";
-import { LOGO_DARK_THEME, LOGO_RED } from "@/components/ui/LogoMark";
+import { LOGO_DARK_THEME, LOGO_RED, LogoGlyph } from "@/components/ui/LogoMark";
 import { useAppearance } from "@/contexts/AppearanceContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCompanyName } from "@/contexts/WorkspaceContext";
@@ -98,7 +98,7 @@ function MenuBody({ onNavigate, onCompact }: { onNavigate?: () => void; onCompac
       <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-4">
         <Link href="/" onClick={onNavigate} className="flex min-w-0 items-center gap-2.5" aria-label="Início">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={mode === "dark" ? LOGO_DARK_THEME : LOGO_RED} alt="Noma" className="h-6 w-auto" />
+          <img src={mode === "dark" ? LOGO_DARK_THEME : LOGO_RED} alt="Noma" className="h-[18px] w-auto" />
         </Link>
         {onCompact ? (
           <Tooltip title="Recolher menu (só ícones)" placement="right">
@@ -229,7 +229,7 @@ function MenuBody({ onNavigate, onCompact }: { onNavigate?: () => void; onCompac
           </span>
           <span className="min-w-0 flex-1 leading-tight">
             <span className="block truncate text-[12.5px] font-semibold">{user?.name || "Noma"}</span>
-            <span className="block truncate text-[11px] text-charcoal/50">{user?.role ? USER_ROLE_LABELS[user.role] : "Equipe"}</span>
+            <span className="block truncate text-[11px] text-charcoal/50">{user?.roleName || (user?.role ? USER_ROLE_LABELS[user.role] : "Equipe")}</span>
           </span>
         </div>
       </div>
@@ -299,8 +299,7 @@ function RailBody({ onExpand }: { onExpand: () => void }) {
   return (
     <div className="noma-frame flex h-full flex-col items-center pb-3 text-charcoal">
       <Link href="/" aria-label="Início" className="flex h-14 w-full shrink-0 items-center justify-center">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/favicon.png" alt="Noma" className="h-7 w-7 rounded-lg" />
+        <LogoGlyph size={22} className="text-tan" />
       </Link>
 
       <nav className="noma-scroll flex w-full flex-1 flex-col items-center gap-1 overflow-y-auto pt-1" aria-label="Menu">

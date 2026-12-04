@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { HiOutlineCheckCircle, HiOutlineChevronDown, HiOutlineSparkles, HiOutlineXMark } from "react-icons/hi2";
+import { HiOutlineCheckCircle, HiOutlineChevronDown, HiOutlineClipboardDocumentList, HiOutlineSparkles, HiOutlineXMark } from "react-icons/hi2";
 import Select from "@/components/ui/Select";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
-import type { DemandLevel, Note, NoteDemand, NoteDemandInput, User } from "@/types";
+import type { DemandExtractMode, DemandLevel, Note, NoteDemand, NoteDemandInput, User } from "@/types";
 import { formatDateTime } from "@/utils/format";
 
 const PRIORITY_OPTIONS: { value: DemandLevel; label: string }[] = [
@@ -28,23 +28,42 @@ interface Props {
   note: Note;
   users: User[];
   currentUserId: string;
-  /** Salva o que estiver pendente no editor antes de mandar o texto para o Claude. */
+  /** Salva o que estiver pendente no editor antes de ler o texto. */
   beforeExtract: () => Promise<void>;
   onNoteChange: (note: Note) => void;
 }
 
+/** Se a chave da Anthropic está configurada (uma consulta por carregamento da página). */
+let aiAvailableCache: Promise<boolean> | null = null;
+
 /**
- * "Demandas da ata": o Claude separa o que é tarefa na anotação; a pessoa ajusta
- * cada item e cadastra como atividade (um por um ou todos de uma vez).
+ * "Demandas da ata": a leitura local (grátis, sem IA) separa o que é tarefa na anotação; quem tem
+ * o Claude configurado pode refinar com ele. A pessoa ajusta cada item e cadastra como atividade
+ * (um por um ou todos de uma vez).
  */
 export default function NoteDemandsPanel({ note, users, currentUserId, beforeExtract, onNoteChange }: Props) {
   const demands = useMemo(() => note.demands || [], [note.demands]);
   const [open, setOpen] = useState(true);
-  const [extracting, setExtracting] = useState(false);
+  const [extracting, setExtracting] = useState<DemandExtractMode | null>(null);
+  const [aiAvailable, setAiAvailable] = useState(false);
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [registeringAll, setRegisteringAll] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, NoteDemandInput>>({});
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    aiAvailableCache ??= resources.notes.demandsAiAvailable().catch(() => {
+      aiAvailableCache = null;
+      return false;
+    });
+    void aiAvailableCache.then((available) => {
+      if (alive) setAiAvailable(available);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // Outra anotação aberta: limpa rascunhos e erros.
   useEffect(() => {
@@ -78,27 +97,30 @@ export default function NoteDemandsPanel({ note, users, currentUserId, beforeExt
     setDrafts((current) => ({ ...current, [demand._id]: { ...draftOf(demand), ...changes } }));
   }
 
-  async function extract() {
+  async function extract(mode: DemandExtractMode) {
     if (
       pending.length &&
       !(await confirmDialog({
-        title: "Extrair as demandas de novo?",
-        message: "As demandas ainda não cadastradas serão substituídas pela nova leitura do Claude. As já cadastradas continuam na lista.",
-        confirmLabel: "Extrair de novo",
+        title: mode === "ai" ? "Refinar as demandas com o Claude?" : "Extrair as demandas de novo?",
+        message:
+          mode === "ai"
+            ? "As demandas ainda não cadastradas serão substituídas pela leitura do Claude (usa créditos da Anthropic). As já cadastradas continuam na lista."
+            : "As demandas ainda não cadastradas serão substituídas pela nova leitura. As já cadastradas continuam na lista.",
+        confirmLabel: mode === "ai" ? "Refinar com Claude" : "Extrair de novo",
       }))
     )
       return;
     setError("");
-    setExtracting(true);
+    setExtracting(mode);
     setOpen(true);
     try {
       await beforeExtract();
-      onNoteChange(await resources.notes.extractDemands(note._id));
+      onNoteChange(await resources.notes.extractDemands(note._id, mode));
       setDrafts({});
     } catch (err) {
       setError(apiError(err, "Não foi possível extrair as demandas agora."));
     } finally {
-      setExtracting(false);
+      setExtracting(null);
     }
   }
 
@@ -149,6 +171,7 @@ export default function NoteDemandsPanel({ note, users, currentUserId, beforeExt
   }
 
   const hasList = Boolean(note.demandsExtractedAt);
+  const byAi = note.demandsMode === "ai";
 
   return (
     <div className="mb-5 rounded-2xl border border-charcoal/[0.07]">
@@ -166,25 +189,42 @@ export default function NoteDemandsPanel({ note, users, currentUserId, beforeExt
           <span className="min-w-0">
             <span className="block text-sm font-semibold text-charcoal">Demandas da ata</span>
             <span className="block truncate text-xs text-charcoal/45">
-              {extracting
+              {extracting === "ai"
                 ? "O Claude está lendo a anotação..."
-                : hasList
-                  ? `${demands.length} ${demands.length === 1 ? "demanda" : "demandas"}${registered ? ` · ${registered} cadastrada${registered === 1 ? "" : "s"}` : ""} · lida em ${formatDateTime(note.demandsExtractedAt!)}`
-                  : "O Claude separa o que é tarefa na ata para você cadastrar como atividade."}
+                : extracting
+                  ? "Lendo a anotação..."
+                  : hasList
+                    ? `${demands.length} ${demands.length === 1 ? "demanda" : "demandas"}${registered ? ` · ${registered} cadastrada${registered === 1 ? "" : "s"}` : ""} · lida${byAi ? " pelo Claude" : ""} em ${formatDateTime(note.demandsExtractedAt!)}`
+                    : "Separa o que é tarefa na ata para você cadastrar como atividade."}
             </span>
           </span>
           {hasList ? <HiOutlineChevronDown className={`h-4 w-4 shrink-0 text-charcoal/40 transition ${open ? "rotate-180" : ""}`} /> : null}
         </button>
-        <div className="flex flex-wrap gap-2">
-          {open && pending.length > 1 ? (
-            <button type="button" className="btn-secondary" disabled={registeringAll || extracting} onClick={() => void registerAll()}>
-              {registeringAll ? "Cadastrando..." : `Cadastrar todas (${pending.length})`}
+        <div className="flex flex-col items-end gap-1">
+          <div className="flex flex-wrap justify-end gap-2">
+            {open && pending.length > 1 ? (
+              <button type="button" className="btn-secondary" disabled={registeringAll || Boolean(extracting)} onClick={() => void registerAll()}>
+                {registeringAll ? "Cadastrando..." : `Cadastrar todas (${pending.length})`}
+              </button>
+            ) : null}
+            {aiAvailable ? (
+              <button
+                type="button"
+                className="btn-secondary"
+                title="Lê a anotação com o Claude (usa créditos da Anthropic)"
+                disabled={Boolean(extracting) || registeringAll}
+                onClick={() => void extract("ai")}
+              >
+                <HiOutlineSparkles className="h-4 w-4" />
+                {extracting === "ai" ? "Refinando..." : "Refinar com Claude"}
+              </button>
+            ) : null}
+            <button type="button" className="btn-primary" disabled={Boolean(extracting) || registeringAll} onClick={() => void extract("local")}>
+              <HiOutlineClipboardDocumentList className="h-4 w-4" />
+              {extracting === "local" ? "Extraindo..." : hasList ? "Extrair de novo" : "Extrair demandas"}
             </button>
-          ) : null}
-          <button type="button" className="btn-primary" disabled={extracting || registeringAll} onClick={() => void extract()}>
-            <HiOutlineSparkles className="h-4 w-4" />
-            {extracting ? "Extraindo..." : hasList ? "Extrair de novo" : "Extrair demandas com Claude"}
-          </button>
+          </div>
+          {aiAvailable ? <span className="text-xs text-charcoal/40">Refinar com Claude usa créditos da Anthropic.</span> : null}
         </div>
       </div>
 
@@ -199,7 +239,11 @@ export default function NoteDemandsPanel({ note, users, currentUserId, beforeExt
         <div className="space-y-3 border-t border-charcoal/[0.06] p-4">
           {stale ? <p className="text-xs text-charcoal/50">O texto mudou desde a última leitura. Use &quot;Extrair de novo&quot; para atualizar a lista.</p> : null}
           {demands.length === 0 ? (
-            <p className="card-muted px-4 py-3 text-sm text-charcoal/60">O Claude não encontrou demandas nesta anotação.</p>
+            <p className="card-muted px-4 py-3 text-sm text-charcoal/60">
+              {byAi
+                ? "O Claude não encontrou demandas nesta anotação."
+                : "Nenhuma demanda encontrada. A leitura automática procura checklists ([ ]), tópicos que começam com verbo (“Enviar…”, “Revisar…”), marcadores como “Ação:” e itens sob “Próximos passos”."}
+            </p>
           ) : null}
           {demands.map((demand) => {
             const done = Boolean(demand.taskId);
@@ -219,7 +263,7 @@ export default function NoteDemandsPanel({ note, users, currentUserId, beforeExt
                     Prioridade {LEVEL_LABEL[done ? demand.priority : draft.priority]}
                   </span>
                   {!done && demand.confidence !== "alta" ? (
-                    <span className="chip bg-surface text-charcoal/55" title="Quão claro é, para o Claude, que isso é uma tarefa combinada">
+                    <span className="chip bg-surface text-charcoal/55" title="Quão claro é, pelo texto da ata, que isso é uma tarefa combinada">
                       Confiança {LEVEL_LABEL[demand.confidence]}
                     </span>
                   ) : null}

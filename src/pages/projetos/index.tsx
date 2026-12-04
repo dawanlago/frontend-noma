@@ -5,7 +5,7 @@ import { useRouter } from "next/router";
 import { HiOutlineAdjustmentsHorizontal, HiOutlineCalendarDays, HiOutlinePlus } from "react-icons/hi2";
 import PhasesEditor from "@/components/projects/PhasesEditor";
 import ProjectFormModal from "@/components/projects/ProjectFormModal";
-import { PeopleAvatars, ProgressBar, StatusChip } from "@/components/projects/ProjectBits";
+import { PeopleAvatars, ProgressBar, ProjectKindBadge, StatusChip } from "@/components/projects/ProjectBits";
 import OwnerFilter, { useOwnerName } from "@/components/tools/OwnerFilter";
 import FilterBar, { type FilterChip } from "@/components/ui/FilterBar";
 import ListHeader from "@/components/ui/ListHeader";
@@ -39,6 +39,9 @@ function ProjectCard({ project }: { project: Project }) {
           <p className="truncate text-xs text-charcoal/50">{project.clientName || NO_CLIENT}</p>
         </div>
         <StatusChip status={project.status} />
+      </div>
+      <div className="-mt-1 flex flex-wrap gap-1">
+        <ProjectKindBadge project={project} showEnd={project.kind === "recorrente"} />
       </div>
       <ProgressBar percent={progress.percent} late={project.late} />
       <div className="flex flex-wrap gap-1">

@@ -33,18 +33,20 @@ export default function BriefingPreview({ summary, color }: { summary: BriefingS
           </div>
         </div>
       </div>
-      <div className="max-h-[calc(100vh-19rem)] min-h-[320px] space-y-7 overflow-y-auto px-6 py-6">
+      <div className="max-h-[calc(100vh-19rem)] min-h-[320px] space-y-9 overflow-y-auto px-6 py-7">
         {summary.blocks.map((block) => (
           <section key={block.title}>
-            <h4 className="mb-3 text-[11px] font-bold uppercase tracking-[0.1em] text-charcoal/45">{block.title}</h4>
-            <dl className="divide-y divide-charcoal/[0.06] rounded-lg border border-charcoal/[0.08]">
+            <h4 className="mb-4 flex items-center gap-2 border-b border-charcoal/[0.07] pb-2.5 text-[13px] font-semibold text-charcoal">
+              <span className="h-2 w-2 shrink-0 rounded-[3px]" style={{ background: color }} aria-hidden />
+              {block.title}
+            </h4>
+            {/* Estilo documento (Notion): rótulo pequeno em cima, valor embaixo, com respiro entre os itens. */}
+            <dl className="space-y-4">
               {block.items.map((entry) => (
-                <div key={entry.label} className={`px-3.5 py-2.5 ${entry.long ? "" : "grid grid-cols-[42%_minmax(0,1fr)] gap-3"}`}>
-                  <dt className="text-xs font-medium text-charcoal/55">{entry.label}</dt>
+                <div key={entry.label}>
+                  <dt className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-charcoal/45">{entry.label}</dt>
                   <dd
-                    className={`text-[13px] leading-5 ${entry.long ? "mt-1 whitespace-pre-line" : "break-words"} ${
-                      entry.value ? "text-charcoal" : "italic text-charcoal/35"
-                    }`}
+                    className={`mt-1 whitespace-pre-line break-words text-[13.5px] leading-6 ${entry.value ? "text-charcoal" : "italic text-charcoal/35"}`}
                   >
                     {entry.value || EMPTY_LABEL}
                   </dd>
