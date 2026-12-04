@@ -2,6 +2,26 @@ import { HiOutlineFire } from "react-icons/hi2";
 import { LEAD_TEMPERATURES } from "@/lib/constants";
 import type { LeadTemperature } from "@/types";
 
+/** Cor do ponto/barra de cada termômetro (mesmas famílias dos selos de Frio / Morno / Quente). */
+export const TEMPERATURE_DOT: Record<LeadTemperature, string> = {
+  hot: "bg-burgundy",
+  warm: "bg-gold",
+  cold: "bg-sky-400",
+};
+
+/** Ponto colorido do termômetro (cartões compactos do celular). */
+export function TemperatureDot({ value }: { value: LeadTemperature }) {
+  const item = LEAD_TEMPERATURES.find((option) => option.value === value) || LEAD_TEMPERATURES[1];
+  return (
+    <span
+      className={`inline-block h-2 w-2 shrink-0 rounded-full ${TEMPERATURE_DOT[item.value]}`}
+      title={`Termômetro: ${item.label}`}
+      aria-label={`Termômetro: ${item.label}`}
+      role="img"
+    />
+  );
+}
+
 export function TemperatureBadge({ value }: { value: LeadTemperature }) {
   const item = LEAD_TEMPERATURES.find((option) => option.value === value) || LEAD_TEMPERATURES[1];
   return (

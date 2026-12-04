@@ -1,6 +1,8 @@
 import { api } from "./api";
 import type { ImportBatch, ImportPayload, ImportRowResult, ImportSummary } from "./finance/importSheet";
 import type {
+  CardFeeMemory,
+  CardReceive,
   UserRoleDef,
   AppNotification,
   AppSettings,
@@ -35,6 +37,8 @@ import type {
   Lead,
   LeadStatus,
   Note,
+  NoteListParams,
+  ChecklistTemplate,
   DemandExtractMode,
   NoteDemandInput,
   NoteGroup,
@@ -189,6 +193,10 @@ export interface InstallmentsPayload {
   /** Primeira parcela (ou à vista) já recebida. */
   firstReceived?: boolean;
   installments: { value: number; date: string }[];
+  /** Taxa total do cartão (R$), dividida entre as parcelas proporcionalmente. */
+  cardFee?: number;
+  cardFeeRate?: number;
+  cardPlan?: { receive: CardReceive; installments: number };
 }
 export interface GoogleStatus {
   /** Integração ligada no servidor. */
@@ -317,8 +325,10 @@ export const resources = {
     disconnect: () => remove("/google"),
   },
   notes: {
-    /** Filtros opcionais: espaço ("none" = sem espaço), tipo e busca no título/texto. */
-    list: (params?: { spaceId?: string; kind?: "nota" | "parecer"; q?: string }) => listData<Note>("/notes", params),
+    /** Filtros opcionais: espaço ("none" = sem espaço), tipo, busca e os do histórico/mural (ver NoteListParams). */
+    list: (params?: NoteListParams) => listData<Note>("/notes", params as ListParams),
+    /** Modelos de checklist dos pareceres. */
+    checklistTemplates: crud<ChecklistTemplate>("/checklist-templates"),
     get: (id: string) => getOne<Note>(`/notes/${id}`),
     /** Notas criadas hoje que a pessoa vê (para o painel). */
     today: (spaceId?: string) => listData<Note>("/notes/today", spaceId ? { spaceId } : undefined),
@@ -443,6 +453,8 @@ export const resources = {
     /** Lançamentos (parcelas) ligados a uma negociação. */
     leadEntries: (leadId: string) => listData<FinanceEntry>("/finance/entries", { leadId }),
     createInstallments: (payload: InstallmentsPayload) => create<FinanceEntry[]>("/finance/installments", payload),
+    /** Últimas taxas de cartão usadas (para pré-preencher). */
+    cardFees: () => listData<CardFeeMemory>("/finance/card-fees"),
     /** Importação de planilha: `dryRun` só analisa (prévia); sem ele, cria os lançamentos num lote. */
     importPreview: (payload: ImportPayload) => create<{ results: ImportRowResult[] }>("/finance/import", { ...payload, dryRun: true }),
     importEntries: (payload: ImportPayload) => create<ImportSummary>("/finance/import", payload),

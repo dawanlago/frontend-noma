@@ -2,7 +2,7 @@ import Link from "next/link";
 import DailyUpdates from "@/components/projects/DailyUpdates";
 import TimerWidget from "@/components/time/TimerWidget";
 import { recurrenceLabel, recurrenceOf, type BoardStage } from "@/lib/projectBoard";
-import type { Project } from "@/lib/projects";
+import { contractLabel, type Project } from "@/lib/projects";
 import { formatDuration } from "@/lib/time";
 import { formatDateOnly } from "@/utils/format";
 
@@ -42,7 +42,8 @@ export default function SelectedProjectPanel({
             {project.clientName ? <span className="text-charcoal/70"> · {project.clientName}</span> : null}
           </h2>
           <p className="mt-1 text-[12.5px] text-charcoal/60">
-            Prazo: {project.dueDate ? formatDateOnly(project.dueDate) : "sem prazo"} · responsável {project.ownerName || "—"}
+            {stage ? `Pipeline: ${stage.name} · ` : ""}
+            {contractLabel(project)} · responsável {project.ownerName || "—"}
           </p>
           <Link href={href} className="mt-2 inline-block text-[13px] font-semibold text-tan hover:underline">
             Abrir página do projeto →
@@ -76,7 +77,13 @@ export default function SelectedProjectPanel({
             <InfoRow label="Cliente">{project.clientName || EMPTY}</InfoRow>
             <InfoRow label="Tipo de entrega">{project.deliveryType || EMPTY}</InfoRow>
             <InfoRow label="Formato">{project.format || EMPTY}</InfoRow>
-            <InfoRow label="Prazo">{project.dueDate ? formatDateOnly(project.dueDate) : EMPTY}</InfoRow>
+            <InfoRow label="Pipeline">{stage?.name || EMPTY}</InfoRow>
+            <InfoRow label="Contrato">{contractLabel(project).replace(/^Contrato: /, "")}</InfoRow>
+            {project.dueDate && project.durationValue ? (
+              <InfoRow label="Prazo final">
+                <span className={project.late ? "font-semibold text-burgundy" : ""}>{formatDateOnly(project.dueDate)}</span>
+              </InfoRow>
+            ) : null}
             <InfoRow label="Recorrência">{recurrenceLabel(recurrence)}</InfoRow>
             <InfoRow label="Supervisão">{project.supervisorName || EMPTY}</InfoRow>
             <InfoRow label="Demandas">

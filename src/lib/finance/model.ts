@@ -1,7 +1,8 @@
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, MONTH_NAMES, PAYMENT_METHODS } from "@/lib/constants";
 import type { Lead } from "@/types";
 import type { FinanceEntryPayload } from "@/lib/resources";
-import type { FinanceEntry, FinanceStatus, TransactionType } from "@/types";
+import type { CardReceive, FinanceEntry, FinanceStatus, TransactionType } from "@/types";
+import { cardBreakdown, computeCardFee, isCardPayment, parsePercent, type CardBreakdown, type CardFeeMode } from "./cardFee";
 import { currentMonthISO, maskCurrencyBRL, parseCurrencyBRL, todayISO } from "@/utils/format";
 
 export interface EntryForm {
@@ -34,6 +35,12 @@ export interface EntryForm {
   interest: string;
   /** % ao mês quando `interestMode` = "rate". */
   interestRate: string;
+  /** Taxa do cartão (entradas no cartão): em % do bruto ou em R$. */
+  cardFeeMode: CardFeeMode;
+  /** "4,99" (percentual) ou R$ mascarado, conforme `cardFeeMode`. */
+  cardFee: string;
+  /** Venda parcelada no cartão: recebe mês a mês ou de uma vez (antecipação). */
+  cardReceive: CardReceive;
 }
 
 export type InterestMode = "amount" | "rate";
@@ -87,6 +94,9 @@ export function emptyEntryForm(month: string, type: TransactionType = "income", 
     interestMode: "amount",
     interest: "",
     interestRate: "",
+    cardFeeMode: "percent",
+    cardFee: "",
+    cardReceive: "installments",
   };
 }
 
@@ -125,6 +135,9 @@ export function entryToForm(entry: FinanceEntry): EntryForm {
     interestMode: "amount",
     interest: entry.interest ? maskCurrencyBRL(entry.interest) : "",
     interestRate: "",
+    cardFeeMode: "amount",
+    cardFee: entry.cardFee ? maskCurrencyBRL(entry.cardFee) : "",
+    cardReceive: entry.cardPlan?.receive || "installments",
   };
 }
 
@@ -159,11 +172,38 @@ export function formToEntryPayload(form: EntryForm): FinanceEntryPayload {
   };
   const count = installmentCount(form);
   base.interest = formInterest(form);
-  if (count > 1) base.installments = count;
+  const card = formCardSale(form);
+  if (card) {
+    base.cardFee = card.fee;
+    base.cardFeeRate = card.rate;
+    if (count > 1) base.cardPlan = { receive: form.cardReceive, installments: count };
+  } else if (form.type === "income") {
+    base.cardFee = 0;
+    base.cardFeeRate = 0;
+  }
+  // Antecipação: uma entrada só, com o valor cheio e a taxa única (as parcelas do cliente vão em `cardPlan`).
+  if (count > 1 && !card?.anticipation) base.installments = count;
   else if (form.type === "expense") base.recurring = form.recurring;
   if (isSettledStatus(form.status) && form.paidAt) base.paidAt = form.paidAt;
   if (form.type === "income") base.lateChargeWaived = form.lateChargeWaived;
   return base;
+}
+
+/** Entrada no cartão (taxa aplicável)? */
+export function formHasCardFee(form: Pick<EntryForm, "type" | "payment">): boolean {
+  return form.type === "income" && isCardPayment(form.payment);
+}
+
+/**
+ * Venda no cartão: valor bruto (valor + juros do cliente), taxa (R$ e %), líquido e parcelas.
+ * null quando não é uma entrada no cartão.
+ */
+export function formCardSale(form: EntryForm): CardBreakdown | null {
+  if (!formHasCardFee(form)) return null;
+  const gross = parseCurrencyBRL(form.value) + formInterest(form);
+  const input = form.cardFeeMode === "percent" ? parsePercent(form.cardFee) : parseCurrencyBRL(form.cardFee);
+  const count = installmentCount(form);
+  return cardBreakdown(gross, computeCardFee(gross, form.cardFeeMode, input), count, count > 1 && form.cardReceive === "anticipation");
 }
 
 /** Parcelas pedidas no formulário (1 a 60). */

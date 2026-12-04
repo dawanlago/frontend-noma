@@ -1,6 +1,6 @@
 import EntityAvatar from "@/components/base/Avatar";
-import { HiOutlineArrowPath, HiOutlineClock } from "react-icons/hi2";
-import { contractMonth, durationLabel, statusInfo, type Project, type ProjectStatus } from "@/lib/projects";
+import { HiOutlineArrowPath, HiOutlineClock, HiOutlineViewColumns } from "react-icons/hi2";
+import { contractLabel, contractMonth, durationLabel, statusInfo, type Project, type ProjectStatus } from "@/lib/projects";
 import { formatDateOnly, todayISO } from "@/utils/format";
 
 /** Barra de progresso com o percentual. Concluído fica verde; atrasado, vinho. */
@@ -78,6 +78,35 @@ export function ProjectKindBadge({ project, showEnd }: { project: Pick<Project, 
       {duration ? ` · ${duration}` : ""}
       {month ? ` · mês ${month}/${project.durationValue}` : ""}
       {showEnd && project.endDate ? ` · até ${formatDateOnly(project.endDate)}` : ""}
+    </span>
+  );
+}
+
+/** Pipeline do projeto: etapa do quadro de projetos ("Pipeline: Edição"). */
+export function PipelineChip({ stageName }: { stageName?: string }) {
+  if (!stageName) return null;
+  return (
+    <span className="chip !font-medium bg-charcoal/[0.06] text-charcoal/70">
+      <HiOutlineViewColumns className="h-3.5 w-3.5" aria-hidden />
+      Pipeline: {stageName}
+    </span>
+  );
+}
+
+/** Duração do contrato no lugar da antiga "Entrega": "Contrato: 3 meses · até 04/03/2027 · mês 1/3". */
+export function ContractChip({
+  project,
+}: {
+  project: Pick<Project, "kind" | "durationValue" | "durationUnit" | "startDate" | "endDate" | "dueDate">;
+}) {
+  const recurring = project.kind === "recorrente";
+  const month = recurring && project.durationUnit === "meses" ? contractMonth(project.startDate, project.durationValue || 0, todayISO()) : null;
+  const Icon = recurring ? HiOutlineArrowPath : HiOutlineClock;
+  return (
+    <span className={`chip !font-medium ${recurring ? "bg-tan/10 text-tan" : "bg-charcoal/[0.06] text-charcoal/65"}`}>
+      <Icon className="h-3.5 w-3.5" aria-hidden />
+      {contractLabel(project)}
+      {month ? ` · mês ${month}/${project.durationValue}` : ""}
     </span>
   );
 }

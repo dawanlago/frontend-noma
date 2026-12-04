@@ -2,7 +2,16 @@ import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { HiOutlineCog6Tooth, HiOutlinePlus } from "react-icons/hi2";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
+import {
+  HiChevronDown,
+  HiOutlineCog6Tooth,
+  HiOutlineEllipsisHorizontal,
+  HiOutlineEye,
+  HiOutlineEyeSlash,
+  HiOutlinePlus,
+} from "react-icons/hi2";
 import EmptyState from "@/components/crm/EmptyState";
 import FunnelPicker from "@/components/crm/FunnelPicker";
 import LeadModal from "@/components/crm/LeadModal";
@@ -29,6 +38,7 @@ import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
 import type { Lead } from "@/types";
 import { formatCurrencyBRL, todayISO } from "@/utils/format";
+import { useValuesHidden } from "@/lib/privacy";
 import { confirmDialog } from "@/components/ui/DialogHost";
 
 type CrmTab = "pipeline" | "list" | "reports";
@@ -57,6 +67,10 @@ export default function CrmPage() {
   const [celebrateId, setCelebrateId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const loss = useLostReason();
+  // Celular: menu "⋯" do cabeçalho e o "Resumo" (fechado por padrão).
+  const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [valuesHidden, setValuesHidden] = useValuesHidden();
   const today = todayISO();
 
   const { data, isLoading, error, setData } = useAsyncData(() => resources.leads.list({ ownerId }), [ownerId]);
@@ -123,6 +137,33 @@ export default function CrmPage() {
       : null,
     ownerId ? { key: "owner", label: ownerName || "Usuário", onRemove: () => setOwnerId("") } : null,
   ].filter((chip): chip is FilterChip => Boolean(chip));
+
+  const stats: { label: string; value: string; hint?: string; money?: boolean; fill?: number; fillTone?: string; tone?: string }[] = [
+    {
+      label: "Valor em aberto",
+      value: formatCurrencyBRL(metrics.openValue),
+      hint: `${openCount} negociaç${openCount === 1 ? "ão aberta" : "ões abertas"}`,
+      money: true,
+      fill: metrics.total ? openCount / metrics.total : 0,
+    },
+    {
+      label: "Vendas feitas",
+      fillTone: "bg-sage",
+      value: formatCurrencyBRL(metrics.wonValue),
+      hint: `${metrics.wonCount} venda${metrics.wonCount === 1 ? "" : "s"}`,
+      money: true,
+      fill: metrics.total ? metrics.wonCount / metrics.total : 0,
+      tone: "text-sage",
+    },
+    { label: "Ticket médio", value: formatCurrencyBRL(metrics.averageTicket), money: true },
+    {
+      label: "Taxa de conversão",
+      value: formatPercent(metrics.conversionRate),
+      hint: `${metrics.wonCount} de ${metrics.total}`,
+      fill: metrics.conversionRate,
+    },
+    { label: "Negociações no funil", value: String(metrics.total) },
+  ];
 
   const openNew = useCallback(() => {
     setPreset({});
@@ -345,6 +386,66 @@ export default function CrmPage() {
           </>
         }
         back={{ href: "/", label: "Painel" }}
+        mobile={{
+          aside: funnels.length ? (
+            <FunnelPicker compact funnels={funnels} value={funnel?._id || ""} counts={openCounts} canManage={can("configuracoes")} onChange={pickFunnel} />
+          ) : null,
+          actions: (
+            <>
+              <button type="button" className="btn-secondary h-9 w-9 border-transparent bg-charcoal/[0.12] !p-0 hover:bg-charcoal/[0.18]" aria-label="Nova negociação" title="Nova negociação" onClick={openNew}>
+                <HiOutlinePlus className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                className="btn-ghost"
+                aria-label="Mais opções"
+                aria-haspopup="menu"
+                aria-expanded={Boolean(moreAnchor)}
+                onClick={(event) => setMoreAnchor(event.currentTarget)}
+              >
+                <HiOutlineEllipsisHorizontal className="h-5 w-5" />
+              </button>
+              <Menu
+                anchorEl={moreAnchor}
+                open={Boolean(moreAnchor)}
+                onClose={() => setMoreAnchor(null)}
+                anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                transformOrigin={{ vertical: "top", horizontal: "right" }}
+              >
+                <MenuItem
+                  onClick={() => {
+                    setValuesHidden(!valuesHidden);
+                    setMoreAnchor(null);
+                  }}
+                >
+                  {valuesHidden ? <HiOutlineEye className="mr-2.5 h-4 w-4" /> : <HiOutlineEyeSlash className="mr-2.5 h-4 w-4" />}
+                  {valuesHidden ? "Mostrar valores" : "Ocultar valores"}
+                </MenuItem>
+                {can("configuracoes") ? (
+                  <MenuItem component={Link} href="/configuracoes/funis" onClick={() => setMoreAnchor(null)}>
+                    <HiOutlineCog6Tooth className="mr-2.5 h-4 w-4" /> Gerenciar funis
+                  </MenuItem>
+                ) : null}
+              </Menu>
+            </>
+          ),
+          below: (
+            <div role="tablist" className="seg grid w-full grid-cols-3">
+              {TABS.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={item.value === tab}
+                  onClick={() => setTab(item.value)}
+                  className="seg-item !py-1 text-center !text-[12.5px]"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          ),
+        }}
       />
 
       <FilterBar
@@ -355,6 +456,11 @@ export default function CrmPage() {
             : `${filtered.length} de ${leads.length} negociações neste funil`
         }
         chips={chips}
+        mobileSheet
+        onClear={() => {
+          setFilters((f) => ({ ...EMPTY_LEAD_FILTERS, search: f.search }));
+          setOwnerId("");
+        }}
       >
         <OptionSelect
           list="leadService"
@@ -387,33 +493,51 @@ export default function CrmPage() {
       </FilterBar>
 
       {/* Resumo do funil aberto (com os filtros), em linha como nos modelos: rótulo, número grande e uma barra fina. */}
-      <section className="noma-stagger mb-6 grid grid-cols-2 gap-x-6 gap-y-5 border-b border-charcoal/[0.07] pb-6 lg:grid-cols-5">
-        {[
-          {
-            label: "Valor em aberto",
-            value: formatCurrencyBRL(metrics.openValue),
-            hint: `${openCount} negociaç${openCount === 1 ? "ão aberta" : "ões abertas"}`,
-            money: true,
-            fill: metrics.total ? openCount / metrics.total : 0,
-          },
-          {
-            label: "Vendas feitas",
-            fillTone: "bg-sage",
-            value: formatCurrencyBRL(metrics.wonValue),
-            hint: `${metrics.wonCount} venda${metrics.wonCount === 1 ? "" : "s"}`,
-            money: true,
-            fill: metrics.total ? metrics.wonCount / metrics.total : 0,
-            tone: "text-sage",
-          },
-          { label: "Ticket médio", value: formatCurrencyBRL(metrics.averageTicket), money: true },
-          {
-            label: "Taxa de conversão",
-            value: formatPercent(metrics.conversionRate),
-            hint: `${metrics.wonCount} de ${metrics.total}`,
-            fill: metrics.conversionRate,
-          },
-          { label: "Negociações no funil", value: String(metrics.total) },
-        ].map((stat) => (
+      {/* Celular: tudo isso fica dentro do "Resumo", fechado por padrão, para o quadro aparecer logo. */}
+      <section className="mb-3 sm:hidden" aria-label="Resumo do funil">
+        <button
+          type="button"
+          aria-expanded={summaryOpen}
+          aria-controls="crm-mobile-summary"
+          onClick={() => setSummaryOpen((open) => !open)}
+          className="flex w-full items-center gap-2 rounded-2xl bg-charcoal/[0.05] px-3.5 py-2.5 text-left"
+        >
+          <span className="label-caps shrink-0">Resumo</span>
+          <span className="min-w-0 flex-1 truncate text-[12.5px] text-charcoal/65">
+            <strong data-money className="font-semibold text-charcoal">{formatCurrencyBRL(metrics.openValue)}</strong> em aberto ·{" "}
+            {filtered.length === leads.length ? `${filtered.length} neste funil` : `${filtered.length} de ${leads.length}`}
+          </span>
+          <HiChevronDown className={`h-4 w-4 shrink-0 text-charcoal/50 transition ${summaryOpen ? "rotate-180" : ""}`} />
+        </button>
+        {summaryOpen ? (
+          <div id="crm-mobile-summary" className="mt-2 space-y-2">
+            <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {stats.map((stat) => (
+                <div key={stat.label} className="min-w-[8.5rem] shrink-0 rounded-2xl border border-charcoal/[0.06] bg-charcoal/[0.04] px-3 py-2">
+                  <p data-money={stat.money || undefined} className={`truncate text-[15px] font-semibold tabular-nums text-charcoal ${stat.tone || ""}`}>
+                    {stat.value}
+                  </p>
+                  <p className="truncate text-[11px] text-charcoal/55">{stat.label}</p>
+                  {stat.hint ? <p className="truncate text-[10.5px] text-charcoal/40">{stat.hint}</p> : null}
+                </div>
+              ))}
+            </div>
+            {data && funnels.length ? (
+              <OnTableSummary
+                leads={data}
+                funnels={funnels}
+                currentFunnelId={funnel?._id}
+                ownerName={ownerId ? ownerName : ""}
+                onPickFunnel={pickFunnel}
+                className="mb-0"
+              />
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+
+      <section className="noma-stagger mb-6 grid grid-cols-2 max-sm:hidden gap-x-6 gap-y-5 border-b border-charcoal/[0.07] pb-6 lg:grid-cols-5">
+        {stats.map((stat) => (
           <div key={stat.label} className="min-w-0 max-sm:last:col-span-2">
             <p className="stat-label truncate">{stat.label}</p>
             <p data-money={stat.money || undefined} className={`stat-number mt-1 truncate !text-[22px] sm:!text-[26px] ${stat.tone || ""}`}>
@@ -431,7 +555,9 @@ export default function CrmPage() {
 
       {/* "Na mesa" soma todos os funis; o resumo acima é só do funil aberto, com os filtros. */}
       {data && funnels.length ? (
-        <OnTableSummary leads={data} funnels={funnels} currentFunnelId={funnel?._id} ownerName={ownerId ? ownerName : ""} onPickFunnel={pickFunnel} />
+        <div className="max-sm:hidden">
+          <OnTableSummary leads={data} funnels={funnels} currentFunnelId={funnel?._id} ownerName={ownerId ? ownerName : ""} onPickFunnel={pickFunnel} />
+        </div>
       ) : null}
 
       {notice ? (

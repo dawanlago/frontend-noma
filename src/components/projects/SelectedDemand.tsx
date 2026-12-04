@@ -1,9 +1,11 @@
 import Link from "next/link";
 import DailyUpdates from "@/components/projects/DailyUpdates";
+import TaskSteps from "@/components/tasks/TaskSteps";
 import TimerWidget from "@/components/time/TimerWidget";
 import { useDemandTime } from "@/lib/demandTime";
 import type { ProjectDetail, ProjectTask } from "@/lib/projects";
 import { formatDuration } from "@/lib/time";
+import type { TaskStep } from "@/types";
 import { formatDateOnly } from "@/utils/format";
 
 /** Link clicável quando for URL; texto quando for só uma descrição ("pasta do Drive"). */
@@ -34,7 +36,16 @@ export function roundsLabel(rounds?: number) {
 }
 
 /** Painel abaixo do quadro: informações, tempo e atualizações da demanda selecionada. */
-export default function SelectedDemand({ project, task }: { project: ProjectDetail; task: ProjectTask }) {
+export default function SelectedDemand({
+  project,
+  task,
+  onStepsChange,
+}: {
+  project: ProjectDetail;
+  task: ProjectTask;
+  /** Etapas da demanda alteradas aqui (atualiza o indicador do cartão no quadro). */
+  onStepsChange?: (steps: TaskStep[]) => void;
+}) {
   const time = useDemandTime(task._id);
   const phase = project.phases.find((item) => item._id === task.phaseId);
   const href = `/projetos/${project._id}/demandas/${task._id}`;
@@ -94,7 +105,8 @@ export default function SelectedDemand({ project, task }: { project: ProjectDeta
         </div>
 
         <div className="min-w-0">
-          <p className="label-caps mb-3">Tempo da demanda</p>
+          <TaskSteps task={task} compact onChange={(saved) => onStepsChange?.(saved.steps || [])} />
+          <p className="label-caps mb-3 mt-6">Tempo da demanda</p>
           <TimerWidget variant="compact" projectId={project._id} taskId={task._id} label={task.title} showLines={false} />
           {time?.byUser.length ? (
             <ul className="mt-4">

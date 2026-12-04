@@ -2,19 +2,18 @@ import { useEffect, useMemo, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { HiOutlineArrowLeft, HiOutlineMinus, HiOutlinePlus } from "react-icons/hi2";
-import { ClientPicker, RecurrenceChips, TeamChips } from "@/components/projects/CardFields";
+import { HiOutlineArrowLeft } from "react-icons/hi2";
+import { ClientPicker, TeamChips } from "@/components/projects/CardFields";
+import ContractFields from "@/components/projects/ContractFields";
 import PhasesEditor from "@/components/projects/PhasesEditor";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import MoneyInput from "@/components/ui/MoneyInput";
 import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiError } from "@/lib/errors";
-import { recurrenceOf, recurrenceShape, type Recurrence } from "@/lib/projectBoard";
+import { recurrenceOf, type Recurrence } from "@/lib/projectBoard";
 import {
   PROJECT_STATUSES,
-  computeEndDate,
-  durationLabel,
   projectsApi,
   type DurationUnit,
   type LinkableDoc,
@@ -25,7 +24,7 @@ import {
 } from "@/lib/projects";
 import { resources } from "@/lib/resources";
 import type { User } from "@/types";
-import { formatDateOnly, maskCurrencyBRL, parseCurrencyBRL } from "@/utils/format";
+import { maskCurrencyBRL, parseCurrencyBRL } from "@/utils/format";
 
 interface FormState {
   name: string;
@@ -75,31 +74,8 @@ function toForm(project: ProjectDetail): FormState {
   };
 }
 
-const UNITS: { value: DurationUnit; label: string }[] = [
-  { value: "dias", label: "Dias" },
-  { value: "semanas", label: "Semanas" },
-  { value: "meses", label: "Meses" },
-];
-
-const CADENCE: Record<Exclude<Recurrence, "none">, string> = {
-  mensal: "mensais",
-  trimestral: "trimestrais",
-  semestral: "semestrais",
-  anual: "anuais",
-};
-
 function Label({ children }: { children: React.ReactNode }) {
   return <span className="mb-1.5 block text-[12px] font-medium text-charcoal/60">{children}</span>;
-}
-
-function durationSentence(form: FormState) {
-  const duration = durationLabel(form.durationValue, form.durationUnit);
-  const end = computeEndDate(form.startDate, form.durationValue, form.durationUnit);
-  const endText = end ? ` (até ${formatDateOnly(end)})` : "";
-  if (form.recurrence === "none") {
-    return duration ? `Projeto único, com duração prevista de ${duration}${endText}.` : "Projeto único, sem duração definida.";
-  }
-  return `Cobrança e entregas ${CADENCE[form.recurrence]}${duration ? `, por ${duration}${endText}` : ""}, ${form.autoRenew ? "com" : "sem"} renovação automática.`;
 }
 
 export default function EditProjectPage() {
@@ -170,21 +146,6 @@ export default function EditProjectPage() {
   const back = `/projetos/${project._id}`;
   const canChangeOwner = seesAll("projetos");
   const supervisor = users.find((user) => user._id === form.supervisorId);
-
-  function changeRecurrence(value: Recurrence) {
-    setForm((current) => {
-      if (!current) return current;
-      // Ao virar recorrente sem duração, sugere um ciclo (mensal = 1 mês...).
-      const shape = recurrenceShape(value);
-      const needsDuration = value !== "none" && !current.durationValue;
-      return {
-        ...current,
-        recurrence: value,
-        ...(needsDuration ? { durationValue: shape.durationValue, durationUnit: shape.durationUnit } : {}),
-        autoRenew: value === "none" ? false : current.autoRenew,
-      };
-    });
-  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -272,14 +233,6 @@ export default function EditProjectPage() {
               />
             </div>
             <label className="block">
-              <Label>Início</Label>
-              <input type="date" className="input-search" value={form.startDate} onChange={(event) => set("startDate", event.target.value)} />
-            </label>
-            <label className="block">
-              <Label>Entrega</Label>
-              <input type="date" className="input-search" value={form.dueDate} onChange={(event) => set("dueDate", event.target.value)} />
-            </label>
-            <label className="block">
               <Label>Tipo de entrega</Label>
               <input className="input-search" value={form.deliveryType} placeholder="Ex.: Reels" onChange={(event) => set("deliveryType", event.target.value)} />
             </label>
@@ -294,6 +247,10 @@ export default function EditProjectPage() {
           </div>
 
           <div className="mt-5">
+            <ContractFields value={form} onChange={(patch) => setForm((current) => (current ? { ...current, ...patch } : current))} />
+          </div>
+
+          <div className="mt-5">
             <Label>Status</Label>
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Status">
               {PROJECT_STATUSES.map((item) => (
@@ -304,59 +261,6 @@ export default function EditProjectPage() {
             </div>
           </div>
 
-          <div className="mt-5">
-            <Label>Recorrência</Label>
-            <RecurrenceChips value={form.recurrence} onChange={changeRecurrence} />
-          </div>
-
-          <div className="mt-5">
-            <Label>Duração</Label>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                className="pill !h-10 !w-10 !px-0"
-                aria-label="Diminuir duração"
-                onClick={() => set("durationValue", Math.max(0, form.durationValue - 1))}
-              >
-                <HiOutlineMinus className="h-4 w-4" />
-              </button>
-              <input
-                type="number"
-                min={0}
-                inputMode="numeric"
-                aria-label="Duração"
-                className="w-14 bg-transparent text-center text-xl font-semibold tabular-nums text-charcoal focus:outline-none"
-                value={form.durationValue}
-                onChange={(event) => set("durationValue", Math.max(0, Math.round(Number(event.target.value) || 0)))}
-              />
-              <button type="button" className="pill !h-10 !w-10 !px-0" aria-label="Aumentar duração" onClick={() => set("durationValue", form.durationValue + 1)}>
-                <HiOutlinePlus className="h-4 w-4" />
-              </button>
-              <div className="ml-1 flex gap-2" role="radiogroup" aria-label="Unidade">
-                {UNITS.map((unit) => (
-                  <button key={unit.value} type="button" role="radio" aria-checked={form.durationUnit === unit.value} className="pill" onClick={() => set("durationUnit", unit.value)}>
-                    {unit.label}
-                  </button>
-                ))}
-              </div>
-              {form.recurrence !== "none" ? (
-                <label className="ml-2 flex cursor-pointer items-center gap-2.5 text-[13px] text-charcoal/80">
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={form.autoRenew}
-                    aria-label="Renovação automática"
-                    onClick={() => set("autoRenew", !form.autoRenew)}
-                    className={`relative h-7 w-12 shrink-0 rounded-full transition ${form.autoRenew ? "bg-gold" : "bg-charcoal/[0.15]"}`}
-                  >
-                    <span className={`absolute top-1 h-5 w-5 rounded-full bg-surface shadow transition-all ${form.autoRenew ? "left-6" : "left-1"}`} />
-                  </button>
-                  Renovação automática
-                </label>
-              ) : null}
-            </div>
-            <p className="mt-2 text-[12px] text-charcoal/55">{durationSentence(form)}</p>
-          </div>
         </section>
 
         <section className="panel-glass mt-6 p-4 sm:p-6" aria-label="Etapas e pesos">

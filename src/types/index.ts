@@ -403,6 +403,16 @@ export interface TaskComment {
   at: string;
 }
 
+/** Etapa (checklist) de uma demanda. Marcar todas não conclui a demanda. */
+export interface TaskStep {
+  _id: string;
+  text: string;
+  done: boolean;
+  doneAt?: string;
+  doneBy?: string;
+  doneByName?: string;
+}
+
 export interface Task extends Owned {
   _id: string;
   title: string;
@@ -443,6 +453,8 @@ export interface Task extends Owned {
   customFields?: { label: string; value: string }[];
   attachments?: { name: string; url: string }[];
   useStandardCard?: boolean;
+  /** Etapas da demanda (checklist). */
+  steps?: TaskStep[];
   /** Só na agenda: compromisso da pessoa em outra empresa (só leitura). */
   orgId?: string;
   orgName?: string;
@@ -462,6 +474,53 @@ export interface NoteChecklistItem {
   _id?: string;
   text: string;
   done: boolean;
+  /** Item ligado a uma demanda (e a uma etapa dela): marcar aqui marca a etapa. */
+  taskId?: string;
+  stepId?: string;
+}
+
+/** Demanda mencionada num parecer, com as etapas atuais (vazias para quem não acessa a demanda). */
+export interface NoteMention {
+  _id: string;
+  title: string;
+  done: boolean;
+  dueDate: string;
+  projectId?: string;
+  accessible: boolean;
+  steps: { _id: string; text: string; done: boolean }[];
+}
+
+/** Modelo de checklist dos pareceres. */
+export interface ChecklistTemplate {
+  _id: string;
+  name: string;
+  items: string[];
+  spaceId?: string;
+  createdBy?: string;
+  isDefault?: boolean;
+  canManage?: boolean;
+  createdAt?: string;
+}
+
+/** Filtros de GET /notes (lista, histórico de pareceres e mural). */
+export interface NoteListParams {
+  spaceId?: string;
+  kind?: NoteKind;
+  q?: string;
+  /** "1" = só as compartilhadas com o espaço. */
+  shared?: "1";
+  authorId?: string;
+  /** YYYY-MM-DD (horário de Brasília). */
+  from?: string;
+  to?: string;
+  projectId?: string;
+  contactId?: string;
+  leadId?: string;
+  /** Vinculada ou mencionada. */
+  taskId?: string;
+  checklist?: "completo" | "incompleto";
+  sort?: "recent";
+  limit?: number;
 }
 
 export interface NoteLinks {
@@ -469,6 +528,8 @@ export interface NoteLinks {
   contactId?: string;
   taskId?: string;
   leadId?: string;
+  /** Demandas em aberto mencionadas no parecer. */
+  taskIds?: string[];
 }
 
 export interface NoteAttachment {
@@ -503,7 +564,10 @@ export interface Note {
   /** Detalhes extras do parecer. */
   review?: { result: string; steps: string; nextStep: string };
   links?: NoteLinks;
-  linkNames?: { project?: string; contact?: string; task?: string; lead?: string };
+  linkNames?: { project?: string; contact?: string; task?: string; lead?: string; tasks?: { _id: string; title: string }[] };
+  /** Só no detalhe: demandas mencionadas com as etapas. */
+  mentions?: NoteMention[];
+  ownerAvatar?: string;
   attachments?: NoteAttachment[];
   createdAt?: string;
   title: string;
@@ -654,6 +718,16 @@ export interface FormResponse {
   updatedAt?: string;
 }
 
+export type CardReceive = "installments" | "anticipation";
+
+export interface CardFeeMemory {
+  key: string;
+  payment: string;
+  receive: CardReceive;
+  installments: number;
+  rate: number;
+}
+
 export interface FinanceEntry extends Owned {
   _id: string;
   type: TransactionType;
@@ -673,6 +747,14 @@ export interface FinanceEntry extends Owned {
   installmentGroupId?: string;
   /** Juros do parcelamento/financiamento (R$): somam no total. */
   interest?: number;
+  /** Taxa do cartão (MDR/antecipação) em R$: descontada do total. */
+  cardFee?: number;
+  /** Taxa do cartão em % do valor bruto. */
+  cardFeeRate?: number;
+  /** Líquido = valor + juros − taxa do cartão (calculado no servidor). */
+  netAmount?: number;
+  /** Venda no cartão: recebida mês a mês ou antecipada; em quantas vezes o cliente pagou. */
+  cardPlan?: { receive: CardReceive; installments: number };
   /** Boleto da parcela: linha digitável e arquivo (PDF). */
   boletoCode?: string;
   boletoUrl?: string;

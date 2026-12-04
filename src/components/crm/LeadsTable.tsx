@@ -4,7 +4,7 @@ import type { Funnel, Lead } from "@/types";
 import { formatCurrencyBRL, formatDateOnly } from "@/utils/format";
 import StageChip from "./StageChip";
 import { LeadLabelChips } from "./LeadLabels";
-import { TemperatureBadge } from "./Temperature";
+import { TemperatureBadge, TemperatureDot } from "./Temperature";
 
 interface LeadsTableProps {
   leads: Lead[];
@@ -18,7 +18,35 @@ export default function LeadsTable({ leads, funnels, today, showOwner, onOpen }:
   const stageOf = (lead: Lead) => funnels.find((funnel) => funnel._id === lead.funnelId)?.stages.find((stage) => stage._id === lead.stageId);
 
   return (
-    <div className="card overflow-hidden">
+    <>
+    {/* Celular: linhas compactas (nome, valor, etapa, contato e próxima ação), sem rolagem lateral. */}
+    <ul className="card divide-y divide-charcoal/[0.06] overflow-hidden sm:hidden">
+      {leads.map((lead) => {
+        const date = leadDateOnly(lead);
+        const overdue = isLeadOverdue(lead, today);
+        const stage = stageOf(lead);
+        const subtitle = [lead.contactName, lead.company].filter(Boolean).join(" · ");
+        return (
+          <li key={lead._id}>
+            <button type="button" className="block w-full px-3.5 py-3 text-left active:bg-charcoal/[0.04]" onClick={() => onOpen(lead)}>
+              <span className="flex items-center gap-2">
+                <TemperatureDot value={lead.temperature} />
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-charcoal">{lead.name}</span>
+                <span data-money className="shrink-0 text-sm font-semibold tabular-nums text-charcoal">{formatCurrencyBRL(lead.value || 0)}</span>
+              </span>
+              <span className="mt-1 flex items-center gap-2 pl-4 text-xs text-charcoal/60">
+                {stage ? <span className={`shrink-0 font-semibold ${stage.kind === "won" ? "text-sage" : stage.kind === "lost" ? "text-burgundy" : "text-tan"}`}>{stage.name}</span> : null}
+                <span className="min-w-0 flex-1 truncate">{subtitle || (showOwner ? lead.ownerName : "") || ""}</span>
+                {date ? (
+                  <span className={`shrink-0 ${overdue ? "font-semibold text-burgundy" : ""}`}>{formatDateOnly(date).slice(0, 5)}</span>
+                ) : null}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+    <div className="card overflow-hidden max-sm:hidden">
       <div className="overflow-x-auto [scrollbar-width:thin]">
         <table className="data-table min-w-[640px] text-sm sm:min-w-[820px]">
           <thead>
@@ -60,5 +88,6 @@ export default function LeadsTable({ leads, funnels, today, showOwner, onOpen }:
         </table>
       </div>
     </div>
+    </>
   );
 }

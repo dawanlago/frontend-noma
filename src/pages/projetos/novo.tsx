@@ -3,13 +3,14 @@ import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { HiOutlineArrowLeft, HiOutlineXMark } from "react-icons/hi2";
-import { ClientPicker, RecurrenceChips, TeamChips } from "@/components/projects/CardFields";
+import { ClientPicker, TeamChips } from "@/components/projects/CardFields";
+import ContractFields from "@/components/projects/ContractFields";
 import TemplatePhasesEditor from "@/components/projects/TemplatePhasesEditor";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import { api } from "@/lib/api";
 import { apiError } from "@/lib/errors";
-import { boardApi, recurrenceLabel, type CardPayload, type CardTemplate, type Recurrence, type TemplatePhase } from "@/lib/projectBoard";
-import type { Project } from "@/lib/projects";
+import { boardApi, recurrenceLabel, recurrenceShape, type CardPayload, type CardTemplate, type Recurrence, type TemplatePhase } from "@/lib/projectBoard";
+import { contractLabel, type DurationUnit, type Project } from "@/lib/projects";
 import { resources } from "@/lib/resources";
 import type { User } from "@/types";
 import { todayISO } from "@/utils/format";
@@ -24,6 +25,8 @@ interface FormState {
   startDate: string;
   dueDate: string;
   recurrence: Recurrence;
+  durationValue: number;
+  durationUnit: DurationUnit;
   deliveryType: string;
   format: string;
   memberIds: string[];
@@ -38,11 +41,19 @@ const EMPTY_FORM: FormState = {
   startDate: todayISO(),
   dueDate: "",
   recurrence: "none",
+  durationValue: 0,
+  durationUnit: "meses",
   deliveryType: "",
   format: "",
   memberIds: [],
   phases: [],
 };
+
+/** Duração sugerida pela recorrência do modelo (mensal = 1 mês...). */
+function recurrenceShapeFor(recurrence: Recurrence) {
+  const { durationValue, durationUnit } = recurrenceShape(recurrence);
+  return { durationValue, durationUnit };
+}
 
 function clonePhases(phases: TemplatePhase[]) {
   return phases.map((phase) => ({ name: phase.name, weight: phase.weight, demands: phase.demands.map((demand) => ({ ...demand })) }));
@@ -121,6 +132,7 @@ export default function NewCardPage() {
     setForm((current) => ({
       ...current,
       recurrence: template?.recurrence || "none",
+      ...recurrenceShapeFor(template?.recurrence || "none"),
       deliveryType: template?.deliveryType || "",
       format: template?.format || "",
       phases: template ? clonePhases(template.phases) : [],
@@ -154,7 +166,7 @@ export default function NewCardPage() {
       return;
     }
     if (form.startDate && form.dueDate && form.dueDate < form.startDate) {
-      setError("A entrega não pode ser antes do início.");
+      setError("O prazo final não pode ser antes do início.");
       return;
     }
     setSaving(true);
@@ -170,6 +182,8 @@ export default function NewCardPage() {
       startDate: form.startDate,
       dueDate: form.dueDate,
       recurrence: form.recurrence,
+      durationValue: Math.max(0, Math.round(form.durationValue)),
+      durationUnit: form.durationUnit,
       deliveryType: form.deliveryType,
       format: form.format,
       memberIds: form.memberIds,
@@ -260,14 +274,6 @@ export default function NewCardPage() {
                 />
               </div>
               <label className="block">
-                <Label>Início</Label>
-                <input type="date" className="input-search" value={form.startDate} onChange={(event) => set("startDate", event.target.value)} />
-              </label>
-              <label className="block">
-                <Label>Entrega</Label>
-                <input type="date" className="input-search" value={form.dueDate} onChange={(event) => set("dueDate", event.target.value)} />
-              </label>
-              <label className="block">
                 <Label>Tipo de entrega</Label>
                 <input className="input-search" value={form.deliveryType} placeholder="Ex.: Reels" onChange={(event) => set("deliveryType", event.target.value)} />
               </label>
@@ -278,8 +284,7 @@ export default function NewCardPage() {
             </div>
 
             <div className="mt-5">
-              <Label>Recorrência</Label>
-              <RecurrenceChips value={form.recurrence} onChange={(value) => set("recurrence", value)} />
+              <ContractFields idPrefix="novo-contrato" value={form} onChange={(patch) => setForm((current) => ({ ...current, ...patch }))} />
             </div>
 
             <div className="mt-5">
@@ -324,6 +329,7 @@ export default function NewCardPage() {
             <section className="panel-glass p-4 sm:p-6" aria-label="Resumo">
               <p className="label-caps mb-2">Resumo</p>
               <SummaryRow label="Modelo" value={selectedTemplate?.name || "Em branco"} />
+              <SummaryRow label="Contrato" value={contractLabel({ ...form, kind: form.recurrence === "none" ? "unico" : "recorrente" })} />
               <SummaryRow label="Recorrência" value={recurrenceLabel(form.recurrence)} />
               <SummaryRow label="Etapas" value={String(form.phases.filter((phase) => phase.name.trim()).length)} />
               <SummaryRow label="Demandas" value={String(demandCount)} />

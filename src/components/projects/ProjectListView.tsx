@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { HiOutlineCalendarDays } from "react-icons/hi2";
-import { PeopleAvatars, ProgressBar, ProjectKindBadge, StatusChip } from "@/components/projects/ProjectBits";
+import { ContractChip, PeopleAvatars, ProgressBar, StatusChip } from "@/components/projects/ProjectBits";
 import FilterBar, { type FilterChip } from "@/components/ui/FilterBar";
 import Select from "@/components/ui/Select";
 import { ACTIVE_STATUSES, PROJECT_STATUSES, type Project } from "@/lib/projects";
@@ -31,7 +31,7 @@ function ProjectCard({ project }: { project: Project }) {
         <StatusChip status={project.status} />
       </div>
       <div className="-mt-1 flex flex-wrap gap-1">
-        <ProjectKindBadge project={project} showEnd={project.kind === "recorrente"} />
+        <ContractChip project={project} />
       </div>
       <ProgressBar percent={progress.percent} late={project.late} />
       <div className="flex flex-wrap gap-1">
@@ -58,7 +58,7 @@ function ProjectCard({ project }: { project: Project }) {
         />
         <span className={`flex shrink-0 items-center gap-1 text-xs ${project.late ? "font-semibold text-burgundy" : "text-charcoal/60"}`}>
           <HiOutlineCalendarDays className="h-3.5 w-3.5" />
-          {project.dueDate ? formatDateOnly(project.dueDate) : "Sem prazo"}
+          {project.dueDate ? `Prazo final ${formatDateOnly(project.dueDate)}` : "Sem prazo final"}
           {project.late ? " · atrasado" : ""}
         </span>
       </div>

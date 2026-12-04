@@ -5,6 +5,7 @@ import { useRouter } from "next/router";
 import { HiOutlineArrowUpTray, HiOutlineChatBubbleLeftRight, HiOutlinePlus, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
 import { confirmDialog } from "@/components/ui/DialogHost";
+import TaskSteps from "@/components/tasks/TaskSteps";
 import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDemandTime } from "@/lib/demandTime";
@@ -492,6 +493,11 @@ export default function DemandPage() {
             </Field>
           </section>
 
+          <section className="panel-glass p-5 sm:p-6" aria-label="Etapas da demanda">
+            <TaskSteps task={task} onChange={(saved) => setTask((current) => (current ? { ...current, steps: saved.steps } : current))} />
+            <p className="mt-3 text-[11px] text-charcoal/45">As etapas são salvas na hora. Concluir todas não conclui a demanda.</p>
+          </section>
+
           <section className="panel-glass p-5 sm:p-6">
             <p className="label-caps mb-4 flex items-center gap-1.5">
               <HiOutlineChatBubbleLeftRight className="h-4 w-4" /> Comentários
@@ -562,10 +568,18 @@ export default function DemandPage() {
                 <span className={late ? "text-burgundy" : ""}>{draft.dueDate ? formatDateOnly(draft.dueDate) : "—"}</span>
               </SummaryRow>
               <SummaryRow label="Situação">{situation}</SummaryRow>
+              {task.steps?.length ? (
+                <SummaryRow label="Etapas">
+                  {task.steps.filter((step) => step.done).length} de {task.steps.length}
+                </SummaryRow>
+              ) : null}
               <SummaryRow label="Tempo acumulado">{time ? formatDuration(time.totalSec) : "—"}</SummaryRow>
             </dl>
             <Link href={`/registro-de-tempo?taskId=${task._id}`} className="mt-3 inline-block text-[13px] font-semibold text-tan hover:underline">
               Ver registros de tempo →
+            </Link>
+            <Link href={`/anotacoes/pareceres?demanda=${task._id}`} className="mt-1.5 block text-[13px] font-semibold text-tan hover:underline">
+              Ver pareceres desta demanda →
             </Link>
           </section>
 

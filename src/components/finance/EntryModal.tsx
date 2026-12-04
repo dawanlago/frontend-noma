@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { HiOutlineChevronDown } from "react-icons/hi2";
 import ContactForm from "@/components/base/ContactForm";
 import EntityPicker from "@/components/base/EntityPicker";
 import OptionSelect from "@/components/options/OptionSelect";
 import Field from "@/components/tools/Field";
-import OptionCards from "@/components/tools/OptionCards";
 import Modal from "@/components/ui/Modal";
 import MoneyInput from "@/components/ui/MoneyInput";
 import Select from "@/components/ui/Select";
@@ -11,11 +11,15 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { FINANCE_STATUS_OPTIONS } from "@/lib/constants";
 import { apiError } from "@/lib/errors";
+import { CardBreakdownCard, CardFeeInput, CardReceiveChoice } from "@/components/finance/CardSaleFields";
+import { formatPercent, rememberedRate } from "@/lib/finance/cardFee";
 import { computeLateCharge, hasLateRules, lateDaysLabel } from "@/lib/finance/lateCharge";
 import {
   addMonths,
   emptyEntryForm,
   entryToForm,
+  formCardSale,
+  formHasCardFee,
   formInterest,
   installmentCount,
   isSettledStatus,
@@ -25,7 +29,7 @@ import {
   type EntryForm,
 } from "@/lib/finance/model";
 import { resources } from "@/lib/resources";
-import type { Company, Contact, FinanceEntry, FinanceStatus, Lead, TransactionType } from "@/types";
+import type { CardFeeMemory, Company, Contact, FinanceEntry, FinanceStatus, Lead, TransactionType } from "@/types";
 import { formatCurrencyBRL, formatDateOnly, maskCurrencyBRL, parseCurrencyBRL, todayISO } from "@/utils/format";
 
 interface EntryModalProps {
@@ -41,9 +45,9 @@ interface EntryModalProps {
   onSave: (form: EntryForm) => Promise<void>;
 }
 
-const TYPE_OPTIONS: { value: TransactionType; title: string; description: string }[] = [
-  { value: "income", title: "Entrada", description: "Cliente, contrato, evento ou serviço recebido." },
-  { value: "expense", title: "Despesa", description: "Software, equipe, transporte ou outro custo." },
+const TYPE_OPTIONS: { value: TransactionType; label: string }[] = [
+  { value: "income", label: "Entrada" },
+  { value: "expense", label: "Despesa" },
 ];
 
 export function useCategoryDefaults(): CategoryDefaults {
@@ -56,22 +60,50 @@ export function useCategoryDefaults(): CategoryDefaults {
   };
 }
 
+/** Bloco do formulário com rótulo pequeno em caixa alta. */
+function Section({ label, children, aside }: { label: string; children: ReactNode; aside?: ReactNode }) {
+  return (
+    <section className="grid content-start gap-4">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="label-caps">{label}</h3>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const COUNT_OPTIONS = Array.from({ length: 24 }, (_, index) => ({
+  value: String(index + 1),
+  label: index === 0 ? "À vista (1x)" : `${index + 1}x`,
+}));
+
 export default function EntryModal({ open, month, initialType, entry, preset, cashbox, onClose, onSave }: EntryModalProps) {
   const { can } = useAuth();
-  const lateRules = useWorkspace().settings?.finance;
+  const { settings, optionsOf } = useWorkspace();
+  const lateRules = settings?.finance;
   const baseDefaults = useCategoryDefaults();
   const defaults = { ...baseDefaults, cashbox: cashbox || baseDefaults.cashbox };
   const [form, setForm] = useState<EntryForm>(() => emptyEntryForm(month, initialType));
   const [leads, setLeads] = useState<Lead[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
+  const [cardFees, setCardFees] = useState<CardFeeMemory[]>([]);
+  /** A taxa foi digitada à mão: não sobrescreve com a taxa lembrada. */
+  const [feeTouched, setFeeTouched] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!open) return;
-    setForm(entry ? entryToForm(entry) : preset || emptyEntryForm(month, initialType, defaults));
+    const base = entry ? entryToForm(entry) : preset || emptyEntryForm(month, initialType, defaults);
+    // Lançamento novo já recebido/pago: "Recebido em" começa em hoje (antes ficava vazio = hoje ao salvar).
+    const initial = !entry && isSettledStatus(base.status) && !base.paidAt ? { ...base, paidAt: todayISO() } : base;
+    setForm(initial);
+    setFeeTouched(Boolean(entry));
+    setMoreOpen(Boolean(initial.notes));
     setError("");
     void Promise.all([
       can("crm", "base") ? resources.leads.list() : Promise.resolve([]),
@@ -84,6 +116,10 @@ export default function EntryModal({ open, month, initialType, entry, preset, ca
         setCompanies(companyList);
       })
       .catch(() => undefined);
+    void resources.finance
+      .cardFees()
+      .then(setCardFees)
+      .catch(() => setCardFees([]));
     // Os padrões só importam na abertura do formulário.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, entry, preset, month, initialType]);
@@ -93,6 +129,16 @@ export default function EntryModal({ open, month, initialType, entry, preset, ca
     if (!open || entry || !defaults.cashbox) return;
     setForm((current) => (current.cashbox ? current : { ...current, cashbox: defaults.cashbox || "" }));
   }, [open, entry, defaults.cashbox]);
+
+  // Venda no cartão: pré-preenche a última taxa usada para esta forma de pagamento/parcelas.
+  const count = entry ? 1 : installmentCount(form);
+  const cardFeeApplies = formHasCardFee(form);
+  const receive = count > 1 ? form.cardReceive : "installments";
+  useEffect(() => {
+    if (!open || entry || feeTouched || !cardFeeApplies) return;
+    const rate = rememberedRate(cardFees, form.payment, receive, count);
+    setForm((current) => ({ ...current, cardFeeMode: "percent", cardFee: rate ? formatPercent(rate) : "" }));
+  }, [open, entry, feeTouched, cardFeeApplies, cardFees, form.payment, receive, count]);
 
   const clientItems = useMemo(
     () => [
@@ -168,17 +214,43 @@ export default function EntryModal({ open, month, initialType, entry, preset, ca
   const lateValue = parseCurrencyBRL(form.value);
 
   // Parcelamento: só na criação (cada parcela vira uma movimentação no seu mês).
-  const count = entry ? 1 : installmentCount(form);
   const interestTotal = formInterest(form);
   const principal = parseCurrencyBRL(form.value);
-  const perInstallment = count > 0 ? (principal + interestTotal) / count : 0;
+  const gross = principal + interestTotal;
+  const saleCard = formCardSale({ ...form, installments: String(count) });
+  // Editando uma venda antecipada: mostra como antecipação (com as parcelas do cliente).
+  const card =
+    saleCard && entry?.cardPlan?.receive === "anticipation"
+      ? { ...saleCard, anticipation: true, count: entry.cardPlan.installments }
+      : saleCard;
+  const anticipation = Boolean(card?.anticipation);
+  const perInstallment = count > 0 ? gross / count : 0;
   const lastDate = count > 1 && /^\d{4}-\d{2}-\d{2}$/.test(form.date) ? addMonths(form.date, count - 1) : "";
-  const isCard = /cart/i.test(form.payment);
+  const showInterest = count > 1 || interestTotal > 0 || Boolean(entry?.interest);
+  const payments = optionsOf("paymentMethod");
+  const paymentOrphan = form.payment && !payments.some((item) => item.value === form.payment);
 
   function changeStatus(status: FinanceStatus) {
     // Ao marcar como recebida/paga, a data do recebimento começa em hoje.
     setForm((current) => ({ ...current, status, paidAt: isSettledStatus(status) ? current.paidAt || todayISO() : "" }));
   }
+
+  /** O que será criado ao salvar (linha do rodapé). */
+  const summary = (() => {
+    if (!(principal > 0)) return "";
+    const money = formatCurrencyBRL;
+    if (entry) return card && card.fee > 0 ? `Líquido ${money(card.net)}` : "";
+    if (anticipation && card) return `1 entrada antecipada (cliente em ${count}x) · líquido ${money(card.net)}`;
+    if (count > 1) {
+      const base = `${count} parcelas de ${money(perInstallment)}`;
+      return card ? `${base} · líquido ${money(card.net)}` : `${base} · total ${money(gross)}`;
+    }
+    if (!isIncome && form.recurring) return `Despesa recorrente de ${money(gross)} por mês`;
+    const kind = isIncome ? "entrada" : "despesa";
+    return card && card.fee > 0 ? `1 ${kind} de ${money(gross)} · líquido ${money(card.net)}` : `1 ${kind} de ${money(gross)}`;
+  })();
+
+  const statusOptions = FINANCE_STATUS_OPTIONS[form.type];
 
   return (
     <>
@@ -186,243 +258,326 @@ export default function EntryModal({ open, month, initialType, entry, preset, ca
         variant="drawer"
         open={open}
         onClose={onClose}
-        size="lg"
+        size="xl"
         title={entry ? "Editar movimentação" : "Nova movimentação"}
-        description="Registre o valor, a data e a situação do pagamento."
         footer={
-          <>
-            <button type="button" className="btn-secondary" onClick={onClose} disabled={isSaving}>
-              Cancelar
-            </button>
-            <button type="button" className="btn-primary" onClick={() => void handleSave()} disabled={isSaving}>
-              {isSaving ? "Salvando..." : "Salvar movimentação"}
-            </button>
-          </>
+          <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p className="min-w-0 flex-1 basis-full text-[13px] text-charcoal/65 sm:basis-auto" aria-live="polite">
+              {summary ? <span data-money>{summary}</span> : null}
+            </p>
+            <div className="ml-auto flex gap-2">
+              <button type="button" className="btn-secondary" onClick={onClose} disabled={isSaving}>
+                Cancelar
+              </button>
+              <button type="button" className="btn-primary" onClick={() => void handleSave()} disabled={isSaving}>
+                {isSaving ? "Salvando..." : "Salvar"}
+              </button>
+            </div>
+          </div>
         }
       >
         <form
-          className="grid gap-5 pt-1"
+          className="grid gap-7"
           onSubmit={(event) => {
             event.preventDefault();
             void handleSave();
           }}
         >
-          <OptionCards value={form.type} options={TYPE_OPTIONS} onChange={(type) => setForm((current) => switchEntryType(current, type, defaults))} />
+          <div className="seg justify-self-start" role="radiogroup" aria-label="Tipo de movimentação">
+            {TYPE_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={form.type === option.value}
+                className="seg-item px-5"
+                onClick={() => setForm((current) => switchEntryType(current, option.value, defaults))}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Descrição *" full>
-              <input
-                className="input-search"
-                value={form.description}
-                placeholder="Ex.: Produção mensal de conteúdo"
-                onChange={(event) => update("description", event.target.value)}
-              />
-            </Field>
-            {isIncome && leads.length ? (
-              <Field label="Negociação do CRM" group hint="Opcional. Vincula a entrada à venda.">
-                <EntityPicker
-                  items={leads.map((lead) => ({
-                    id: lead._id,
-                    label: lead.name,
-                    sublabel: `${formatCurrencyBRL(lead.value || 0)}${lead.status === "won" ? " · venda feita" : ""}`,
-                  }))}
-                  value={form.leadId}
-                  onChange={pickLead}
-                  placeholder="Sem vínculo"
-                  showAvatar={false}
-                />
-              </Field>
-            ) : null}
-            <Field label={isIncome ? "Cliente da base" : "Fornecedor da base"} group hint="Opcional. Aparece no histórico do cliente.">
-              <EntityPicker
-                items={clientItems}
-                value={form.clientRef}
-                onChange={pickClient}
-                placeholder="Sem vínculo"
-                addLabel="+ Novo"
-                onAdd={() => setContactOpen(true)}
-              />
-            </Field>
-            {isIncome ? (
-              <Field label="Nome do cliente (texto)" hint="Usado quando o cliente não está na base.">
-                <input className="input-search" value={form.client} placeholder="Ex.: Empresa ABC" onChange={(event) => update("client", event.target.value)} />
-              </Field>
-            ) : null}
-            <Field label={isIncome ? "Tipo de receita" : "Categoria"}>
-              <OptionSelect
-                list={isIncome ? "incomeCategory" : "expenseCategory"}
-                value={form.category}
-                onChange={(value) => update("category", value)}
-              />
-            </Field>
+          <div className="grid gap-4 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
             <Field label={count > 1 ? "Valor total (sem juros) *" : "Valor *"}>
-              <MoneyInput value={form.value} onChange={(value) => update("value", value)} required />
+              <MoneyInput size="lg" value={form.value} onChange={(value) => update("value", value)} required />
             </Field>
-            <Field label={count > 1 ? (isIncome ? "Vencimento da 1ª parcela *" : "Data da 1ª parcela *") : isIncome ? "Vencimento *" : "Data *"}>
-              <input type="date" className="input-search" value={form.date} onChange={(event) => update("date", event.target.value)} />
-            </Field>
-            <Field label="Status">
-              <Select
-                value={form.status}
-                onChange={(value) => changeStatus(value as FinanceStatus)}
-                options={FINANCE_STATUS_OPTIONS[form.type].map((item) => ({ value: item.value, label: item.label }))}
-              />
-            </Field>
-            {settled ? (
-              <Field label={isIncome ? "Recebido em" : "Pago em"} hint={isIncome ? "Depois do vencimento, entram juros e multa por atraso." : undefined}>
-                <input type="date" className="input-search" value={form.paidAt} onChange={(event) => update("paidAt", event.target.value)} />
-              </Field>
-            ) : null}
-            <Field label="Forma de pagamento">
-              <OptionSelect list="paymentMethod" value={form.payment} onChange={(value) => update("payment", value)} />
-            </Field>
-            <Field label="Caixa" hint="Em qual caixa este valor entra (ou sai).">
-              <OptionSelect list="financeCashbox" value={form.cashbox} onChange={(value) => update("cashbox", value)} />
-            </Field>
-            <Field label={isIncome ? "Banco de entrada" : "Banco de saída"} hint="Conta onde o dinheiro entrou ou de onde saiu.">
-              <OptionSelect list="bankAccount" value={form.bank} onChange={(value) => update("bank", value)} emptyLabel="Não informado" />
-            </Field>
-            <Field label="Notas" full>
-              <textarea
-                className="input-search min-h-[72px] resize-y"
-                value={form.notes}
-                placeholder="Número da nota fiscal, observações do pagamento..."
-                onChange={(event) => update("notes", event.target.value)}
+            <Field label="Descrição *">
+              <input
+                className="input-search !py-3 !text-[15px]"
+                value={form.description}
+                placeholder={isIncome ? "Ex.: Produção mensal de conteúdo" : "Ex.: Assinatura de software"}
+                onChange={(event) => update("description", event.target.value)}
               />
             </Field>
           </div>
 
-          <section className="rounded-xl border border-charcoal/10 p-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="text-sm font-semibold text-charcoal">{entry ? "Juros" : "Parcelas e juros"}</h3>
-              {!entry && isCard && count === 1 ? (
-                <span className="text-[13px] text-charcoal/55">Compra no cartão parcelada? Informe as parcelas.</span>
-              ) : null}
-            </div>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
-              {!entry ? (
-                <Field label="Parcelas" hint="1 = à vista. Cada parcela vai para o mês seguinte.">
-                  <input
-                    type="number"
-                    min={1}
-                    max={60}
-                    inputMode="numeric"
-                    className="input-search"
-                    value={form.installments}
-                    onChange={(event) => update("installments", event.target.value.replace(/\D/g, "").slice(0, 2))}
-                  />
+          <div className="grid gap-7 md:grid-cols-2 md:gap-x-8">
+            <div className="grid content-start gap-7">
+              <Section label="Data e situação">
+                <Field label={count > 1 && !anticipation ? (isIncome ? "Vencimento da 1ª parcela *" : "Data da 1ª parcela *") : isIncome ? "Vencimento *" : "Data *"}>
+                  <input type="date" className="input-search" value={form.date} onChange={(event) => update("date", event.target.value)} />
                 </Field>
-              ) : null}
-              <Field label={entry ? "Juros desta movimentação" : "Juros"} hint={entry ? "Somam no total do mês." : "Total de juros da compra/venda, ou a taxa ao mês."}>
-                <div className="flex gap-2">
-                  {!entry ? (
-                    <div className="w-28 shrink-0">
-                      <Select
-                        value={form.interestMode}
-                        onChange={(value) => update("interestMode", value as EntryForm["interestMode"])}
-                        options={[
-                          { value: "amount", label: "R$" },
-                          { value: "rate", label: "% a.m." },
-                        ]}
-                      />
+                <Field label="Situação" group>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Situação">
+                    {statusOptions.map((item) => (
+                      <button
+                        key={item.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={form.status === item.value}
+                        className="pill"
+                        onClick={() => changeStatus(item.value)}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </Field>
+                {settled ? (
+                  <Field label={isIncome ? "Recebido em" : "Pago em"} hint={isIncome && hasLateRules(lateRules) ? "Depois do vencimento, entram juros e multa por atraso." : undefined}>
+                    <input type="date" className="input-search" value={form.paidAt} onChange={(event) => update("paidAt", event.target.value)} />
+                  </Field>
+                ) : null}
+
+                {isIncome && lateCharge ? (
+                  <div className="rounded-xl border border-gold/30 bg-gold/5 p-4 text-sm">
+                    {settled && form.lateChargeWaived ? (
+                      <p className="text-charcoal/70">
+                        {lateDaysLabel(lateCharge.days)} — juros/multa de <span data-money>{formatCurrencyBRL(lateCharge.total)}</span> perdoados.
+                      </p>
+                    ) : (
+                      <>
+                        <p className="font-semibold text-charcoal">
+                          {settled ? "" : "Se receber hoje: "}
+                          <span data-money>+ {formatCurrencyBRL(lateCharge.total)}</span> de juros/multa · {lateDaysLabel(lateCharge.days)}
+                        </p>
+                        <p className="mt-1 text-[13px] text-charcoal/60">
+                          Valor <span data-money>{formatCurrencyBRL(lateValue)}</span> · multa <span data-money>{formatCurrencyBRL(lateCharge.fee)}</span> · juros{" "}
+                          <span data-money>{formatCurrencyBRL(lateCharge.interest)}</span> · total{" "}
+                          <strong data-money className="text-charcoal">
+                            {formatCurrencyBRL(lateValue + lateCharge.total)}
+                          </strong>
+                        </p>
+                      </>
+                    )}
+                    {settled ? (
+                      <label className="mt-3 flex cursor-pointer items-center gap-2 text-[13px] text-charcoal/70">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-tan"
+                          checked={form.lateChargeWaived}
+                          onChange={(event) => update("lateChargeWaived", event.target.checked)}
+                        />
+                        Não cobrar juros/multa deste atraso
+                      </label>
+                    ) : null}
+                  </div>
+                ) : null}
+                {isIncome && !hasLateRules(lateRules) && settled && form.paidAt > form.date ? (
+                  <p className="text-[13px] text-charcoal/50">
+                    Recebida com atraso. Para cobrar juros e multa, configure as taxas em Configurações → Geral.
+                  </p>
+                ) : null}
+              </Section>
+
+              <Section label="Pagamento">
+                <Field label="Forma de pagamento" group>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Forma de pagamento">
+                    {[...(paymentOrphan ? [{ _id: "orphan", value: form.payment, label: form.payment }] : []), ...payments].map((item) => (
+                      <button
+                        key={item._id}
+                        type="button"
+                        role="radio"
+                        aria-checked={form.payment === item.value}
+                        className="pill"
+                        onClick={() => update("payment", item.value)}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </Field>
+
+                {!entry ? (
+                  <Field label="Parcelas" hint={count > 1 && !anticipation ? "Cada parcela vai para o mês seguinte." : undefined}>
+                    <Select
+                      value={COUNT_OPTIONS.some((item) => item.value === String(count)) ? String(count) : "1"}
+                      onChange={(value) => update("installments", value)}
+                      options={COUNT_OPTIONS}
+                    />
+                  </Field>
+                ) : null}
+
+                {cardFeeApplies && count > 1 && !entry ? (
+                  <CardReceiveChoice value={form.cardReceive} onChange={(value) => update("cardReceive", value)} />
+                ) : null}
+
+                {cardFeeApplies ? (
+                  <CardFeeInput
+                    label={anticipation ? "Taxa da antecipação" : entry && entry.installment ? "Taxa do cartão (desta parcela)" : "Taxa do cartão"}
+                    hint={anticipation ? "Valor único descontado (MDR + antecipação)." : "MDR / juros da maquininha. É descontada do valor."}
+                    mode={form.cardFeeMode}
+                    value={form.cardFee}
+                    breakdown={card}
+                    onChange={({ mode, value }) => {
+                      setFeeTouched(true);
+                      setForm((current) => ({ ...current, cardFeeMode: mode, cardFee: value }));
+                    }}
+                  />
+                ) : null}
+
+                {showInterest ? (
+                  <Field
+                    group
+                    label={entry ? "Juros desta movimentação" : isIncome ? "Juros pagos pelo cliente" : "Juros do parcelamento"}
+                    hint={entry ? "Somam no total." : "Opcional. Total em R$ ou taxa ao mês; somam no valor."}
+                  >
+                    <div className="flex gap-2">
+                      {!entry ? (
+                        <div className="w-28 shrink-0">
+                          <Select
+                            value={form.interestMode}
+                            onChange={(value) => update("interestMode", value as EntryForm["interestMode"])}
+                            options={[
+                              { value: "amount", label: "R$" },
+                              { value: "rate", label: "% a.m." },
+                            ]}
+                          />
+                        </div>
+                      ) : null}
+                      {form.interestMode === "rate" && !entry ? (
+                        <span className="relative flex-1">
+                          <input
+                            className="input-search pr-[4.5rem] text-right"
+                            inputMode="decimal"
+                            placeholder="0"
+                            value={form.interestRate}
+                            aria-label="Taxa de juros ao mês"
+                            onChange={(event) => update("interestRate", event.target.value.replace(/[^\d.,]/g, ""))}
+                          />
+                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-charcoal/45">% a.m.</span>
+                        </span>
+                      ) : (
+                        <div className="flex-1">
+                          <MoneyInput value={form.interest} onChange={(value) => update("interest", value)} />
+                        </div>
+                      )}
                     </div>
-                  ) : null}
-                  {form.interestMode === "rate" && !entry ? (
-                    <label className="relative flex-1">
-                      <input
-                        className="input-search pr-[4.5rem] text-right"
-                        inputMode="decimal"
-                        placeholder="0"
-                        value={form.interestRate}
-                        aria-label="Taxa de juros ao mês"
-                        onChange={(event) => update("interestRate", event.target.value.replace(/[^\d.,]/g, ""))}
-                      />
-                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-charcoal/45">% a.m.</span>
-                    </label>
-                  ) : (
-                    <div className="flex-1">
-                      <MoneyInput value={form.interest} onChange={(value) => update("interest", value)} />
-                    </div>
-                  )}
-                </div>
-              </Field>
-            </div>
-            {principal > 0 && (count > 1 || interestTotal > 0) ? (
-              <p className="mt-3 rounded-lg bg-beige/70 px-3 py-2 text-[13px] text-charcoal/70">
-                {count > 1 ? (
-                  <>
+                  </Field>
+                ) : null}
+
+                {card && principal > 0 ? <CardBreakdownCard breakdown={card} firstDate={form.date} lastDate={lastDate} /> : null}
+
+                {!card && principal > 0 && count > 1 ? (
+                  <p className="card-muted px-4 py-3 text-[13px] text-charcoal/70">
                     <strong className="text-charcoal">
                       {count}x de <span data-money>{formatCurrencyBRL(perInstallment)}</span>
                     </strong>{" "}
-                    · de {formatDateOnly(form.date)} a {formatDateOnly(lastDate)} ·{" "}
-                  </>
-                ) : null}
-                total <strong data-money className="text-charcoal">{formatCurrencyBRL(principal + interestTotal)}</strong>
-                {interestTotal > 0 ? (
-                  <>
-                    {" "}
-                    (<span data-money>{formatCurrencyBRL(interestTotal)}</span> de juros)
-                  </>
-                ) : null}
-                {count > 1 ? ". A 1ª parcela fica com a situação escolhida; as próximas entram como " + (isIncome ? "a receber." : "previstas.") : "."}
-              </p>
-            ) : null}
-          </section>
-
-          {isIncome && lateCharge ? (
-            <div className="rounded-xl border border-gold/30 bg-gold/5 p-4 text-sm">
-              {settled && form.lateChargeWaived ? (
-                <p className="text-charcoal/70">
-                  {lateDaysLabel(lateCharge.days)} — juros/multa de <span data-money>{formatCurrencyBRL(lateCharge.total)}</span> perdoados.
-                </p>
-              ) : (
-                <>
-                  <p className="font-semibold text-charcoal">
-                    {settled ? "" : "Se receber hoje: "}
-                    <span data-money>+ {formatCurrencyBRL(lateCharge.total)}</span> de juros/multa · {lateDaysLabel(lateCharge.days)}
-                  </p>
-                  <p className="mt-1 text-[13px] text-charcoal/60">
-                    Valor <span data-money>{formatCurrencyBRL(lateValue)}</span> · multa <span data-money>{formatCurrencyBRL(lateCharge.fee)}</span> · juros{" "}
-                    <span data-money>{formatCurrencyBRL(lateCharge.interest)}</span> · total{" "}
+                    · de {formatDateOnly(form.date)} a {formatDateOnly(lastDate)} · total{" "}
                     <strong data-money className="text-charcoal">
-                      {formatCurrencyBRL(lateValue + lateCharge.total)}
+                      {formatCurrencyBRL(gross)}
                     </strong>
+                    {interestTotal > 0 ? (
+                      <>
+                        {" "}
+                        (<span data-money>{formatCurrencyBRL(interestTotal)}</span> de juros)
+                      </>
+                    ) : null}
+                    . A 1ª parcela fica com a situação escolhida; as próximas entram como {isIncome ? "a receber" : "previstas"}.
                   </p>
-                </>
-              )}
-              {settled ? (
-                <label className="mt-3 flex cursor-pointer items-center gap-2 text-[13px] text-charcoal/70">
+                ) : null}
+              </Section>
+            </div>
+
+            <div className="grid content-start gap-7">
+              <Section label="Classificação">
+                <Field label={isIncome ? "Tipo de receita" : "Categoria"}>
+                  <OptionSelect list={isIncome ? "incomeCategory" : "expenseCategory"} value={form.category} onChange={(value) => update("category", value)} />
+                </Field>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Caixa">
+                    <OptionSelect list="financeCashbox" value={form.cashbox} onChange={(value) => update("cashbox", value)} />
+                  </Field>
+                  <Field label="Conta">
+                    <OptionSelect list="bankAccount" value={form.bank} onChange={(value) => update("bank", value)} emptyLabel="Não informada" />
+                  </Field>
+                </div>
+              </Section>
+
+              <Section label={isIncome ? "Cliente" : "Fornecedor"}>
+                <Field label={isIncome ? "Cliente da base" : "Fornecedor da base"} group>
+                  <EntityPicker
+                    items={clientItems}
+                    value={form.clientRef}
+                    onChange={pickClient}
+                    placeholder="Sem vínculo"
+                    addLabel="+ Novo"
+                    onAdd={() => setContactOpen(true)}
+                  />
+                </Field>
+                {isIncome && leads.length ? (
+                  <Field label="Negociação do CRM" group hint="Opcional. Vincula a entrada à venda.">
+                    <EntityPicker
+                      items={leads.map((lead) => ({
+                        id: lead._id,
+                        label: lead.name,
+                        sublabel: `${formatCurrencyBRL(lead.value || 0)}${lead.status === "won" ? " · venda feita" : ""}`,
+                      }))}
+                      value={form.leadId}
+                      onChange={pickLead}
+                      placeholder="Sem vínculo"
+                      showAvatar={false}
+                    />
+                  </Field>
+                ) : null}
+              </Section>
+
+              {!isIncome && count === 1 ? (
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-charcoal/10 p-4 transition hover:border-charcoal/25">
                   <input
                     type="checkbox"
-                    className="h-4 w-4 accent-[hsl(210,98%,48%)]"
-                    checked={form.lateChargeWaived}
-                    onChange={(event) => update("lateChargeWaived", event.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-tan"
+                    checked={form.recurring}
+                    onChange={(event) => update("recurring", event.target.checked)}
                   />
-                  Não cobrar juros/multa deste atraso
+                  <span>
+                    <span className="block text-sm font-semibold text-charcoal">Despesa recorrente</span>
+                    <span className="mt-0.5 block text-[13px] text-charcoal/55">Aparece como prevista nos próximos meses.</span>
+                  </span>
                 </label>
               ) : null}
             </div>
-          ) : null}
-          {isIncome && !hasLateRules(lateRules) && settled && form.paidAt > form.date ? (
-            <p className="text-[13px] text-charcoal/50">
-              Recebida com atraso. Para cobrar juros e multa, configure as taxas em Configurações → Geral.
-            </p>
-          ) : null}
+          </div>
 
-          {!isIncome && count === 1 ? (
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-charcoal/10 p-4 transition hover:border-charcoal/25">
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 accent-[hsl(210,98%,48%)]"
-                checked={form.recurring}
-                onChange={(event) => update("recurring", event.target.checked)}
-              />
-              <span>
-                <span className="block text-sm font-semibold text-charcoal">Recorrência</span>
-                <span className="mt-0.5 block text-[13px] text-charcoal/55">Esta despesa é recorrente e deve aparecer como prevista nos próximos meses.</span>
-              </span>
-            </label>
-          ) : null}
+          <div className="border-t border-charcoal/[0.08] pt-4">
+            <button
+              type="button"
+              className="flex w-full items-center justify-between gap-2 text-left"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((current) => !current)}
+            >
+              <span className="label-caps">Mais detalhes</span>
+              <HiOutlineChevronDown className={`h-4 w-4 text-charcoal/50 transition ${moreOpen ? "rotate-180" : ""}`} />
+            </button>
+            {moreOpen ? (
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                {isIncome ? (
+                  <Field label="Nome do cliente (texto)" hint="Quando o cliente não está na base.">
+                    <input className="input-search" value={form.client} placeholder="Ex.: Empresa ABC" onChange={(event) => update("client", event.target.value)} />
+                  </Field>
+                ) : null}
+                <Field label="Observações" full={!isIncome}>
+                  <textarea
+                    className="input-search min-h-[72px] resize-y"
+                    value={form.notes}
+                    placeholder="Nota fiscal, condições do pagamento..."
+                    onChange={(event) => update("notes", event.target.value)}
+                  />
+                </Field>
+              </div>
+            ) : null}
+          </div>
 
           {error ? <p className="text-sm font-medium text-burgundy">{error}</p> : null}
           <button type="submit" className="hidden" aria-hidden />

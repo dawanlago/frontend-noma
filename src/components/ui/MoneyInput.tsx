@@ -7,6 +7,10 @@ interface MoneyInputProps {
   onChange: (value: string) => void;
   placeholder?: string;
   required?: boolean;
+  /** "lg": campo grande (valor principal de um formulário). */
+  size?: "md" | "lg";
+  autoFocus?: boolean;
+  ariaLabel?: string;
 }
 
 export default function MoneyInput({
@@ -14,6 +18,9 @@ export default function MoneyInput({
   onChange,
   placeholder = "0,00",
   required,
+  size = "md",
+  autoFocus,
+  ariaLabel,
 }: MoneyInputProps) {
   return (
     <TextField
@@ -24,6 +31,7 @@ export default function MoneyInput({
       placeholder={placeholder}
       inputMode="numeric"
       autoComplete="off"
+      autoFocus={autoFocus}
       onChange={(event) => {
         const digits = event.target.value.replace(/\D/g, "").slice(0, 13);
         onChange(digits ? maskCurrencyBRL(digits) : "");
@@ -31,7 +39,9 @@ export default function MoneyInput({
       slotProps={{
         input: {
           startAdornment: <InputAdornment position="start">R$</InputAdornment>,
+          ...(size === "lg" ? { sx: { fontSize: 24, fontWeight: 600, fontVariantNumeric: "tabular-nums", py: 0.75 } } : {}),
         },
+        htmlInput: ariaLabel ? { "aria-label": ariaLabel } : undefined,
       }}
     />
   );

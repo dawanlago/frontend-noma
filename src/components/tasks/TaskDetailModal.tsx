@@ -13,6 +13,7 @@ import { resources } from "@/lib/resources";
 import { tasksApi, type TaskPayload } from "@/lib/tasks";
 import type { Task, User } from "@/types";
 import { formatDateTime, todayISO } from "@/utils/format";
+import TaskSteps from "./TaskSteps";
 import UserMultiSelect from "./UserMultiSelect";
 
 export const DURATION_OPTIONS = [15, 30, 45, 60, 90, 120, 180, 240].map((minutes) => ({
@@ -297,6 +298,15 @@ export default function TaskDetailModal({ taskId, initial, onClose, onChanged, o
             />
             <p className="mt-1 text-[11px] text-charcoal/45">Salva ao sair do campo.</p>
           </div>
+
+          <TaskSteps
+            task={task}
+            title={isDemand ? "Etapas da demanda" : "Etapas"}
+            onChange={(saved) => {
+              setTask((current) => (current ? { ...current, steps: saved.steps } : current));
+              onChanged?.(saved);
+            }}
+          />
 
           {error ? <p className="rounded-lg border border-burgundy/20 bg-burgundy/[0.06] px-3 py-2 text-sm text-burgundy">{error}</p> : null}
 

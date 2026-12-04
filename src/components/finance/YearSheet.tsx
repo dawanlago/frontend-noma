@@ -4,6 +4,7 @@ import Select from "@/components/ui/Select";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import { MONTH_NAMES } from "@/lib/constants";
+import { entryTotal } from "@/lib/finance/lateCharge";
 import { buildSheet, isRealized, type SheetMode } from "@/lib/finance/sheet";
 import { ENTRY_STATUS_LABELS, entryStatusKind } from "@/lib/finance/model";
 import { resources } from "@/lib/resources";
@@ -72,7 +73,8 @@ export default function YearSheet({ year, ownerId, cashbox = "", onEdit, onImpor
     });
   }, [entries, mode, type, category, status, month, search, today]);
 
-  const filteredTotal = filtered.reduce((total, entry) => total + (entry.type === "income" ? entry.value : -entry.value), 0);
+  // Mesmo valor dos totais do financeiro (com juros e já sem a taxa do cartão).
+  const filteredTotal = filtered.reduce((total, entry) => total + (entry.type === "income" ? entryTotal(entry) : -entryTotal(entry)), 0);
 
   function exportSheet() {
     const header = ["Categoria", ...MONTHS, "Total"].map(csvCell).join(";");
@@ -213,7 +215,7 @@ export default function YearSheet({ year, ownerId, cashbox = "", onEdit, onImpor
       </section>
 
       <section id="lancamentos-do-ano" className="card overflow-hidden">
-        <div className="space-y-3 border-b border-charcoal/[0.06] p-5">
+        <div className="space-y-3 border-b border-charcoal/[0.06] px-4 py-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-charcoal">Lançamentos de {year}</h2>
             <div className="flex flex-wrap items-center gap-2">
@@ -223,34 +225,35 @@ export default function YearSheet({ year, ownerId, cashbox = "", onEdit, onImpor
                 </button>
               ) : null}
               <button type="button" className="btn-secondary !py-1.5" onClick={exportEntries} disabled={!filtered.length}>
-                Exportar lançamentos (CSV)
+                <span className="sm:hidden">Exportar CSV</span>
+                <span className="hidden sm:inline">Exportar lançamentos (CSV)</span>
               </button>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,1fr)_150px_220px_150px_140px]">
             <label className="relative col-span-2 block lg:col-span-1">
               <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal/40" />
-              <input className="input-search pl-9" placeholder="Buscar descrição ou cliente" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <input className="input-search pl-9" placeholder="Buscar lançamento" value={search} onChange={(e) => setSearch(e.target.value)} />
             </label>
             <Select
               value={type}
-              placeholder="Entradas e despesas"
+              placeholder="Todos os tipos"
               onChange={(value) => {
                 setType(value as "" | TransactionType);
                 setCategory("");
               }}
               options={[
-                { value: "", label: "Entradas e despesas" },
+                { value: "", label: "Todos os tipos" },
                 { value: "income", label: "Entradas" },
                 { value: "expense", label: "Despesas" },
               ]}
             />
-            <Select value={category} onChange={setCategory} placeholder="Todas as categorias" options={[{ value: "", label: "Todas as categorias" }, ...categoryOptions]} />
+            <Select value={category} onChange={setCategory} placeholder="Categorias" options={[{ value: "", label: "Categorias" }, ...categoryOptions]} />
             <Select
               value={status}
               onChange={setStatus}
-              placeholder="Todos os status"
-              options={[{ value: "", label: "Todos os status" }, ...Object.entries(ENTRY_STATUS_LABELS).map(([value, label]) => ({ value, label }))]}
+              placeholder="Todo status"
+              options={[{ value: "", label: "Todo status" }, ...Object.entries(ENTRY_STATUS_LABELS).map(([value, label]) => ({ value, label }))]}
             />
             <Select
               value={month}
@@ -263,7 +266,35 @@ export default function YearSheet({ year, ownerId, cashbox = "", onEdit, onImpor
             {filtered.length} lançamento(s) · saldo {formatCurrencyBRL(filteredTotal)}
           </p>
         </div>
-        <div className="overflow-x-auto [scrollbar-width:thin]">
+        {/* Celular: lista (data, descrição, categoria e valor alinhados), sem rolar de lado. */}
+        <ul className="divide-y divide-charcoal/[0.06] sm:hidden">
+          {filtered.length === 0 ? (
+            <li className="px-4 py-10 text-center text-sm text-charcoal/50">Nenhum lançamento neste filtro.</li>
+          ) : (
+            filtered.map((entry) => (
+              <li key={entry._id}>
+                <button type="button" className="grid w-full gap-0.5 px-4 py-3 text-left transition hover:bg-beige/60" onClick={() => onEdit(entry)}>
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 truncate text-sm font-medium text-charcoal">{entry.description}</span>
+                    <span
+                      data-money
+                      className={`shrink-0 text-sm font-semibold tabular-nums ${entry.type === "expense" ? "text-burgundy" : "text-charcoal"}`}
+                    >
+                      {entry.type === "expense" ? "- " : ""}
+                      {formatCurrencyBRL(entryTotal(entry))}
+                    </span>
+                  </span>
+                  <span className="truncate text-xs text-charcoal/55">
+                    {[formatDateOnly(entry.date), categoryLabel(entry.type, entry.category), entry.client, ENTRY_STATUS_LABELS[entryStatusKind(entry, today)]]
+                      .filter(Boolean)
+                      .join(" • ")}
+                  </span>
+                </button>
+              </li>
+            ))
+          )}
+        </ul>
+        <div className="hidden overflow-x-auto [scrollbar-width:thin] sm:block">
           <table className="data-table min-w-[640px] text-sm sm:min-w-[900px]">
             <thead>
               <tr>
@@ -292,7 +323,7 @@ export default function YearSheet({ year, ownerId, cashbox = "", onEdit, onImpor
                     <td className="px-4 py-2.5 text-charcoal/70">{ENTRY_STATUS_LABELS[entryStatusKind(entry, today)]}</td>
                     <td className={`px-4 py-2.5 text-right font-semibold tabular-nums ${entry.type === "expense" ? "text-burgundy" : "text-charcoal"}`}>
                       {entry.type === "expense" ? "- " : ""}
-                      {formatCurrencyBRL(entry.value)}
+                      {formatCurrencyBRL(entryTotal(entry))}
                     </td>
                   </tr>
                 ))

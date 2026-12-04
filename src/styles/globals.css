@@ -78,6 +78,43 @@ body {
   }
 }
 
+/* Campos de data/hora: no iPhone o campo nativo ignora a largura, fica mais largo que os outros
+   e estoura o cartão ("Prazo de entrega"). Sem a aparência nativa ele segue a largura do
+   container, alinha o texto à esquerda e mantém a altura dos demais campos; no computador o
+   ícone do calendário continua visível. */
+input[type="date"],
+input[type="datetime-local"],
+input[type="time"],
+input[type="month"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: calc(1.5em + 1rem + 2px);
+  line-height: 1.5;
+  text-align: left;
+}
+
+input[type="date"]::-webkit-date-and-time-value,
+input[type="datetime-local"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value,
+input[type="month"]::-webkit-date-and-time-value {
+  text-align: left;
+  margin: 0;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator,
+input[type="month"]::-webkit-calendar-picker-indicator {
+  display: block;
+  margin-left: auto;
+  cursor: pointer;
+  opacity: 0.6;
+}
+
 @layer components {
   .btn-primary,
   .btn-gold {

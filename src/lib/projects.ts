@@ -63,6 +63,30 @@ export function contractMonth(startDate: string, months: number, today: string) 
   return elapsed >= months ? null : elapsed + 1;
 }
 
+function brDate(iso: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : "";
+}
+
+/** Fim do contrato/projeto: o calculado pelo servidor ou início + duração. */
+export function contractEnd(project: Pick<Project, "startDate" | "durationValue" | "durationUnit" | "endDate">) {
+  return project.endDate || computeEndDate(project.startDate, project.durationValue || 0, project.durationUnit || "meses");
+}
+
+/**
+ * Duração do contrato no lugar da antiga "Entrega":
+ * recorrente → "Contrato: 3 meses · até 04/03/2027"; único → "Projeto único · 30 dias · até 10/01/2027".
+ * Sem duração, o único mostra o prazo final (se houver).
+ */
+export function contractLabel(project: Pick<Project, "kind" | "startDate" | "durationValue" | "durationUnit" | "endDate" | "dueDate">) {
+  const duration = durationLabel(project.durationValue, project.durationUnit || "meses");
+  const end = duration ? brDate(contractEnd(project)) : "";
+  const until = end ? ` · até ${end}` : "";
+  if (project.kind === "recorrente") return `Contrato: ${duration || "sem duração"}${until}`;
+  if (duration) return `Projeto único · ${duration}${until}`;
+  return project.dueDate ? `Projeto único · prazo final ${brDate(project.dueDate)}` : "Projeto único";
+}
+
 export interface ProjectPhase {
   _id?: string;
   name: string;

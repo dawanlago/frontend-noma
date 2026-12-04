@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -216,6 +216,15 @@ export default function LeadDashboardPage() {
       .catch(() => setContact(null));
   }, [lead?.contactId]);
 
+  // Celular: a faixa de etapas rola de lado; deixa a etapa atual à vista (sem mexer na rolagem da página).
+  const stagesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = stagesRef.current;
+    const active = strip?.querySelector<HTMLElement>("[data-active-stage]");
+    if (!strip || !active || strip.scrollWidth <= strip.clientWidth) return;
+    strip.scrollLeft = active.offsetLeft - strip.clientWidth / 2 + active.clientWidth / 2;
+  }, [lead?.stageId, funnels]);
+
   if (error) {
     return (
       <div className="card p-6">
@@ -304,7 +313,7 @@ export default function LeadDashboardPage() {
         </Link>
         <div className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
-            <h1 className="text-3xl font-semibold tracking-tight text-charcoal">{lead.name}</h1>
+            <h1 className="break-words text-[26px] font-semibold leading-tight tracking-tight text-charcoal sm:text-3xl">{lead.name}</h1>
             <p className="mt-1 text-sm text-charcoal/60">
               {lead.contactId ? (
                 <Link href={`/contatos/${lead.contactId}`} className="font-medium text-tan hover:underline">
@@ -393,12 +402,12 @@ export default function LeadDashboardPage() {
       {notice ? <p className="mb-4 rounded-lg border border-burgundy/20 bg-burgundy/[0.06] px-4 py-3 text-sm text-burgundy">{notice}</p> : null}
 
       {funnel ? (
-        <div className="-mx-4 mb-6 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <div ref={stagesRef} className="relative -mx-3 mb-6 overflow-x-auto px-3 sm:mx-0 sm:px-0">
           <ol className="flex min-w-max gap-1.5">
             {funnel.stages.map((item) => {
               const active = item._id === lead.stageId;
               return (
-                <li key={item._id}>
+                <li key={item._id} data-active-stage={active || undefined}>
                   <button
                     type="button"
                     disabled={active}
@@ -481,7 +490,8 @@ export default function LeadDashboardPage() {
           </Section>
         </div>
 
-        <aside className="space-y-6 self-start">
+        {/* No celular o resumo (valor, próxima ação, contato) vem antes dos pareceres e do histórico. */}
+        <aside className="space-y-6 self-start max-lg:order-first">
           <Section title="Resumo" actions={<HideValuesToggle />}>
             <p data-money className="text-3xl font-semibold tracking-tight text-charcoal">{formatCurrencyBRL(lead.value || 0)}</p>
             {lead.valueSetAt ? <p className="mt-1 text-xs text-charcoal/50">Valor lançado em {formatDateTime(lead.valueSetAt)}</p> : null}

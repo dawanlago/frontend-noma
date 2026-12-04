@@ -14,12 +14,7 @@ export function budgetSummaryText(data: BudgetData, result: BudgetResult, extras
 
   if (!hidden.has("production")) {
     lines.push(
-      `Produção: ${formatQuantity(data.days, "diária")} × ${formatCurrencyBRL(data.dailyRate)} = ${formatCurrencyBRL(result.productionCost)}`,
-    );
-  }
-  if (!hidden.has("postProduction")) {
-    lines.push(
-      `Pós-produção: ${formatQuantity(data.videos, "vídeo")} × ${hours(data.editHoursPerVideo)} × ${formatCurrencyBRL(data.editHourlyRate)} = ${formatCurrencyBRL(result.postProductionCost)}`,
+      `Pré-produção: ${formatQuantity(data.days, "diária")} × ${formatCurrencyBRL(data.dailyRate)} = ${formatCurrencyBRL(result.productionCost)}`,
     );
   }
   const items = data.items.filter((item) => item.name.trim() || itemTotal(item) > 0);
@@ -30,6 +25,11 @@ export function budgetSummaryText(data: BudgetData, result: BudgetResult, extras
         `- ${item.name.trim() || "Item"}: ${formatQuantity(item.quantity, item.unit)} × ${formatCurrencyBRL(item.unitValue)} = ${formatCurrencyBRL(itemTotal(item))}`,
       );
     });
+  }
+  if (!hidden.has("postProduction")) {
+    lines.push(
+      `Pós-produção: ${formatQuantity(data.videos, "vídeo")} × ${hours(data.editHoursPerVideo)} × ${formatCurrencyBRL(data.editHourlyRate)} = ${formatCurrencyBRL(result.postProductionCost)}`,
+    );
   }
 
   lines.push(

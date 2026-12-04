@@ -37,10 +37,7 @@ export default function BudgetResultPanel({ data, result, onUseValue }: BudgetRe
   const [copied, setCopied] = useState(false);
   const breakdown: { key: string; label: string; hint?: string; value: string }[] = [];
   if (!hidden.has("production")) {
-    breakdown.push({ key: "production", label: "Produção", value: formatCurrencyBRL(result.productionCost) });
-  }
-  if (!hidden.has("postProduction")) {
-    breakdown.push({ key: "post", label: "Pós-produção", value: formatCurrencyBRL(result.postProductionCost) });
+    breakdown.push({ key: "production", label: "Pré-produção", value: formatCurrencyBRL(result.productionCost) });
   }
   // Cada profissional/custo aparece em uma linha própria.
   data.items.forEach((item) => {
@@ -51,6 +48,9 @@ export default function BudgetResultPanel({ data, result, onUseValue }: BudgetRe
       value: formatCurrencyBRL(itemTotal(item)),
     });
   });
+  if (!hidden.has("postProduction")) {
+    breakdown.push({ key: "post", label: "Pós-produção", value: formatCurrencyBRL(result.postProductionCost) });
+  }
   breakdown.push(
     { key: "operational", label: `Operacionais (${operationalPercent}%)`, value: formatCurrencyBRL(result.operationalCost) },
     { key: "hours", label: "Horas totais", value: formatHours(result.totalHours) },

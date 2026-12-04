@@ -8,9 +8,19 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { leadDiscount } from "@/lib/crm/metrics";
 import { apiError } from "@/lib/errors";
-import { splitInstallments } from "@/lib/finance/model";
+import { CardBreakdownCard, CardFeeInput, CardReceiveChoice } from "@/components/finance/CardSaleFields";
+import {
+  cardBreakdown,
+  computeCardFee,
+  formatPercent,
+  isCardPayment,
+  parsePercent,
+  rememberedRate,
+  type CardFeeMode,
+} from "@/lib/finance/cardFee";
+import { addMonths, splitInstallments } from "@/lib/finance/model";
 import { resources } from "@/lib/resources";
-import type { FinanceEntry, Lead } from "@/types";
+import type { CardFeeMemory, CardReceive, FinanceEntry, Lead } from "@/types";
 import { formatCurrencyBRL, formatDateOnly, maskCurrencyBRL, parseCurrencyBRL, todayISO } from "@/utils/format";
 
 interface WonNoticeProps {
@@ -74,6 +84,12 @@ export default function WonNotice({ lead, onClose, mode = "won", onLaunched, onL
   const [bank, setBank] = useState("");
   const [notes, setNotes] = useState("");
   const [firstReceived, setFirstReceived] = useState(false);
+  /** Venda no cartão: taxa (% ou R$), como recebe e as taxas lembradas. */
+  const [feeMode, setFeeMode] = useState<CardFeeMode>("percent");
+  const [fee, setFee] = useState("");
+  const [feeTouched, setFeeTouched] = useState(false);
+  const [receive, setReceive] = useState<CardReceive>("installments");
+  const [cardFees, setCardFees] = useState<CardFeeMemory[]>([]);
   const [existing, setExisting] = useState<FinanceEntry[]>([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -90,9 +106,16 @@ export default function WonNotice({ lead, onClose, mode = "won", onLaunched, onL
     setBank("");
     setNotes("");
     setFirstReceived(false);
+    setFeeMode("percent");
+    setFee("");
+    setFeeTouched(false);
+    setReceive("installments");
     setError("");
     setExisting([]);
-    if (canLaunch) void resources.finance.leadEntries(lead._id).then(setExisting).catch(() => undefined);
+    if (canLaunch) {
+      void resources.finance.leadEntries(lead._id).then(setExisting).catch(() => undefined);
+      void resources.finance.cardFees().then(setCardFees).catch(() => setCardFees([]));
+    }
     // Só reinicia ao abrir para outra negociação.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lead?._id]);
@@ -107,9 +130,27 @@ export default function WonNotice({ lead, onClose, mode = "won", onLaunched, onL
     );
   }, [total, count, firstDate]);
 
+  const isCard = isCardPayment(payment);
+  const countNumber = Number(count) || 1;
+  const anticipation = isCard && countNumber > 1 && receive === "anticipation";
+  const effectiveReceive: CardReceive = countNumber > 1 ? receive : "installments";
+
+  // Pré-preenche a última taxa usada para esta forma de pagamento/parcelas.
+  useEffect(() => {
+    if (!lead || !isCard || feeTouched) return;
+    const rate = rememberedRate(cardFees, payment, effectiveReceive, countNumber);
+    setFeeMode("percent");
+    setFee(rate ? formatPercent(rate) : "");
+  }, [lead, isCard, feeTouched, cardFees, payment, effectiveReceive, countNumber]);
+
   const parcelSum = useMemo(() => parcels.reduce((sum, item) => sum + parseCurrencyBRL(item.value), 0), [parcels]);
   const existingTotal = existing.reduce((sum, entry) => sum + entry.value, 0);
   const mismatch = Math.abs(parcelSum - parseCurrencyBRL(total)) >= 0.01;
+  // Antecipação: uma entrada só, com o valor cheio; parcelado: soma das parcelas.
+  const saleGross = anticipation ? parseCurrencyBRL(total) : parcelSum;
+  const breakdown = isCard
+    ? cardBreakdown(saleGross, computeCardFee(saleGross, feeMode, feeMode === "percent" ? parsePercent(fee) : parseCurrencyBRL(fee)), countNumber, anticipation)
+    : null;
 
   function updateParcel(index: number, patch: Partial<Parcel>) {
     setParcels((current) => current.map((item, i) => (i === index ? { ...item, ...patch } : item)));
@@ -136,7 +177,8 @@ export default function WonNotice({ lead, onClose, mode = "won", onLaunched, onL
   async function launch() {
     if (!lead) return;
     void saveClosing();
-    if (parcels.some((item) => parseCurrencyBRL(item.value) <= 0 || !item.date)) {
+    const toLaunch = anticipation ? [{ value: parseCurrencyBRL(total), date: firstDate }] : parcels.map((item) => ({ value: parseCurrencyBRL(item.value), date: item.date }));
+    if (toLaunch.some((item) => item.value <= 0 || !item.date)) {
       setError("Informe valor e data de cada parcela.");
       return;
     }
@@ -155,7 +197,14 @@ export default function WonNotice({ lead, onClose, mode = "won", onLaunched, onL
         contactId: lead.contactId || "",
         companyId: lead.companyId || "",
         firstReceived,
-        installments: parcels.map((item) => ({ value: parseCurrencyBRL(item.value), date: item.date })),
+        installments: toLaunch,
+        ...(breakdown
+          ? {
+              cardFee: breakdown.fee,
+              cardFeeRate: breakdown.rate,
+              ...(countNumber > 1 ? { cardPlan: { receive: effectiveReceive, installments: countNumber } } : {}),
+            }
+          : {}),
       });
       onLaunched?.(saved);
       onClose();
@@ -209,7 +258,7 @@ export default function WonNotice({ lead, onClose, mode = "won", onLaunched, onL
             {mode === "won" ? "Não lançar agora" : "Cancelar"}
           </button>
           <button type="button" className="btn-primary" onClick={() => void launch()} disabled={saving || !parcels.length}>
-            {saving ? "Lançando..." : `Lançar ${parcels.length > 1 ? `${parcels.length} parcelas` : "entrada"}`}
+            {saving ? "Lançando..." : `Lançar ${parcels.length > 1 && !anticipation ? `${parcels.length} parcelas` : "entrada"}`}
           </button>
         </>
       }
@@ -234,12 +283,14 @@ export default function WonNotice({ lead, onClose, mode = "won", onLaunched, onL
           <Field label="Parcelas">
             <Select value={count} onChange={setCount} options={COUNT_OPTIONS} />
           </Field>
-          <Field label={Number(count) > 1 ? "1º vencimento" : "Data"}>
+          <Field label={Number(count) > 1 && !anticipation ? "1º vencimento" : anticipation ? "Data do recebimento" : "Data"}>
             <input type="date" className="input-search" value={firstDate} onChange={(event) => setFirstDate(event.target.value)} />
           </Field>
         </div>
 
-        {parcels.length > 1 ? (
+        {isCard && countNumber > 1 ? <CardReceiveChoice value={receive} onChange={setReceive} /> : null}
+
+        {parcels.length > 1 && !anticipation ? (
           <div className="rounded-xl border border-charcoal/10">
             <div className="max-h-64 divide-y divide-charcoal/5 overflow-y-auto">
               {parcels.map((parcel, index) => (
@@ -269,6 +320,29 @@ export default function WonNotice({ lead, onClose, mode = "won", onLaunched, onL
           <Field label="Forma de pagamento">
             <OptionSelect list="paymentMethod" value={payment} onChange={setPayment} />
           </Field>
+          {isCard ? (
+            <CardFeeInput
+              label={anticipation ? "Taxa da antecipação" : "Taxa do cartão"}
+              hint={anticipation ? "Valor único descontado (MDR + antecipação)." : "MDR / juros da maquininha. É descontada do valor."}
+              mode={feeMode}
+              value={fee}
+              breakdown={breakdown}
+              onChange={({ mode, value }) => {
+                setFeeTouched(true);
+                setFeeMode(mode);
+                setFee(value);
+              }}
+            />
+          ) : null}
+          {breakdown && saleGross > 0 ? (
+            <div className="sm:col-span-2">
+              <CardBreakdownCard
+                breakdown={breakdown}
+                firstDate={firstDate}
+                lastDate={countNumber > 1 ? parcels[parcels.length - 1]?.date || addMonths(firstDate, countNumber - 1) : undefined}
+              />
+            </div>
+          ) : null}
           <Field label="Tipo de receita">
             <OptionSelect list="incomeCategory" value={category} onChange={setCategory} />
           </Field>
@@ -290,7 +364,7 @@ export default function WonNotice({ lead, onClose, mode = "won", onLaunched, onL
 
         <label className="flex cursor-pointer items-center gap-3 text-sm text-charcoal">
           <input type="checkbox" className="h-4 w-4" checked={firstReceived} onChange={(event) => setFirstReceived(event.target.checked)} />
-          {parcels.length > 1
+          {parcels.length > 1 && !anticipation
             ? `A 1ª parcela (${formatDateOnly(parcels[0]?.date || firstDate)}) já foi recebida`
             : "Este valor já foi recebido"}
         </label>

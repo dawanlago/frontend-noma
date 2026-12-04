@@ -1,14 +1,8 @@
 import { useMemo } from "react";
 import { LEAD_TEMPERATURES } from "@/lib/constants";
-import type { Funnel, Lead, LeadTemperature } from "@/types";
+import type { Funnel, Lead } from "@/types";
 import { formatCurrencyBRL } from "@/utils/format";
-
-/** Cor da barra de cada termômetro (mesmas famílias dos selos de Frio / Morno / Quente). */
-const BAR_TONE: Record<LeadTemperature, string> = {
-  hot: "bg-burgundy",
-  warm: "bg-gold",
-  cold: "bg-sky-400",
-};
+import { TEMPERATURE_DOT as BAR_TONE } from "./Temperature";
 
 interface OnTableSummaryProps {
   /** Todas as negociações carregadas (todos os funis; só as do usuário filtrado, se houver). */
@@ -18,6 +12,8 @@ interface OnTableSummaryProps {
   /** Nome do usuário filtrado (o total passa a ser só dele). */
   ownerName?: string;
   onPickFunnel: (funnelId: string) => void;
+  /** Classes extras da seção (ex.: sem margem quando vai dentro do "Resumo" do celular). */
+  className?: string;
 }
 
 const plural = (count: number, one: string, many: string) =>
@@ -33,6 +29,7 @@ export default function OnTableSummary({
   currentFunnelId,
   ownerName,
   onPickFunnel,
+  className = "mb-6",
 }: OnTableSummaryProps) {
   const summary = useMemo(() => {
     const open = leads.filter((lead) => lead.status === "open");
@@ -70,7 +67,7 @@ export default function OnTableSummary({
   return (
     <section
       aria-label="Na mesa: negociações em aberto em todos os funis"
-      className={`panel-glass mb-6 grid gap-4 p-4 sm:p-5 lg:gap-6 ${
+      className={`panel-glass ${className} grid gap-4 p-4 sm:p-5 lg:gap-6 ${
         showFunnels
           ? "lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,17rem)]"
           : "lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]"

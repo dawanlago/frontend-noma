@@ -4,7 +4,9 @@ import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { HiOutlineArrowLeft, HiOutlineLink, HiOutlinePaperClip, HiOutlineXMark } from "react-icons/hi2";
+import ChecklistTemplates, { loadChecklistTemplates, suggestedTemplate } from "@/components/notes/ChecklistTemplates";
 import NoteDemandsPanel from "@/components/notes/NoteDemandsPanel";
+import ParecerDemands from "@/components/notes/ParecerDemands";
 import { PillOption, SpaceModal, Toggle, peopleLabel } from "@/components/notes/noteUi";
 import Select from "@/components/ui/Select";
 import { confirmDialog } from "@/components/ui/DialogHost";
@@ -12,10 +14,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspaceMode } from "@/contexts/WorkspaceModeContext";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import { apiError } from "@/lib/errors";
+import { applyChecklistTick, applyMentionTick, checklistLinkLabel, setTaskDone, setTaskStepDone } from "@/lib/noteMentions";
 import { projectsApi } from "@/lib/projects";
 import { resources } from "@/lib/resources";
 import { uploadToCloudinary } from "@/lib/upload";
-import type { Note, NoteAttachment, NoteChecklistItem, NoteKind, NoteLinks, NotePermission, NoteSpace } from "@/types";
+import type { Note, NoteAttachment, NoteChecklistItem, NoteKind, NoteLinks, NoteMention, NotePermission, NoteSpace } from "@/types";
 import { formatDateTime } from "@/utils/format";
 
 /*
@@ -45,16 +48,10 @@ interface Draft {
 }
 type Changes = Partial<Omit<Draft, "spaceId">> & { spaceId?: string | null };
 type SaveState = "idle" | "pending" | "saving" | "saved";
-type LinkKey = keyof NoteLinks;
+type LinkKey = Exclude<keyof NoteLinks, "taskIds">;
 type LinkLabels = Partial<Record<LinkKey, string>>;
 
 const EMPTY_REVIEW: Review = { result: "", steps: "", nextStep: "" };
-
-/** Sugestões de checklist ao virar parecer (a pessoa remove ou acrescenta à vontade). */
-const CHECKLIST_TEMPLATES: Record<"producao" | "comercial", string[]> = {
-  producao: ["Áudio limpo e sem ruído", "Cortes e ritmo coerentes", "Legendas sem erro", "Identidade visual respeitada", "Formato e duração conforme briefing"],
-  comercial: ["Fit com o perfil de cliente", "Orçamento compatível", "Decisor identificado", "Prazo definido", "Próximo passo combinado"],
-};
 
 const LINK_TYPES: { key: LinkKey; label: string }[] = [
   { key: "projectId", label: "Projeto" },
@@ -86,9 +83,68 @@ function labelsFrom(note: Note): LinkLabels {
 
 /** Vale criar a nota nova? (só trocar o tipo ou o espaço não cria um rascunho vazio). */
 const worthCreating = (draft: Draft) =>
-  Boolean(draft.title.trim() || draft.content.trim() || draft.attachments.length || Object.values(draft.links).some(Boolean));
+  Boolean(
+    draft.title.trim() ||
+      draft.content.trim() ||
+      draft.attachments.length ||
+      Object.entries(draft.links).some(([key, value]) => (key === "taskIds" ? Array.isArray(value) && value.length > 0 : Boolean(value))),
+  );
 
 const wordCount = (markdown: string) => (markdown.replace(/[#>*_`~[\]()-]/g, " ").match(/[\p{L}\p{N}]+/gu) || []).length;
+
+/** Ligar um item do checklist a uma demanda mencionada (inteira) ou a uma etapa dela. */
+function ItemLinkMenu({ item, mentions, onPick }: { item: NoteChecklistItem; mentions: NoteMention[]; onPick: (taskId?: string, stepId?: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  const options = mentions.filter((mention) => mention.accessible);
+  if (!options.length && !item.taskId) return null;
+  const pick = (taskId?: string, stepId?: string) => {
+    setOpen(false);
+    onPick(taskId, stepId);
+  };
+  const row = (active: boolean) => `flex w-full items-center rounded-lg px-3 py-1.5 text-left text-[12.5px] hover:bg-charcoal/[0.05] ${active ? "font-semibold text-tan" : "text-charcoal"}`;
+  return (
+    <div className="relative shrink-0" ref={ref}>
+      <button
+        type="button"
+        className={`rounded-md p-1 transition ${item.taskId ? "text-tan" : "text-charcoal/35 hover:text-tan"}`}
+        aria-label={`Ligar "${item.text}" a uma demanda`}
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <HiOutlineLink className="h-4 w-4" />
+      </button>
+      {open ? (
+        <div className="absolute right-0 top-full z-30 mt-1 max-h-72 w-64 max-w-[80vw] overflow-y-auto rounded-xl border border-charcoal/10 bg-surface p-1 shadow-soft">
+          <p className="px-3 pb-1 pt-1.5 text-[11px] text-charcoal/45">Marcar este item marca na demanda:</p>
+          <button type="button" className={row(!item.taskId)} onClick={() => pick()}>
+            Sem vínculo
+          </button>
+          {options.map((mention) => (
+            <div key={mention._id} className="mt-1 border-t border-charcoal/[0.06] pt-1">
+              <button type="button" className={row(item.taskId === mention._id && !item.stepId)} onClick={() => pick(mention._id)}>
+                <span className="truncate">{mention.title} (concluir demanda)</span>
+              </button>
+              {mention.steps.map((step) => (
+                <button key={step._id} type="button" className={`${row(item.taskId === mention._id && item.stepId === step._id)} pl-6`} onClick={() => pick(mention._id, step._id)}>
+                  <span className="truncate">› {step.text}</span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 function SectionCard({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -122,6 +178,10 @@ export default function NotePage() {
   const [attachInput, setAttachInput] = useState("");
   const [uploading, setUploading] = useState(false);
   const [linkLabels, setLinkLabels] = useState<LinkLabels>({});
+  /** Demandas mencionadas (com as etapas atuais). */
+  const [mentions, setMentions] = useState<NoteMention[]>([]);
+  const mentionsRef = useRef(mentions);
+  mentionsRef.current = mentions;
   const [shareUserId, setShareUserId] = useState("");
   const [sharePermission, setSharePermission] = useState<NotePermission>("view");
 
@@ -170,6 +230,7 @@ export default function NotePage() {
         setNote(loaded);
         setDraft(draftFrom(loaded));
         setLinkLabels(labelsFrom(loaded));
+        setMentions(loaded.mentions || []);
         setDetailsOpen(Boolean(loaded.review && (loaded.review.result || loaded.review.steps || loaded.review.nextStep)));
         setEditorKey((current) => current + 1);
       })
@@ -189,7 +250,7 @@ export default function NotePage() {
     const mine = spaces.filter((space) => space.isMember || space.canManage);
     const spaceId = mine.find((space) => space._id === wanted)?._id || mine.find((space) => space.mode === mode)?._id || mine[0]?._id || "";
     setDraft((current) => ({ ...current, spaceId }));
-    if (router.query.tipo === "parecer") changeKind("parecer", spaceId);
+    if (router.query.tipo === "parecer") void changeKind("parecer", spaceId);
   }, [routeId, router.isReady, spaces]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- Salvamento automático ---------- */
@@ -212,6 +273,7 @@ export default function NotePage() {
           const created = await resources.notes.create({ ...full, spaceId: full.spaceId || undefined, shared: Boolean(full.spaceId) && full.shared });
           noteRef.current = created;
           setNote(created);
+          if (created.mentions) setMentions(created.mentions);
           setCreatedHere(true);
           setSaveState(pendingRef.current ? "pending" : "saved");
           void router.replace(`/anotacoes/${created._id}`, undefined, { shallow: true });
@@ -224,6 +286,8 @@ export default function NotePage() {
         const saved = await resources.notes.update(current._id, payload as Partial<Note>);
         noteRef.current = { ...current, ...saved };
         setNote(noteRef.current);
+        // Menções mudaram: a resposta traz as etapas atuais de cada demanda.
+        if ("links" in job && saved.mentions) setMentions(saved.mentions);
         setSaveState(pendingRef.current ? "pending" : "saved");
       } catch (err) {
         const response = (err as { response?: { status?: number; data?: { data?: Note | null } } }).response;
@@ -269,6 +333,7 @@ export default function NotePage() {
       setNote(server);
       setDraft(draftFrom(server));
       setLinkLabels(labelsFrom(server));
+      setMentions(server.mentions || []);
     }
     setConflict(false);
     setSaveState("idle");
@@ -277,11 +342,13 @@ export default function NotePage() {
 
   /* ---------- Classificação ---------- */
 
-  function changeKind(kind: NoteKind, spaceId = draftRef.current.spaceId) {
+  /** Virar parecer com o checklist vazio: carrega o modelo do espaço (ou o padrão da área). */
+  async function changeKind(kind: NoteKind, spaceId = draftRef.current.spaceId) {
     const changes: Partial<Draft> = { kind };
     if (kind === "parecer" && !draftRef.current.checklist.length) {
       const spaceMode = spaces.find((space) => space._id === spaceId)?.mode || mode;
-      changes.checklist = CHECKLIST_TEMPLATES[spaceMode].map((text) => ({ text, done: false }));
+      const template = suggestedTemplate(await loadChecklistTemplates(), spaceId, spaceMode);
+      if (template && !draftRef.current.checklist.length) changes.checklist = template.items.map((text) => ({ text, done: false }));
     }
     change(changes, true);
   }
@@ -297,6 +364,60 @@ export default function NotePage() {
 
   function setChecklist(checklist: NoteChecklistItem[]) {
     change({ checklist }, true);
+  }
+
+  /* ---------- Demandas mencionadas ---------- */
+
+  function setTaskIds(taskIds: string[]) {
+    const links = { ...draftRef.current.links, taskIds };
+    change({ links }, true);
+  }
+
+  function addMention(mention: NoteMention) {
+    setMentions((current) => [...current.filter((item) => item._id !== mention._id), mention]);
+    setTaskIds([...new Set([...(draftRef.current.links.taskIds || []), mention._id])]);
+  }
+
+  function removeMention(taskId: string) {
+    setMentions((current) => current.filter((item) => item._id !== taskId));
+    const checklist = draftRef.current.checklist.map((item) => (item.taskId === taskId ? { ...item, taskId: undefined, stepId: undefined } : item));
+    const links = { ...draftRef.current.links, taskIds: (draftRef.current.links.taskIds || []).filter((id) => id !== taskId) };
+    change({ links, checklist }, true);
+  }
+
+  /** Marca a etapa (ou a demanda) na demanda e acompanha nos itens do checklist ligados a ela. */
+  async function tickDemand(taskId: string, stepId: string | undefined, done: boolean) {
+    if (stepId) await setTaskStepDone(taskId, stepId, done);
+    else await setTaskDone(taskId, done);
+    setMentions((current) => applyMentionTick(current, taskId, stepId, done));
+    const checklist = applyChecklistTick(draftRef.current.checklist, taskId, stepId, done);
+    if (checklist.some((item, index) => item.done !== draftRef.current.checklist[index]?.done)) change({ checklist }, true);
+  }
+
+  /** Marcar um item do checklist; ligado a uma demanda/etapa, marca lá também. */
+  async function toggleItem(index: number) {
+    const item = draftRef.current.checklist[index];
+    if (!item) return;
+    const done = !item.done;
+    const mention = item.taskId ? mentionsRef.current.find((entry) => entry._id === item.taskId && entry.accessible) : undefined;
+    if (item.taskId && mention) {
+      setError("");
+      try {
+        await tickDemand(item.taskId, item.stepId, done);
+      } catch (err) {
+        setError(apiError(err, "Não foi possível marcar na demanda."));
+        return;
+      }
+    }
+    setChecklist(draftRef.current.checklist.map((entry, i) => (i === index ? { ...entry, done } : entry)));
+  }
+
+  function linkItem(index: number, taskId?: string, stepId?: string) {
+    const mention = mentionsRef.current.find((entry) => entry._id === taskId);
+    const state = mention ? (stepId ? mention.steps.find((step) => step._id === stepId)?.done : mention.done) : undefined;
+    setChecklist(
+      draftRef.current.checklist.map((entry, i) => (i === index ? { ...entry, taskId, stepId, done: state ?? entry.done } : entry)),
+    );
   }
 
   function addItem() {
@@ -478,7 +599,10 @@ export default function NotePage() {
 
               {isParecer ? (
                 <div className="mt-5 rounded-2xl border border-tan/20 bg-tan/10 p-4 sm:p-5">
-                  <span className="chip bg-tan uppercase text-surface">Parecer</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="chip bg-tan uppercase text-surface">Parecer</span>
+                    {canEdit ? <ChecklistTemplates checklist={draft.checklist} spaceId={draft.spaceId} onApply={setChecklist} /> : null}
+                  </div>
                   <p className="mt-3 text-[12.5px] text-charcoal/55">
                     Checklist do parecer · {doneCount} de {draft.checklist.length} conferidos
                   </p>
@@ -491,9 +615,13 @@ export default function NotePage() {
                           checked={item.done}
                           disabled={!canEdit}
                           aria-label={`Conferido: ${item.text}`}
-                          onChange={() => setChecklist(draft.checklist.map((entry, i) => (i === index ? { ...entry, done: !entry.done } : entry)))}
+                          onChange={() => void toggleItem(index)}
                         />
-                        <span className={`min-w-0 flex-1 text-[14px] ${item.done ? "text-charcoal/45 line-through" : "text-charcoal"}`}>{item.text}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className={`block text-[14px] ${item.done ? "text-charcoal/45 line-through" : "text-charcoal"}`}>{item.text}</span>
+                          {item.taskId ? <span className="block truncate text-[11px] text-tan">↳ {checklistLinkLabel(item, mentions)}</span> : null}
+                        </span>
+                        {canEdit ? <ItemLinkMenu item={item} mentions={mentions} onPick={(taskId, stepId) => linkItem(index, taskId, stepId)} /> : null}
                         {canEdit ? (
                           <button
                             type="button"
@@ -521,6 +649,15 @@ export default function NotePage() {
                       </button>
                     </form>
                   ) : null}
+                  <ParecerDemands
+                    mentions={mentions}
+                    projectId={draft.links.projectId}
+                    projectName={linkLabels.projectId}
+                    canEdit={canEdit}
+                    onAdd={addMention}
+                    onRemove={removeMention}
+                    onTick={tickDemand}
+                  />
                   <button type="button" className="mt-4 text-[13px] font-semibold text-tan hover:underline" onClick={() => setDetailsOpen((open) => !open)} aria-expanded={detailsOpen}>
                     {detailsOpen ? "Menos detalhes" : "Mais detalhes (resultado, etapas, próximo passo)"}
                   </button>
@@ -593,7 +730,7 @@ export default function NotePage() {
                 <PillOption active={!isParecer} disabled={!canEdit} onClick={() => changeKind("nota")}>
                   Nota
                 </PillOption>
-                <PillOption active={isParecer} disabled={!canEdit} onClick={() => changeKind("parecer")}>
+                <PillOption active={isParecer} disabled={!canEdit} onClick={() => void changeKind("parecer")}>
                   Parecer
                 </PillOption>
               </div>

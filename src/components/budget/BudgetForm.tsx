@@ -122,7 +122,7 @@ export default function BudgetForm({ data, result, onChange }: BudgetFormProps) 
       </ToolSection>
 
       {showProduction ? (
-        <ToolSection step={++step} title="Produção" description="Dias de gravação e o tempo que você dedica antes de ligar a câmera.">
+        <ToolSection step={++step} title="Pré-produção" description="Diárias de gravação e o tempo de preparação antes de ligar a câmera.">
           <div className="grid gap-4 sm:grid-cols-2">
             {shows("production") ? (
               <>
@@ -155,10 +155,18 @@ export default function BudgetForm({ data, result, onChange }: BudgetFormProps) 
             ) : null}
           </div>
           {shows("production") ? (
-            <Subtotal label="Custo de produção" formula="diárias × valor da diária" value={result.productionCost} />
+            <Subtotal label="Custo de pré-produção" formula="diárias × valor da diária" value={result.productionCost} />
           ) : null}
         </ToolSection>
       ) : null}
+
+      <ToolSection
+        step={++step}
+        title="Profissionais e custos"
+        description="Equipe extra (assistente, fotógrafa, storymaker...) e tudo o que sai do seu bolso para o projeto acontecer."
+      >
+        <BudgetItemsEditor items={data.items} onChange={(items) => onChange({ items })} />
+      </ToolSection>
 
       {showPost ? (
         <ToolSection step={++step} title="Pós-produção" description="Edição, finalização e as rodadas de ajuste com o cliente.">
@@ -217,14 +225,6 @@ export default function BudgetForm({ data, result, onChange }: BudgetFormProps) 
           ))}
         </div>
       ) : null}
-
-      <ToolSection
-        step={++step}
-        title="Profissionais e custos"
-        description="Equipe extra (assistente, fotógrafa, storymaker...) e tudo o que sai do seu bolso para o projeto acontecer."
-      >
-        <BudgetItemsEditor items={data.items} onChange={(items) => onChange({ items })} />
-      </ToolSection>
 
       <ToolSection step={++step} title="Operação e margem" description="Custos fixos do seu negócio e o lucro que você quer ter.">
         <div className="space-y-5">

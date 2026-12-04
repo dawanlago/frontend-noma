@@ -16,7 +16,6 @@ import { defaultData, normalize, titleOf, type BudgetData } from "@/lib/budget/m
 import { confirmDialog } from "@/components/ui/DialogHost";
 
 const api = budgetsApi;
-const DESCRIPTION = "Some custos, horas de trabalho e margem para chegar a um preço seguro — e saiba quanto vale sua hora.";
 
 function apiError(err: unknown, fallback: string) {
   return (err as { response?: { data?: { error?: string } } }).response?.data?.error || fallback;
@@ -80,9 +79,7 @@ function BudgetList() {
   return (
     <div>
       <PageHeader
-        eyebrow="Ferramenta de precificação"
         title="Calculadora de Orçamento"
-        description={DESCRIPTION}
         actions={
           <button type="button" className="btn-primary" onClick={() => void handleCreate()} disabled={isCreating}>
             {isCreating ? "Criando…" : "Criar novo orçamento"}
@@ -90,10 +87,7 @@ function BudgetList() {
         }
       />
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-charcoal/55">
-          Cada orçamento fica salvo automaticamente enquanto você edita.
-        </p>
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-3">
         <OwnerFilter value={ownerId} onChange={setOwnerId} />
       </div>
 
@@ -169,9 +163,7 @@ function BudgetEditor({ id }: { id: string }) {
   return (
     <div>
       <PageHeader
-        eyebrow="Ferramenta de precificação"
         title={data ? titleOf(data) : "Calculadora de Orçamento"}
-        description={DESCRIPTION}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {data ? <SaveStatus state={saveState} /> : null}

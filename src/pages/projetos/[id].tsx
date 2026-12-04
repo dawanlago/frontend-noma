@@ -4,14 +4,17 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { HiCheck, HiOutlineArrowTopRightOnSquare, HiOutlinePlus, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
-import { ProgressBar, ProjectKindBadge, StatusChip } from "@/components/projects/ProjectBits";
+import { ContractChip, PipelineChip, ProgressBar, StatusChip } from "@/components/projects/ProjectBits";
 import SelectedDemand from "@/components/projects/SelectedDemand";
+import { StepsIndicator } from "@/components/tasks/TaskSteps";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiError } from "@/lib/errors";
+import { boardApi, type BoardStage } from "@/lib/projectBoard";
 import {
   PROJECT_STATUSES,
+  contractLabel,
   projectsApi,
   type LinkableDoc,
   type LinkedDoc,
@@ -109,6 +112,7 @@ function TaskCard({
           </span>
         ) : null}
       </div>
+      {task.steps?.length ? <StepsIndicator steps={task.steps} className="mt-1.5 pl-[28px]" /> : null}
     </li>
   );
 }
@@ -286,6 +290,29 @@ export default function ProjectDetailPage() {
   // Arrastar demandas entre as colunas (etapas). "" = coluna "Sem etapa".
   const [dragId, setDragId] = useState("");
   const [dropPhase, setDropPhase] = useState<string | null>(null);
+  // Pipeline: etapa do projeto no quadro de projetos.
+  const [stageName, setStageName] = useState("");
+
+  const projectId = project?._id || "";
+  const boardStageId = project?.boardStageId || "";
+  const projectDone = project?.status === "concluido";
+  useEffect(() => {
+    if (!projectId) return;
+    let alive = true;
+    Promise.all([boardApi.stages(), boardStageId ? Promise.resolve(null) : boardApi.stats()])
+      .then(([stages, stats]) => {
+        if (!alive) return;
+        // Mesma regra do quadro: etapa salva, a calculada pelo servidor ou a primeira (concluído = etapa final).
+        const id = boardStageId || stats?.[projectId]?.stageId || "";
+        const stage: BoardStage | undefined =
+          stages.find((item) => item._id === id) || (projectDone ? stages.find((item) => item.done) : undefined) || stages[0];
+        setStageName(stage?.name || "");
+      })
+      .catch(() => alive && setStageName(""));
+    return () => {
+      alive = false;
+    };
+  }, [projectId, boardStageId, projectDone]);
 
   const reload = useCallback(async () => {
     if (!id) return;
@@ -473,8 +500,11 @@ export default function ProjectDetailPage() {
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <StatusChip status={project.status} />
               {project.late ? <span className="chip bg-burgundy/[0.08] text-burgundy">Atrasado</span> : null}
-              <span className="chip bg-charcoal/[0.06] text-charcoal/65">{project.dueDate ? `Entrega ${formatDateOnly(project.dueDate)}` : "Sem prazo"}</span>
-              <ProjectKindBadge project={project} />
+              <PipelineChip stageName={stageName} />
+              <ContractChip project={project} />
+              {project.dueDate && project.durationValue ? (
+                <span className={`chip ${project.late ? "bg-burgundy/[0.08] text-burgundy" : "bg-charcoal/[0.06] text-charcoal/65"}`}>Prazo final {formatDateOnly(project.dueDate)}</span>
+              ) : null}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -607,7 +637,13 @@ export default function ProjectDetailPage() {
       </section>
 
       {selectedTask ? (
-        <SelectedDemand project={project} task={selectedTask} />
+        <SelectedDemand
+          project={project}
+          task={selectedTask}
+          onStepsChange={(steps) =>
+            setProject((current) => (current ? { ...current, tasks: current.tasks.map((item) => (item._id === selectedTask._id ? { ...item, steps } : item)) } : current))
+          }
+        />
       ) : (
         <section className="card mb-5 p-5 text-sm text-charcoal/55 sm:p-6">Crie uma demanda numa etapa para acompanhar tempo e atualizações aqui.</section>
       )}
@@ -646,7 +682,8 @@ export default function ProjectDetailPage() {
             </button>
           )}
           <p className="mt-4 text-xs text-charcoal/50">
-            Início {formatDateOnly(project.startDate) || "—"} · Entrega {formatDateOnly(project.dueDate) || "—"}
+            Início {formatDateOnly(project.startDate) || "—"} · {contractLabel(project)}
+            {stageName ? ` · Pipeline: ${stageName}` : ""}
           </p>
         </section>
 

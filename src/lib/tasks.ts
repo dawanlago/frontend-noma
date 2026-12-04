@@ -23,6 +23,7 @@ export type TaskPayload = Partial<{
   customFields: { label: string; value: string }[];
   attachments: { name: string; url: string }[];
   useStandardCard: boolean;
+  steps: { _id?: string; text: string; done?: boolean }[];
 }>;
 
 /** Atividades com membros, comentários e detalhe (o CRUD simples segue em `resources.tasks`). */
@@ -35,4 +36,9 @@ export const tasksApi = {
   },
   addComment: async (id: string, text: string) => (await api.post<{ data: Task }>(`/tasks/${id}/comments`, { text })).data.data,
   removeComment: async (id: string, commentId: string) => (await api.delete<{ data: Task }>(`/tasks/${id}/comments/${commentId}`)).data.data,
+  /** Etapas da demanda (checklist dentro do cartão). */
+  addStep: async (id: string, text: string) => (await api.post<{ data: Task }>(`/tasks/${id}/steps`, { text })).data.data,
+  updateStep: async (id: string, stepId: string, payload: { done?: boolean; text?: string }) =>
+    (await api.patch<{ data: Task }>(`/tasks/${id}/steps/${stepId}`, payload)).data.data,
+  removeStep: async (id: string, stepId: string) => (await api.delete<{ data: Task }>(`/tasks/${id}/steps/${stepId}`)).data.data,
 };

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { HiOutlineArrowLeft, HiOutlineCog6Tooth, HiOutlineMagnifyingGlass, HiOutlinePlus } from "react-icons/hi2";
+import { HiOutlineArrowLeft, HiOutlineClipboardDocumentCheck, HiOutlineCog6Tooth, HiOutlineMagnifyingGlass, HiOutlinePlus } from "react-icons/hi2";
+import NotesMural from "@/components/notes/NotesMural";
 import Modal from "@/components/ui/Modal";
 import { KindBadge, PillOption, SpaceModal, Toggle, notePreview, peopleLabel, shortDate } from "@/components/notes/noteUi";
 import { useAuth } from "@/contexts/AuthContext";
@@ -13,7 +14,8 @@ import { resources } from "@/lib/resources";
 import type { Note, NoteKind, NoteSpace } from "@/types";
 
 /*
- * Notas e pareceres: um cartão por espaço (grupo de pessoas) com as notas que a pessoa vê.
+ * Notas e pareceres: à esquerda, um cartão por espaço (grupo de pessoas) com as notas que a pessoa vê;
+ * à direita, o mural fixo com as atualizações compartilhadas nos espaços (no celular: abas Espaços | Mural).
  * O interruptor de cada linha compartilha a nota com o espaço (só quem escreveu muda).
  * Notas antigas, sem espaço, ficam no cartão "Sem espaço".
  */
@@ -127,6 +129,7 @@ export default function NotesPage() {
   const [spaceModal, setSpaceModal] = useState<{ space: NoteSpace | null } | null>(null);
   const [quick, setQuick] = useState<{ title: string; content: string; kind: NoteKind; spaceId: string; shared: boolean } | null>(null);
   const [quickSaving, setQuickSaving] = useState(false);
+  const [mobileTab, setMobileTab] = useState<"espacos" | "mural">("espacos");
 
   // Links antigos (/anotacoes?nota=<id>, nas atividades criadas de uma ata) abrem a página da nota.
   const linkedNote = typeof router.query.nota === "string" ? router.query.nota : "";
@@ -198,6 +201,17 @@ export default function NotesPage() {
     }
   }
 
+  async function publishToMural(content: string, spaceId: string) {
+    setError("");
+    try {
+      const note = await resources.notes.create({ title: "Atualização do dia", content, kind: "nota", spaceId, shared: true });
+      setNotes((current) => [note, ...current]);
+    } catch (err) {
+      setError(apiError(err, "Não foi possível publicar no mural."));
+      throw err;
+    }
+  }
+
   const fullPageHref = (spaceId?: string) => (spaceId ? `/anotacoes/nova?espaco=${spaceId}` : "/anotacoes/nova");
 
   return (
@@ -217,6 +231,9 @@ export default function NotesPage() {
           </button>
           <Link href={fullPageHref()} className="btn-primary whitespace-nowrap rounded-full px-5">
             Escrever em página inteira
+          </Link>
+          <Link href="/anotacoes/pareceres" className="btn-secondary whitespace-nowrap rounded-full px-4">
+            <HiOutlineClipboardDocumentCheck className="h-4 w-4" /> Histórico de pareceres
           </Link>
           <Link href="/" className="btn-secondary whitespace-nowrap bg-transparent">
             <HiOutlineArrowLeft className="h-4 w-4" /> Voltar ao painel
@@ -243,40 +260,75 @@ export default function NotesPage() {
 
       {error ? <p className="mb-4 text-sm text-burgundy">{error}</p> : null}
 
-      {isLoading ? (
-        <div className="grid gap-5 md:grid-cols-2">
-          <div className="skeleton h-64 rounded-3xl" />
-          <div className="skeleton h-64 rounded-3xl" />
+      <div className="mb-4 flex gap-1 rounded-full bg-charcoal/[0.05] p-1 lg:hidden" role="tablist" aria-label="Seções das anotações">
+        {(
+          [
+            ["espacos", "Espaços"],
+            ["mural", "Mural"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === value}
+            onClick={() => setMobileTab(value)}
+            className={`flex-1 rounded-full px-4 py-2 text-[13px] font-semibold transition ${mobileTab === value ? "bg-charcoal text-surface shadow-soft" : "text-charcoal/60"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px]">
+        <div className={`min-w-0 space-y-5 ${mobileTab === "espacos" ? "" : "hidden lg:block"}`}>
+          {isLoading ? (
+            <>
+              <div className="skeleton h-64 rounded-3xl" />
+              <div className="skeleton h-64 rounded-3xl" />
+            </>
+          ) : (
+            <>
+              {spaces.map((space) => (
+                <SpaceCard
+                  key={space._id}
+                  title={space.name}
+                  subtitle={peopleLabel(space.memberIds.length)}
+                  notes={filtered.filter((note) => note.spaceId === space._id)}
+                  emptyText={search || kindFilter !== "todas" ? "Nada encontrado neste espaço." : "Nenhuma nota neste espaço ainda."}
+                  currentUserId={currentUserId}
+                  onOpen={(note) => void router.push(`/anotacoes/${note._id}`)}
+                  onToggle={toggleShare}
+                  onAdd={space.isMember || space.canManage ? () => openQuick(space._id) : undefined}
+                  onManage={() => setSpaceModal({ space })}
+                />
+              ))}
+              {withoutSpace.length ? (
+                <SpaceCard
+                  title="Sem espaço"
+                  subtitle="só você e quem você convidou"
+                  notes={withoutSpace}
+                  emptyText=""
+                  currentUserId={currentUserId}
+                  onOpen={(note) => void router.push(`/anotacoes/${note._id}`)}
+                  onToggle={toggleShare}
+                />
+              ) : null}
+            </>
+          )}
         </div>
-      ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 md:grid-cols-2">
-          {spaces.map((space) => (
-            <SpaceCard
-              key={space._id}
-              title={space.name}
-              subtitle={peopleLabel(space.memberIds.length)}
-              notes={filtered.filter((note) => note.spaceId === space._id)}
-              emptyText={search || kindFilter !== "todas" ? "Nada encontrado neste espaço." : "Nenhuma nota neste espaço ainda."}
-              currentUserId={currentUserId}
-              onOpen={(note) => void router.push(`/anotacoes/${note._id}`)}
-              onToggle={toggleShare}
-              onAdd={space.isMember || space.canManage ? () => openQuick(space._id) : undefined}
-              onManage={() => setSpaceModal({ space })}
-            />
-          ))}
-          {withoutSpace.length ? (
-            <SpaceCard
-              title="Sem espaço"
-              subtitle="só você e quem você convidou"
-              notes={withoutSpace}
-              emptyText=""
-              currentUserId={currentUserId}
-              onOpen={(note) => void router.push(`/anotacoes/${note._id}`)}
-              onToggle={toggleShare}
-            />
-          ) : null}
-        </div>
-      )}
+
+        <aside className={`min-w-0 lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100vh-2rem)] lg:flex-col ${mobileTab === "mural" ? "" : "hidden lg:flex"}`}>
+          <NotesMural
+            notes={notes}
+            spaces={spaces}
+            currentUserId={currentUserId}
+            defaultSpaceId={defaultSpaceId}
+            loading={isLoading}
+            onPublish={publishToMural}
+          />
+        </aside>
+      </div>
 
       <p className="mt-5 text-[12.5px] text-charcoal/45">Ligado = compartilhado com o grupo. Nota = anotação do dia; Parecer = avaliação formal.</p>
 

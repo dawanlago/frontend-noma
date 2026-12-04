@@ -4,7 +4,7 @@ import MenuItem from "@mui/material/MenuItem";
 import { HiOutlineCheck, HiOutlineClock } from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
 import type { BoardStage, BoardStats } from "@/lib/projectBoard";
-import type { Project } from "@/lib/projects";
+import { contractLabel, type Project } from "@/lib/projects";
 import { formatDuration } from "@/lib/time";
 import { formatDateOnly } from "@/utils/format";
 
@@ -65,8 +65,8 @@ function BoardCard({
       </p>
       <p className={`mt-0.5 text-[11.5px] ${project.late ? "font-semibold text-burgundy" : "text-charcoal/55"}`}>
         {project.clientName ? `Cliente: ${project.clientName} · ` : ""}
-        prazo {project.dueDate ? formatDateOnly(project.dueDate) : "—"}
-        {project.late ? " · atrasado" : ""}
+        {contractLabel(project)}
+        {project.late ? ` · atrasado${project.dueDate && project.durationValue ? ` (prazo final ${formatDateOnly(project.dueDate)})` : ""}` : ""}
       </p>
       {project.deliveryType ? <span className="chip mt-2.5 bg-charcoal/[0.08] text-charcoal/80">{project.deliveryType}</span> : null}
       <p className="mt-2.5 flex items-center gap-1 text-[11.5px] text-charcoal/55">

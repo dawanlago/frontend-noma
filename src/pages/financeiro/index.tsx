@@ -173,7 +173,9 @@ export default function FinancePage() {
     }
     closeEntryModal();
     const savedMonth = form.date.slice(0, 7);
-    if (payload.installments && payload.installments > 1) {
+    if (payload.cardPlan?.receive === "anticipation") {
+      setNotice(`Venda antecipada lançada em ${monthLabel(savedMonth)} (cliente em ${payload.cardPlan.installments}x).`);
+    } else if (payload.installments && payload.installments > 1) {
       const last = shiftMonth(savedMonth, payload.installments - 1);
       setNotice(`${payload.installments} parcelas lançadas, de ${monthLabel(savedMonth)} a ${monthLabel(last)}.`);
     } else if (view === "month" && savedMonth !== month) {
@@ -260,6 +262,23 @@ export default function FinancePage() {
       <ListHeader
         title="Financeiro"
         description="O que entrou, o que saiu e o que ainda falta receber."
+        mobile={{
+          actions: (
+            <button type="button" className="btn-ghost" aria-label="Importar planilha" title="Importar planilha" onClick={() => setImportOpen(true)}>
+              <HiOutlineDocumentArrowUp className="h-5 w-5" />
+            </button>
+          ),
+          below: (
+            <div className="flex gap-2">
+              <button type="button" className="btn-primary flex-1" onClick={() => openNew("income")}>
+                <HiOutlinePlus className="h-4 w-4" /> Entrada
+              </button>
+              <button type="button" className="btn-secondary flex-1" onClick={() => openNew("expense")}>
+                <HiOutlinePlus className="h-4 w-4" /> Despesa
+              </button>
+            </div>
+          ),
+        }}
         actions={
           <>
             <button type="button" className="btn-secondary" onClick={() => setImportOpen(true)}>
@@ -435,16 +454,17 @@ export default function FinancePage() {
             </div>
           ) : null}
 
+          {/* O total de movimentações já aparece nas abas da lista; no celular os filtros ficam numa folha. */}
           <FilterBar
-            search={{ value: search, onChange: setSearch, placeholder: "Buscar descrição ou cliente" }}
-            count={`${visible.length} movimentaç${visible.length === 1 ? "ão" : "ões"}`}
+            search={{ value: search, onChange: setSearch, placeholder: "Buscar movimentação" }}
             chips={chips}
+            mobileSheet
           >
-            <OptionSelect list="incomeCategory" noAdd value={categoryInList("income")} onChange={setCategory} emptyLabel="Todos os tipos de receita" />
-            <OptionSelect list="expenseCategory" noAdd value={categoryInList("expense")} onChange={setCategory} emptyLabel="Todas as categorias de despesa" />
+            <OptionSelect list="incomeCategory" noAdd value={categoryInList("income")} onChange={setCategory} emptyLabel="Todas as receitas" />
+            <OptionSelect list="expenseCategory" noAdd value={categoryInList("expense")} onChange={setCategory} emptyLabel="Todas as despesas" />
           </FilterBar>
 
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
             <EntryList
               entries={visible}
               counts={counts}

@@ -20,19 +20,36 @@ interface ListHeaderProps {
   eyebrow?: string;
   /** Link "← Voltar" (pílula de contorno) no fim das ações. */
   back?: ListHeaderBack;
+  /**
+   * Cabeçalho compacto no celular (< 640px). Quando informado, no celular aparece uma linha só com o
+   * título, `aside` e `actions` daqui, e `below` em largura total logo abaixo; o cabeçalho completo
+   * continua igual do tablet para cima.
+   */
+  mobile?: { aside?: ReactNode; actions?: ReactNode; below?: ReactNode };
 }
 
 /**
  * Cabeçalho de cada página, como nos modelos: a seção do menu pequena e esmaecida acima de um título
  * grande, uma descrição curta e as ações à direita (com o "← Voltar" por último, se houver).
  */
-export default function ListHeader({ title, description, aside, actions, eyebrow, back }: ListHeaderProps) {
+export default function ListHeader({ title, description, aside, actions, eyebrow, back, mobile }: ListHeaderProps) {
   const router = useRouter();
   const context = findNavContext(router.pathname);
   const section = eyebrow || context?.group?.label || undefined;
 
   return (
-    <header className="mb-6 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+    <>
+    {mobile ? (
+      <header className="mb-3 sm:hidden">
+        <div className="flex min-w-0 items-center gap-2">
+          <h1 className="shrink-0 text-[22px] font-semibold leading-tight tracking-tight text-charcoal">{title}</h1>
+          <div className="flex min-w-0 flex-1 items-center">{mobile.aside}</div>
+          {mobile.actions ? <div className="flex shrink-0 items-center gap-1">{mobile.actions}</div> : null}
+        </div>
+        {mobile.below ? <div className="mt-3">{mobile.below}</div> : null}
+      </header>
+    ) : null}
+    <header className={`mb-6 flex-col gap-4 md:flex-row md:items-start md:justify-between ${mobile ? "hidden sm:flex" : "flex"}`}>
       <div className="min-w-0 md:flex-1">
         {section ? <p className="truncate text-[12px] font-medium leading-4 text-charcoal/55">{section}</p> : null}
         {/* Título e o controle ao lado (ex.: seletor de funil) na mesma linha. */}
@@ -53,5 +70,6 @@ export default function ListHeader({ title, description, aside, actions, eyebrow
         </div>
       ) : null}
     </header>
+    </>
   );
 }
