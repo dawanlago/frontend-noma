@@ -16,11 +16,17 @@ function normalize(value: string) {
     .toLowerCase();
 }
 
-function ProjectCard({ project }: { project: Project }) {
+function ProjectCard({ project, onOpen }: { project: Project; onOpen?: (project: Project) => void }) {
   const { progress } = project;
   return (
     <Link
       href={`/projetos/${project._id}`}
+      onClick={(event) => {
+        // Clique simples abre a janela do projeto; Ctrl/⌘/botão do meio seguem o link (nova aba).
+        if (!onOpen || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        onOpen(project);
+      }}
       className="card group flex min-w-0 flex-col gap-3 p-4 transition duration-200 hover:border-tan/30 hover:shadow-sm"
     >
       <div className="flex items-start justify-between gap-2">
@@ -67,7 +73,7 @@ function ProjectCard({ project }: { project: Project }) {
 }
 
 /** Visão em lista (a anterior): filtros por status e cliente, agrupada por cliente. */
-export default function ProjectListView({ projects }: { projects: Project[] }) {
+export default function ProjectListView({ projects, onOpen }: { projects: Project[]; onOpen?: (project: Project) => void }) {
   const [status, setStatus] = useState("active");
   const [client, setClient] = useState("");
   const [search, setSearch] = useState("");
@@ -160,7 +166,7 @@ export default function ProjectListView({ projects }: { projects: Project[] }) {
               </div>
               <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                 {group.items.map((project) => (
-                  <ProjectCard key={project._id} project={project} />
+                  <ProjectCard key={project._id} project={project} onOpen={onOpen} />
                 ))}
               </div>
             </section>
@@ -169,7 +175,7 @@ export default function ProjectListView({ projects }: { projects: Project[] }) {
       ) : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {visible.map((project) => (
-            <ProjectCard key={project._id} project={project} />
+            <ProjectCard key={project._id} project={project} onOpen={onOpen} />
           ))}
         </div>
       )}

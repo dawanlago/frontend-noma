@@ -23,6 +23,7 @@ import StageChip from "@/components/crm/StageChip";
 import { LeadLabelChips } from "@/components/crm/LeadLabels";
 import { TemperatureBadge } from "@/components/crm/Temperature";
 import LeadPayments from "@/components/crm/LeadPayments";
+import LeadNotes from "@/components/notes/LeadNotes";
 import WonNotice from "@/components/crm/WonNotice";
 import { useCustomFieldDisplay } from "@/components/options/CustomFieldsInputs";
 import TaskChecklist from "@/components/tasks/TaskChecklist";
@@ -461,6 +462,7 @@ export default function LeadDashboardPage() {
           ) : null}
           <Section title="Pareceres">
             <Comments lead={lead} onChange={setLead} />
+            <LeadNotes leadId={lead._id} />
           </Section>
           <Section title="Formulários">
             <LeadForms lead={lead} phone={contact?.phone} />

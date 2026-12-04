@@ -43,6 +43,7 @@ import type {
   NoteDemandInput,
   NoteGroup,
   NotePermission,
+  NoteLeadMention,
   NoteSpace,
   NPSInvite,
   NPSRating,
@@ -330,6 +331,8 @@ export const resources = {
     /** Modelos de checklist dos pareceres. */
     checklistTemplates: crud<ChecklistTemplate>("/checklist-templates"),
     get: (id: string) => getOne<Note>(`/notes/${id}`),
+    /** Negociações em aberto para mencionar numa nota (alcance do CRM da pessoa). */
+    searchLeads: (q = "") => listData<NoteLeadMention>("/notes/leads", q ? { q } : undefined),
     /** Notas criadas hoje que a pessoa vê (para o painel). */
     today: (spaceId?: string) => listData<Note>("/notes/today", spaceId ? { spaceId } : undefined),
     spaces: crud<NoteSpace & { resetMembers?: boolean }>("/note-spaces"),

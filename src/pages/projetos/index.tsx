@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -6,7 +6,7 @@ import { HiOutlineAdjustmentsHorizontal, HiOutlineArrowLeft, HiOutlinePlus } fro
 import BoardStagesModal from "@/components/projects/BoardStagesModal";
 import ProjectBoard from "@/components/projects/ProjectBoard";
 import ProjectListView from "@/components/projects/ProjectListView";
-import SelectedProjectPanel from "@/components/projects/SelectedProjectPanel";
+import ProjectModal from "@/components/projects/ProjectModal";
 import TeamOverview from "@/components/projects/TeamOverview";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiError } from "@/lib/errors";
@@ -35,7 +35,6 @@ export default function ProjectsPage() {
   const [stats, setStats] = useState<BoardStats>({});
   const [monthSec, setMonthSec] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const [selectedId, setSelectedId] = useState("");
   const [view, setView] = useState<View>("quadro");
   const [stagesOpen, setStagesOpen] = useState(false);
 
@@ -112,25 +111,43 @@ export default function ProjectsPage() {
   const doneStage = stages.find((stage) => stage.done);
   const delivered = doneStage ? onBoard.filter((project) => stageOf(project) === doneStage._id).length : 0;
 
-  // Selecionado: ?p=<id>, o clicado, ou o primeiro cartão em andamento.
-  const queryId = typeof router.query.p === "string" ? router.query.p : "";
-  const selected = useMemo(() => {
-    const byId = onBoard.find((project) => project._id === (selectedId || queryId));
-    if (byId) return byId;
-    for (const stage of stages) {
-      if (stage.done) continue;
-      const first = onBoard.find((project) => stageOf(project) === stage._id);
-      if (first) return first;
+  // Janela do projeto aberta: ?projeto=<id> (ou o antigo ?p=<id>, usado ao criar um cartão).
+  const openId =
+    typeof router.query.projeto === "string" ? router.query.projeto : typeof router.query.p === "string" ? router.query.p : "";
+  const openProject = useMemo(() => (openId ? (projects || []).find((project) => project._id === openId) || null : null), [projects, openId]);
+  // Aberta por clique aqui: fechar volta no histórico (o botão "voltar" do navegador também fecha).
+  const pushedRef = useRef(false);
+
+  function openModal(project: Project) {
+    if (project._id === openId) return;
+    const query: typeof router.query = { ...router.query, projeto: project._id };
+    delete query.p;
+    void router.push({ pathname: router.pathname, query }, undefined, { shallow: true, scroll: false });
+    pushedRef.current = true;
+  }
+
+  function closeModal() {
+    loadStats();
+    if (pushedRef.current) {
+      pushedRef.current = false;
+      router.back();
+      return;
     }
-    return onBoard[0] || null;
-  }, [onBoard, selectedId, queryId, stages, stageOf]);
+    const query = { ...router.query };
+    delete query.p;
+    delete query.projeto;
+    void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true, scroll: false });
+  }
+
+  // "Voltar" do navegador fechou a janela: a próxima abertura volta a empilhar no histórico.
+  useEffect(() => {
+    if (!openId) pushedRef.current = false;
+  }, [openId]);
 
   async function move(project: Project, stageId: string) {
     const target = stages.find((stage) => stage._id === stageId);
     if (!target) return;
     const previous = projects;
-    // O cartão movido passa a ser o selecionado (o painel acompanha).
-    setSelectedId(project._id);
     setProjects((current) =>
       (current || []).map((item) => (item._id === project._id ? { ...item, boardStageId: stageId, status: statusAfterMove(item.status, target, stages) } : item)),
     );
@@ -155,7 +172,7 @@ export default function ProjectsPage() {
       <header className="mb-5 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight text-charcoal">Projetos</h1>
-          <p className="mt-0.5 text-[13px] text-charcoal/60">Quadro do espaço Produção. Clique em um card para mover de etapa.</p>
+          <p className="mt-0.5 text-[13px] text-charcoal/60">Quadro do espaço Produção. Clique em um card para abrir os detalhes; arraste ou use “Mover” para trocar de etapa.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link href="/projetos/novo" className="btn-primary">
@@ -173,13 +190,7 @@ export default function ProjectsPage() {
         <Stat label="Tempo total" value={monthSec === null ? "—" : formatDuration(monthSec)} hint="no mês" />
       </div>
 
-      <TeamOverview />
-
       {error ? <p className="mb-3 text-sm text-burgundy">{error}</p> : null}
-
-      {selected && view === "quadro" ? (
-        <SelectedProjectPanel project={selected} stage={stages.find((stage) => stage._id === stageOf(selected))} totalSec={stats[selected._id]?.sec || 0} />
-      ) : null}
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="seg" role="tablist" aria-label="Visualização">
@@ -208,7 +219,7 @@ export default function ProjectsPage() {
           <div className="skeleton h-40" />
         </div>
       ) : view === "lista" ? (
-        <ProjectListView projects={projects || []} />
+        <ProjectListView projects={projects || []} onOpen={openModal} />
       ) : !onBoard.length ? (
         <div className="panel-glass p-8 text-center">
           <p className="text-sm font-semibold text-charcoal">Nenhum cartão no quadro.</p>
@@ -223,16 +234,26 @@ export default function ProjectsPage() {
           projects={onBoard}
           stats={stats}
           stageOf={stageOf}
-          selectedId={selected?._id || ""}
-          onSelect={(project) => {
-            setSelectedId(project._id);
-            // O painel fica acima do quadro: leva até ele quando estiver fora da tela.
-            const panel = document.getElementById("projeto-selecionado");
-            if (panel && panel.getBoundingClientRect().top < 0) panel.scrollIntoView({ behavior: "smooth", block: "start" });
-          }}
+          selectedId={openId}
+          onSelect={openModal}
           onMove={(project, stageId) => void move(project, stageId)}
         />
       )}
+
+      {/* Quadro primeiro; a visão da equipe fica abaixo. */}
+      <div className="mt-8">
+        <TeamOverview />
+      </div>
+
+      <ProjectModal
+        projectId={openId}
+        project={openProject}
+        stages={stages}
+        stageId={openProject ? stageOf(openProject) : ""}
+        totalSec={stats[openId]?.sec || 0}
+        onClose={closeModal}
+        onMove={(project, stageId) => void move(project, stageId)}
+      />
 
       <BoardStagesModal
         open={stagesOpen}

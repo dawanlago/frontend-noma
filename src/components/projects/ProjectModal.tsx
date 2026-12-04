@@ -1,0 +1,361 @@
+import { forwardRef, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import CloseRounded from "@mui/icons-material/CloseRounded";
+import Dialog from "@mui/material/Dialog";
+import IconButton from "@mui/material/IconButton";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
+import Slide from "@mui/material/Slide";
+import type { TransitionProps } from "@mui/material/transitions";
+import useMediaQuery from "@mui/material/useMediaQuery";
+import {
+  HiCheck,
+  HiOutlineArrowTopRightOnSquare,
+  HiOutlineArrowsRightLeft,
+  HiOutlineChatBubbleLeftEllipsis,
+  HiOutlineCheck,
+  HiOutlineInformationCircle,
+  HiOutlinePencilSquare,
+  HiOutlineQueueList,
+} from "react-icons/hi2";
+import DailyUpdates from "@/components/projects/DailyUpdates";
+import { ContractChip, PipelineChip, ProgressBar, StatusChip } from "@/components/projects/ProjectBits";
+import SelectedDemand from "@/components/projects/SelectedDemand";
+import { StepsIndicator } from "@/components/tasks/TaskSteps";
+import TimerWidget from "@/components/time/TimerWidget";
+import { apiError } from "@/lib/errors";
+import { recurrenceLabel, recurrenceOf, type BoardStage } from "@/lib/projectBoard";
+import { contractLabel, projectsApi, type Project, type ProjectDetail } from "@/lib/projects";
+import { formatDuration } from "@/lib/time";
+import { formatDateOnly } from "@/utils/format";
+
+function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[110px_1fr] gap-3 border-b border-charcoal/[0.07] py-2.5 text-[13px] last:border-b-0">
+      <dt className="text-charcoal/55">{label}</dt>
+      <dd className="min-w-0 break-words text-charcoal">{children}</dd>
+    </div>
+  );
+}
+
+/** Folha do celular: sobe de baixo. */
+const SlideUp = forwardRef(function SlideUp(props: TransitionProps & { children: React.ReactElement }, ref: React.Ref<unknown>) {
+  return <Slide direction="up" ref={ref} {...props} />;
+});
+
+const EMPTY = <span className="text-charcoal/40">—</span>;
+
+function SectionTitle({ icon: Icon, children, aside }: { icon: React.ComponentType<{ className?: string }>; children: React.ReactNode; aside?: React.ReactNode }) {
+  return (
+    <div className="mb-3 flex items-center justify-between gap-3">
+      <h3 className="flex items-center gap-2 text-[14px] font-semibold text-charcoal">
+        <Icon className="h-[18px] w-[18px] text-charcoal/55" aria-hidden />
+        {children}
+      </h3>
+      {aside}
+    </div>
+  );
+}
+
+/** Informações do projeto (as mesmas do antigo painel "Projeto selecionado"). */
+function ProjectInfoList({ project, stage }: { project: Project; stage?: BoardStage }) {
+  return (
+    <dl>
+      <InfoRow label="Cliente">{project.clientName || EMPTY}</InfoRow>
+      <InfoRow label="Responsável">{project.ownerName || EMPTY}</InfoRow>
+      <InfoRow label="Tipo de entrega">{project.deliveryType || EMPTY}</InfoRow>
+      <InfoRow label="Formato">{project.format || EMPTY}</InfoRow>
+      <InfoRow label="Pipeline">{stage?.name || EMPTY}</InfoRow>
+      <InfoRow label="Contrato">{contractLabel(project).replace(/^Contrato: /, "")}</InfoRow>
+      {project.dueDate && project.durationValue ? (
+        <InfoRow label="Prazo final">
+          <span className={project.late ? "font-semibold text-burgundy" : ""}>{formatDateOnly(project.dueDate)}</span>
+        </InfoRow>
+      ) : null}
+      <InfoRow label="Recorrência">{recurrenceLabel(recurrenceOf(project))}</InfoRow>
+      <InfoRow label="Supervisão">{project.supervisorName || EMPTY}</InfoRow>
+      <InfoRow label="Observações">{project.notes ? <span className="whitespace-pre-wrap">{project.notes}</span> : EMPTY}</InfoRow>
+    </dl>
+  );
+}
+
+/** Demandas do projeto agrupadas por etapa; clicar mostra a demanda logo abaixo. */
+function DemandsSection({ project, detail, error }: { project: Project; detail: ProjectDetail | null; error: string }) {
+  const [taskId, setTaskId] = useState("");
+  const [tasks, setTasks] = useState(detail?.tasks || []);
+  useEffect(() => setTasks(detail?.tasks || []), [detail]);
+
+  const groups = useMemo(() => {
+    if (!detail) return [];
+    const known = new Set(detail.phases.map((phase) => phase._id));
+    const list = detail.phases.map((phase) => ({ key: phase._id, name: phase.name, items: tasks.filter((task) => task.phaseId === phase._id) }));
+    const orphans = tasks.filter((task) => !task.phaseId || !known.has(task.phaseId));
+    if (orphans.length) list.push({ key: "", name: detail.phases.length ? "Sem etapa" : "Demandas", items: orphans });
+    return list.filter((group) => group.items.length);
+  }, [detail, tasks]);
+
+  const selected = tasks.find((task) => task._id === taskId);
+  const { tasksDone, tasksTotal, percent } = project.progress;
+
+  return (
+    <section aria-label="Demandas">
+      <SectionTitle icon={HiOutlineQueueList} aside={tasksTotal ? <span className="text-[12px] text-charcoal/55">{tasksDone}/{tasksTotal} concluídas</span> : null}>
+        Demandas
+      </SectionTitle>
+      <ProgressBar percent={percent} late={project.late} />
+
+      {error ? (
+        <p className="mt-3 text-sm text-burgundy">{error}</p>
+      ) : !detail ? (
+        <div className="mt-3 space-y-2">
+          <div className="skeleton h-10" />
+          <div className="skeleton h-10" />
+        </div>
+      ) : !groups.length ? (
+        <p className="mt-3 text-[13px] text-charcoal/55">
+          Nenhuma demanda ainda.{" "}
+          <Link href={`/projetos/${project._id}`} className="font-semibold text-tan hover:underline">
+            Criar na página do projeto →
+          </Link>
+        </p>
+      ) : (
+        <div className="mt-4 space-y-4">
+          {groups.map((group) => (
+            <div key={group.key || "sem-etapa"}>
+              <p className="label-caps mb-1.5">{group.name}</p>
+              <ul className="space-y-1">
+                {group.items.map((task) => {
+                  const active = task._id === taskId;
+                  return (
+                    <li key={task._id}>
+                      <button
+                        type="button"
+                        aria-expanded={active}
+                        onClick={() => setTaskId(active ? "" : task._id)}
+                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition ${active ? "bg-charcoal/[0.08]" : "hover:bg-charcoal/[0.05]"}`}
+                      >
+                        <span
+                          className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border ${task.done ? "border-sage bg-sage text-on-accent" : "border-charcoal/30"}`}
+                          aria-label={task.done ? "Concluída" : "Pendente"}
+                        >
+                          {task.done ? <HiCheck className="h-3 w-3" /> : null}
+                        </span>
+                        <span className={`min-w-0 flex-1 truncate text-[13.5px] ${task.done ? "text-charcoal/50 line-through" : "text-charcoal"}`}>{task.title}</span>
+                        <StepsIndicator steps={task.steps} />
+                        {task.dueDate ? <span className="shrink-0 text-[11.5px] text-charcoal/55">{formatDateOnly(task.dueDate)}</span> : null}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {detail && selected ? (
+        <div className="mt-4">
+          <SelectedDemand
+            key={selected._id}
+            stacked
+            project={{ ...detail, tasks }}
+            task={selected}
+            onStepsChange={(steps) => setTasks((current) => current.map((item) => (item._id === selected._id ? { ...item, steps } : item)))}
+          />
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function MoveButton({ stages, currentStage, onMove }: { stages: BoardStage[]; currentStage: string; onMove: (stageId: string) => void }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <button type="button" className="btn-secondary w-full !justify-start" aria-haspopup="menu" aria-expanded={Boolean(anchor)} onClick={(event) => setAnchor(event.currentTarget)}>
+        <HiOutlineArrowsRightLeft className="h-4 w-4" /> Mover de etapa
+      </button>
+      <Menu
+        anchorEl={anchor}
+        open={Boolean(anchor)}
+        onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+        transformOrigin={{ vertical: "top", horizontal: "left" }}
+      >
+        {stages.map((stage) => (
+          <MenuItem
+            key={stage._id}
+            selected={stage._id === currentStage}
+            onClick={() => {
+              setAnchor(null);
+              if (stage._id !== currentStage) onMove(stage._id);
+            }}
+          >
+            <span className="flex w-full items-center justify-between gap-6 text-[13px]">
+              {stage.name}
+              {stage._id === currentStage ? <HiOutlineCheck className="h-4 w-4" aria-label="etapa atual" /> : null}
+            </span>
+          </MenuItem>
+        ))}
+      </Menu>
+    </>
+  );
+}
+
+interface ProjectModalProps {
+  /** Id do projeto aberto ("" = fechado). */
+  projectId: string;
+  /** Versão da lista (atualiza na hora quando o cartão é movido). */
+  project: Project | null;
+  stages: BoardStage[];
+  /** Etapa atual do projeto (já resolvida pelo quadro). */
+  stageId: string;
+  totalSec: number;
+  onClose: () => void;
+  onMove: (project: Project, stageId: string) => void;
+}
+
+/**
+ * Janela do projeto (estilo Trello): abre por cima do quadro ao clicar no cartão.
+ * Coluna principal com informações, demandas e atualizações; lateral com ações e tempo.
+ * No celular vira uma folha em tela cheia.
+ */
+export default function ProjectModal({ projectId, project, stages, stageId, totalSec, onClose, onMove }: ProjectModalProps) {
+  const isPhone = useMediaQuery("(max-width:639.95px)");
+  const [detail, setDetail] = useState<ProjectDetail | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    setDetail(null);
+    setError("");
+    if (!projectId) return;
+    let alive = true;
+    projectsApi
+      .get(projectId)
+      .then((data) => alive && setDetail(data))
+      .catch((err) => alive && setError(apiError(err, "Não foi possível carregar o projeto.")));
+    return () => {
+      alive = false;
+    };
+  }, [projectId]);
+
+  // Sem o cartão na lista (ex.: link antigo), usa o que veio do servidor.
+  const current: Project | null = project || detail;
+  const open = Boolean(projectId);
+  const stage = stages.find((item) => item._id === stageId);
+  const href = current ? `/projetos/${current._id}` : "";
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      fullWidth
+      maxWidth="lg"
+      fullScreen={isPhone}
+      scroll={isPhone ? "paper" : "body"}
+      aria-labelledby="projeto-modal-titulo"
+      slots={isPhone ? { transition: SlideUp } : undefined}
+      slotProps={{
+        // Sem "scroll anchoring": o conteúdo cresce ao carregar e não deve rolar a janela sozinho.
+        container: { style: { overflowAnchor: "none" } },
+        // O foco automático no papel (mais alto que a tela) rola a janela; ela abre sempre do topo.
+        transition: {
+          onEntering: (node: HTMLElement) => {
+            node.scrollTop = 0;
+            requestAnimationFrame(() => (node.scrollTop = 0));
+          },
+        },
+        paper: { sx: isPhone ? { borderRadius: 0, border: 0 } : { maxWidth: 1080 } },
+      }}
+    >
+      {!current ? (
+        <div className="p-6">
+          {error ? (
+            <>
+              <p className="text-sm text-burgundy">{error}</p>
+              <button type="button" className="btn-secondary mt-4" onClick={onClose}>
+                Fechar
+              </button>
+            </>
+          ) : (
+            <div className="space-y-3">
+              <div className="skeleton h-8 w-2/3" />
+              <div className="skeleton h-40" />
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className={isPhone ? "flex min-h-0 flex-1 flex-col" : ""}>
+          <header className="sticky top-0 z-10 flex items-start gap-3 border-b border-charcoal/[0.08] bg-surface px-4 py-3.5 sm:static sm:border-b-0 sm:bg-transparent sm:px-7 sm:pb-2 sm:pt-6">
+            <div className="min-w-0 flex-1">
+              <p className="label-caps">
+                Projeto{stage ? <span className="normal-case tracking-normal"> · na etapa {stage.name}</span> : null}
+              </p>
+              <h2 id="projeto-modal-titulo" className="mt-1 break-words text-lg font-semibold tracking-tight text-charcoal sm:text-2xl">
+                {current.name}
+                {current.clientName ? <span className="text-charcoal/70"> · {current.clientName}</span> : null}
+              </h2>
+            </div>
+            <IconButton onClick={onClose} aria-label="Fechar" sx={{ mr: -1, mt: -0.5 }}>
+              <CloseRounded />
+            </IconButton>
+          </header>
+
+          <div className={`grid grid-cols-1 gap-6 px-4 pb-6 pt-3 sm:px-7 sm:pb-7 md:grid-cols-[minmax(0,1fr)_240px] md:gap-8 ${isPhone ? "min-h-0 flex-1 overflow-y-auto" : ""}`}>
+            <div className="min-w-0 space-y-7">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <StatusChip status={current.status} />
+                <PipelineChip stageName={stage?.name} />
+                <ContractChip project={current} />
+                {current.late ? <span className="chip bg-burgundy/10 text-burgundy">Atrasado</span> : null}
+              </div>
+
+              <section aria-label="Informações do projeto">
+                <SectionTitle
+                  icon={HiOutlineInformationCircle}
+                  aside={
+                    <Link href={`${href}/editar`} className="text-xs font-semibold text-tan hover:underline">
+                      Editar
+                    </Link>
+                  }
+                >
+                  Informações do projeto
+                </SectionTitle>
+                <ProjectInfoList project={current} stage={stage} />
+              </section>
+
+              <DemandsSection key={current._id} project={current} detail={detail} error={error} />
+
+              <section aria-label="Atualização do dia">
+                <SectionTitle icon={HiOutlineChatBubbleLeftEllipsis}>Atualização do dia</SectionTitle>
+                <DailyUpdates key={current._id} projectId={current._id} limit={5} />
+              </section>
+            </div>
+
+            <aside className="order-first min-w-0 space-y-5 md:order-none" aria-label="Ações do projeto">
+              <div>
+                <p className="label-caps mb-2">Ações</p>
+                <div className="grid grid-cols-2 gap-2 md:grid-cols-1">
+                  {stages.length ? <MoveButton stages={stages} currentStage={stageId} onMove={(next) => onMove(current, next)} /> : null}
+                  <Link href={`${href}/editar`} className="btn-secondary w-full !justify-start">
+                    <HiOutlinePencilSquare className="h-4 w-4" /> Editar
+                  </Link>
+                  <Link href={href} className="btn-primary col-span-2 w-full !justify-start md:col-span-1">
+                    <HiOutlineArrowTopRightOnSquare className="h-4 w-4" /> Abrir página do projeto
+                  </Link>
+                </div>
+              </div>
+
+              <div className="card-muted p-4">
+                <p className="text-[11px] text-charcoal/55">Tempo acumulado</p>
+                <p className="stat-number">{formatDuration(totalSec)}</p>
+                <p className="label-caps mb-3 mt-4">Tempo do projeto</p>
+                <TimerWidget variant="compact" projectId={current._id} label={current.name} />
+              </div>
+            </aside>
+          </div>
+        </div>
+      )}
+    </Dialog>
+  );
+}

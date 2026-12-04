@@ -521,6 +521,8 @@ export interface NoteListParams {
   checklist?: "completo" | "incompleto";
   sort?: "recent";
   limit?: number;
+  /** Data ISO: só as criadas antes (paginação do mural). */
+  before?: string;
 }
 
 export interface NoteLinks {
@@ -530,6 +532,24 @@ export interface NoteLinks {
   leadId?: string;
   /** Demandas em aberto mencionadas no parecer. */
   taskIds?: string[];
+  /** Negociações (CRM) mencionadas (espaço Comercial). */
+  leadIds?: string[];
+}
+
+/** Negociação mencionada numa nota/parecer (etapa e valor só para quem acessa). */
+export interface NoteLeadMention {
+  _id: string;
+  name: string;
+  stageName: string;
+  status: string;
+  value: number;
+  accessible: boolean;
+}
+
+/** Resultado de levar o checklist do parecer às etapas das demandas mencionadas. */
+export interface NoteStepSync {
+  updated: { _id: string; title: string; changed: number; created: number }[];
+  skipped: { _id: string; title: string }[];
 }
 
 export interface NoteAttachment {
@@ -564,9 +584,15 @@ export interface Note {
   /** Detalhes extras do parecer. */
   review?: { result: string; steps: string; nextStep: string };
   links?: NoteLinks;
-  linkNames?: { project?: string; contact?: string; task?: string; lead?: string; tasks?: { _id: string; title: string }[] };
+  linkNames?: { project?: string; contact?: string; task?: string; lead?: string; tasks?: { _id: string; title: string }[]; leads?: { _id: string; name: string }[] };
   /** Só no detalhe: demandas mencionadas com as etapas. */
   mentions?: NoteMention[];
+  /** Só no detalhe: negociações mencionadas. */
+  leadMentions?: NoteLeadMention[];
+  /** Marcar um item do checklist marca a etapa de mesmo texto nas demandas mencionadas (padrão: ligado). */
+  syncSteps?: boolean;
+  /** Só na resposta de criar/salvar: o que o checklist mudou nas demandas. */
+  stepSync?: NoteStepSync;
   ownerAvatar?: string;
   attachments?: NoteAttachment[];
   createdAt?: string;

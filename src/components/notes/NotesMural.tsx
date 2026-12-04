@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import EntityAvatar from "@/components/base/Avatar";
-import { KindBadge, PillOption, notePreview } from "@/components/notes/noteUi";
-import { timeAgo } from "@/lib/activity";
+import { HiOutlineArrowsPointingOut } from "react-icons/hi2";
+import { PillOption } from "@/components/notes/noteUi";
+import MuralExpanded from "@/components/notes/MuralExpanded";
+import { MuralPost, spaceLabel } from "@/components/notes/MuralPost";
 import type { Note, NoteSpace } from "@/types";
 
 /*
@@ -21,13 +21,13 @@ interface Props {
   limit?: number;
 }
 
-const spaceLabel = (space?: NoteSpace) => (space ? space.name.replace(/^Espaço\s+/i, "") : "");
 
 export default function NotesMural({ notes, spaces, currentUserId, defaultSpaceId, loading, onPublish, limit = 30 }: Props) {
   const [text, setText] = useState("");
   const [spaceId, setSpaceId] = useState(defaultSpaceId);
   const [publishing, setPublishing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     if (!spaceId && defaultSpaceId) setSpaceId(defaultSpaceId);
@@ -59,9 +59,14 @@ export default function NotesMural({ notes, spaces, currentUserId, defaultSpaceI
 
   return (
     <section className="card flex min-h-0 flex-col rounded-3xl p-5">
-      <header className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className="text-[16px] font-semibold text-charcoal">Mural</h2>
-        <span className="text-[12px] text-charcoal/45">Atualizações dos seus espaços</span>
+      <header className="mb-3 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-[16px] font-semibold text-charcoal">Mural</h2>
+          <span className="text-[12px] text-charcoal/45">Atualizações dos seus espaços</span>
+        </div>
+        <button type="button" className="btn-secondary shrink-0 rounded-full px-3.5 py-1.5 text-[12.5px]" onClick={() => setExpanded(true)}>
+          <HiOutlineArrowsPointingOut className="h-4 w-4" /> Expandir
+        </button>
       </header>
 
       {memberSpaces.length ? (
@@ -103,45 +108,10 @@ export default function NotesMural({ notes, spaces, currentUserId, defaultSpaceI
             Nada no mural ainda. Notas e pareceres compartilhados com o grupo aparecem aqui.
           </p>
         ) : (
-          feed.map((note) => {
-            const preview = notePreview(note, 140);
-            const total = note.checklist?.length || 0;
-            const done = (note.checklist || []).filter((item) => item.done).length;
-            const space = spaces.find((item) => item._id === note.spaceId);
-            return (
-              <Link
-                key={note._id}
-                href={`/anotacoes/${note._id}`}
-                className="block rounded-2xl bg-charcoal/[0.04] px-3.5 py-3 transition hover:bg-charcoal/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-tan/30"
-              >
-                <div className="flex items-center gap-2.5">
-                  <EntityAvatar name={note.ownerName || "?"} image={note.ownerAvatar} size={30} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12.5px] font-semibold text-charcoal">{note.ownerId === currentUserId ? "Você" : note.ownerName || "—"}</p>
-                    <p className="truncate text-[11px] text-charcoal/45">
-                      {note.createdAt ? `há ${timeAgo(note.createdAt, now).replace(/^há agora$/, "agora")}` : ""}
-                      {space ? ` · ${spaceLabel(space)}` : ""}
-                    </p>
-                  </div>
-                  <KindBadge kind={note.kind || "nota"} size="sm" />
-                </div>
-                <p className="mt-2 text-[13.5px] font-semibold leading-snug text-charcoal">{note.title || "Sem título"}</p>
-                {preview ? <p className="mt-0.5 line-clamp-3 text-[12.5px] leading-snug text-charcoal/60">{preview}</p> : null}
-                {note.kind === "parecer" && total ? (
-                  <div className="mt-2">
-                    <div className="h-1 overflow-hidden rounded-full bg-charcoal/[0.08]">
-                      <div className="h-full rounded-full bg-tan" style={{ width: `${Math.round((done / total) * 100)}%` }} />
-                    </div>
-                    <p className="mt-1 text-[11px] text-charcoal/45">
-                      {done} de {total} conferidos
-                    </p>
-                  </div>
-                ) : null}
-              </Link>
-            );
-          })
+          feed.map((note) => <MuralPost key={note._id} note={note} spaces={spaces} currentUserId={currentUserId} now={now} />)
         )}
       </div>
+      <MuralExpanded open={expanded} onClose={() => setExpanded(false)} spaces={spaces} currentUserId={currentUserId} />
     </section>
   );
 }

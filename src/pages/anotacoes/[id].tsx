@@ -6,6 +6,7 @@ import { useRouter } from "next/router";
 import { HiOutlineArrowLeft, HiOutlineLink, HiOutlinePaperClip, HiOutlineXMark } from "react-icons/hi2";
 import ChecklistTemplates, { loadChecklistTemplates, suggestedTemplate } from "@/components/notes/ChecklistTemplates";
 import NoteDemandsPanel from "@/components/notes/NoteDemandsPanel";
+import LeadMentions from "@/components/notes/LeadMentions";
 import ParecerDemands from "@/components/notes/ParecerDemands";
 import { PillOption, SpaceModal, Toggle, peopleLabel } from "@/components/notes/noteUi";
 import Select from "@/components/ui/Select";
@@ -14,11 +15,21 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspaceMode } from "@/contexts/WorkspaceModeContext";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import { apiError } from "@/lib/errors";
-import { applyChecklistTick, applyMentionTick, checklistLinkLabel, setTaskDone, setTaskStepDone } from "@/lib/noteMentions";
+import {
+  applyChecklistTick,
+  applyMentionTick,
+  checklistLinkLabel,
+  normalizeStepText,
+  previewChecklistOnMentions,
+  setTaskDone,
+  setTaskStepDone,
+  stepSyncMessage,
+  syncableItems,
+} from "@/lib/noteMentions";
 import { projectsApi } from "@/lib/projects";
 import { resources } from "@/lib/resources";
 import { uploadToCloudinary } from "@/lib/upload";
-import type { Note, NoteAttachment, NoteChecklistItem, NoteKind, NoteLinks, NoteMention, NotePermission, NoteSpace } from "@/types";
+import type { Note, NoteAttachment, NoteChecklistItem, NoteKind, NoteLeadMention, NoteLinks, NoteMention, NotePermission, NoteSpace } from "@/types";
 import { formatDateTime } from "@/utils/format";
 
 /*
@@ -42,13 +53,15 @@ interface Draft {
   spaceId: string;
   shared: boolean;
   checklist: NoteChecklistItem[];
+  /** Checklist do parecer marca as etapas das demandas mencionadas. */
+  syncSteps: boolean;
   review: Review;
   links: NoteLinks;
   attachments: NoteAttachment[];
 }
 type Changes = Partial<Omit<Draft, "spaceId">> & { spaceId?: string | null };
 type SaveState = "idle" | "pending" | "saving" | "saved";
-type LinkKey = Exclude<keyof NoteLinks, "taskIds">;
+type LinkKey = Exclude<keyof NoteLinks, "taskIds" | "leadIds">;
 type LinkLabels = Partial<Record<LinkKey, string>>;
 
 const EMPTY_REVIEW: Review = { result: "", steps: "", nextStep: "" };
@@ -70,6 +83,7 @@ function draftFrom(note: Note): Draft {
     spaceId: note.spaceId || "",
     shared: Boolean(note.shared),
     checklist: note.checklist || [],
+    syncSteps: note.syncSteps !== false,
     review: { ...EMPTY_REVIEW, ...(note.review || {}) },
     links: note.links || {},
     attachments: note.attachments || [],
@@ -87,8 +101,23 @@ const worthCreating = (draft: Draft) =>
     draft.title.trim() ||
       draft.content.trim() ||
       draft.attachments.length ||
-      Object.entries(draft.links).some(([key, value]) => (key === "taskIds" ? Array.isArray(value) && value.length > 0 : Boolean(value))),
+      Object.values(draft.links).some((value) => (Array.isArray(value) ? value.length > 0 : Boolean(value))),
   );
+
+/** O que mudou no checklist e vale para as etapas das demandas (mesma regra do servidor). */
+function checklistOps(before: NoteChecklistItem[], after: NoteChecklistItem[]) {
+  const previous = syncableItems(before);
+  const ops: { text: string; done: boolean; force: boolean }[] = [];
+  for (const item of syncableItems(after)) {
+    const key = normalizeStepText(item.text);
+    const old = previous.find((entry) => (item._id && entry._id === item._id) || normalizeStepText(entry.text) === key);
+    if (!old || normalizeStepText(old.text) !== key) ops.push({ text: item.text, done: item.done, force: item.done });
+    else if (old.done !== item.done) ops.push({ text: item.text, done: item.done, force: true });
+  }
+  return ops;
+}
+
+const fullChecklistOps = (checklist: NoteChecklistItem[]) => syncableItems(checklist).map((item) => ({ text: item.text, done: item.done, force: item.done }));
 
 const wordCount = (markdown: string) => (markdown.replace(/[#>*_`~[\]()-]/g, " ").match(/[\p{L}\p{N}]+/gu) || []).length;
 
@@ -164,7 +193,7 @@ export default function NotePage() {
   const { data: users } = useAsyncData(() => resources.users.list());
 
   const [note, setNote] = useState<Note | null>(null);
-  const [draft, setDraft] = useState<Draft>({ title: "", content: "", kind: "nota", spaceId: "", shared: false, checklist: [], review: EMPTY_REVIEW, links: {}, attachments: [] });
+  const [draft, setDraft] = useState<Draft>({ title: "", content: "", kind: "nota", spaceId: "", shared: false, checklist: [], syncSteps: true, review: EMPTY_REVIEW, links: {}, attachments: [] });
   const [spaces, setSpaces] = useState<NoteSpace[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -182,6 +211,10 @@ export default function NotePage() {
   const [mentions, setMentions] = useState<NoteMention[]>([]);
   const mentionsRef = useRef(mentions);
   mentionsRef.current = mentions;
+  /** Negociações mencionadas (espaço Comercial). */
+  const [leadMentions, setLeadMentions] = useState<NoteLeadMention[]>([]);
+  /** Resultado da última sincronização checklist → etapas. */
+  const [syncNotice, setSyncNotice] = useState("");
   const [shareUserId, setShareUserId] = useState("");
   const [sharePermission, setSharePermission] = useState<NotePermission>("view");
 
@@ -231,6 +264,7 @@ export default function NotePage() {
         setDraft(draftFrom(loaded));
         setLinkLabels(labelsFrom(loaded));
         setMentions(loaded.mentions || []);
+        setLeadMentions(loaded.leadMentions || []);
         setDetailsOpen(Boolean(loaded.review && (loaded.review.result || loaded.review.steps || loaded.review.nextStep)));
         setEditorKey((current) => current + 1);
       })
@@ -274,6 +308,8 @@ export default function NotePage() {
           noteRef.current = created;
           setNote(created);
           if (created.mentions) setMentions(created.mentions);
+          if (created.leadMentions) setLeadMentions(created.leadMentions);
+          setSyncNotice(stepSyncMessage(created.stepSync));
           setCreatedHere(true);
           setSaveState(pendingRef.current ? "pending" : "saved");
           void router.replace(`/anotacoes/${created._id}`, undefined, { shallow: true });
@@ -286,8 +322,12 @@ export default function NotePage() {
         const saved = await resources.notes.update(current._id, payload as Partial<Note>);
         noteRef.current = { ...current, ...saved };
         setNote(noteRef.current);
-        // Menções mudaram: a resposta traz as etapas atuais de cada demanda.
-        if ("links" in job && saved.mentions) setMentions(saved.mentions);
+        // Menções ou checklist mudaram: a resposta traz as etapas atuais de cada demanda
+        // (com outra alteração na fila, espera a resposta dela para não piscar o estado antigo).
+        const touchesSteps = "links" in job || "checklist" in job || "syncSteps" in job || "kind" in job;
+        if (touchesSteps && saved.mentions && !pendingRef.current) setMentions(saved.mentions);
+        if ("links" in job && saved.leadMentions) setLeadMentions(saved.leadMentions);
+        if (saved.stepSync) setSyncNotice(stepSyncMessage(saved.stepSync));
         setSaveState(pendingRef.current ? "pending" : "saved");
       } catch (err) {
         const response = (err as { response?: { status?: number; data?: { data?: Note | null } } }).response;
@@ -334,6 +374,7 @@ export default function NotePage() {
       setDraft(draftFrom(server));
       setLinkLabels(labelsFrom(server));
       setMentions(server.mentions || []);
+      setLeadMentions(server.leadMentions || []);
     }
     setConflict(false);
     setSaveState("idle");
@@ -362,8 +403,36 @@ export default function NotePage() {
     queueSave({ spaceId: spaceId || null, shared: changes.shared ?? draftRef.current.shared }, true);
   }
 
+  /** Prévia nas demandas mencionadas (o servidor aplica de verdade ao salvar). */
+  function previewSteps(ops: { text: string; done: boolean; force: boolean }[], only?: string) {
+    if (!ops.length || !draftRef.current.syncSteps || draftRef.current.kind !== "parecer") return;
+    setMentions((current) => {
+      const target = only ? current.filter((mention) => mention._id === only) : current;
+      const next = previewChecklistOnMentions(target, ops);
+      return current.map((mention) => next.find((item) => item._id === mention._id) || mention);
+    });
+  }
+
   function setChecklist(checklist: NoteChecklistItem[]) {
+    previewSteps(checklistOps(draftRef.current.checklist, checklist));
     change({ checklist }, true);
+  }
+
+  function setSyncSteps(syncSteps: boolean) {
+    change({ syncSteps }, true);
+    if (syncSteps) previewSteps(fullChecklistOps(draftRef.current.checklist));
+  }
+
+  /* ---------- Negociações mencionadas ---------- */
+
+  function addLead(lead: NoteLeadMention) {
+    setLeadMentions((current) => [...current.filter((item) => item._id !== lead._id), lead]);
+    change({ links: { ...draftRef.current.links, leadIds: [...new Set([...(draftRef.current.links.leadIds || []), lead._id])] } }, true);
+  }
+
+  function removeLead(leadId: string) {
+    setLeadMentions((current) => current.filter((item) => item._id !== leadId));
+    change({ links: { ...draftRef.current.links, leadIds: (draftRef.current.links.leadIds || []).filter((id) => id !== leadId) } }, true);
   }
 
   /* ---------- Demandas mencionadas ---------- */
@@ -375,6 +444,7 @@ export default function NotePage() {
 
   function addMention(mention: NoteMention) {
     setMentions((current) => [...current.filter((item) => item._id !== mention._id), mention]);
+    previewSteps(fullChecklistOps(draftRef.current.checklist), mention._id);
     setTaskIds([...new Set([...(draftRef.current.links.taskIds || []), mention._id])]);
   }
 
@@ -657,6 +727,9 @@ export default function NotePage() {
                     onAdd={addMention}
                     onRemove={removeMention}
                     onTick={tickDemand}
+                    syncSteps={draft.syncSteps}
+                    onSyncStepsChange={setSyncSteps}
+                    syncNotice={syncNotice}
                   />
                   <button type="button" className="mt-4 text-[13px] font-semibold text-tan hover:underline" onClick={() => setDetailsOpen((open) => !open)} aria-expanded={detailsOpen}>
                     {detailsOpen ? "Menos detalhes" : "Mais detalhes (resultado, etapas, próximo passo)"}
@@ -685,6 +758,10 @@ export default function NotePage() {
                     </div>
                   ) : null}
                 </div>
+              ) : null}
+
+              {currentSpace?.mode === "comercial" || leadMentions.length ? (
+                <LeadMentions mentions={leadMentions} canEdit={canEdit} onAdd={addLead} onRemove={removeLead} />
               ) : null}
 
               <p className="mb-1.5 mt-5 text-[12px] text-charcoal/50">{isParecer ? "Justificativa e observações" : "Texto"}</p>

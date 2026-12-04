@@ -17,7 +17,7 @@ import { formatDateTime } from "@/utils/format";
  * Histórico de pareceres: todos os pareceres que a pessoa vê (os dela, os compartilhados nos
  * espaços dela; admins: os compartilhados de todos os espaços), com filtros por autor, espaço,
  * período, vínculo (projeto, cliente, demanda) e situação do checklist.
- * Aceita ?demanda=<taskId> e ?projeto=<projectId> (links a partir da demanda/projeto).
+ * Aceita ?demanda=<taskId>, ?projeto=<projectId> e ?negociacao=<leadId> (links a partir da demanda/projeto/negociação).
  */
 
 type ChecklistFilter = "" | "completo" | "incompleto";
@@ -30,11 +30,12 @@ interface Filters {
   to: string;
   projectId: string;
   contactId: string;
+  leadId: string;
   taskId: string;
   checklist: ChecklistFilter;
 }
 
-const EMPTY: Filters = { q: "", authorId: "", spaceId: "", from: "", to: "", projectId: "", contactId: "", taskId: "", checklist: "" };
+const EMPTY: Filters = { q: "", authorId: "", spaceId: "", from: "", to: "", projectId: "", contactId: "", leadId: "", taskId: "", checklist: "" };
 
 function ChecklistBar({ note }: { note: Note }) {
   const total = note.checklist?.length || 0;
@@ -61,6 +62,7 @@ function linkChips(note: Note) {
   if (names.project) chips.push(`Projeto: ${names.project}`);
   if (names.contact) chips.push(`Cliente: ${names.contact}`);
   if (names.lead) chips.push(`Negociação: ${names.lead}`);
+  for (const lead of names.leads || []) if (lead.name && lead.name !== names.lead) chips.push(`Negociação: ${lead.name}`);
   if (names.task) chips.push(`Demanda: ${names.task}`);
   for (const task of names.tasks || []) if (task.title && task.title !== names.task) chips.push(`Demanda: ${task.title}`);
   return chips;
@@ -72,6 +74,7 @@ export default function PareceresHistoryPage() {
   const { data: projects } = useAsyncData(() => projectsApi.list().catch(() => []));
   const { data: contacts } = useAsyncData(() => resources.contacts.list().catch(() => []));
   const { data: tasks } = useAsyncData(() => resources.tasks.list().catch(() => []));
+  const { data: leads } = useAsyncData(() => resources.leads.list().catch(() => []));
   const [spaces, setSpaces] = useState<NoteSpace[]>([]);
   const [filters, setFilters] = useState<Filters>(EMPTY);
   const [search, setSearch] = useState("");
@@ -93,7 +96,7 @@ export default function PareceresHistoryPage() {
   useEffect(() => {
     if (!router.isReady || ready) return;
     const read = (key: string) => (typeof router.query[key] === "string" ? String(router.query[key]) : "");
-    setFilters((current) => ({ ...current, taskId: read("demanda"), projectId: read("projeto"), authorId: read("autor") }));
+    setFilters((current) => ({ ...current, taskId: read("demanda"), projectId: read("projeto"), authorId: read("autor"), leadId: read("negociacao") }));
     setReady(true);
   }, [router.isReady, router.query, ready]);
 
@@ -117,6 +120,7 @@ export default function PareceresHistoryPage() {
     if (filters.projectId) params.projectId = filters.projectId;
     if (filters.contactId) params.contactId = filters.contactId;
     if (filters.taskId) params.taskId = filters.taskId;
+    if (filters.leadId) params.leadId = filters.leadId;
     if (filters.checklist) params.checklist = filters.checklist;
     resources.notes
       .list(params)
@@ -143,6 +147,11 @@ export default function PareceresHistoryPage() {
   const spaceOptions = [{ value: "", label: "Todos os espaços" }, { value: "none", label: "Sem espaço" }, ...spaces.map((space) => ({ value: space._id, label: space.name }))];
   const projectOptions = [{ value: "", label: "Qualquer projeto" }, ...(projects || []).map((project) => ({ value: project._id, label: project.name }))];
   const contactOptions = [{ value: "", label: "Qualquer cliente" }, ...(contacts || []).map((contact) => ({ value: contact._id, label: contact.name }))];
+  const leadOptions = useMemo(() => {
+    const list = (leads || []).map((lead) => ({ value: lead._id, label: lead.name }));
+    if (filters.leadId && !list.some((option) => option.value === filters.leadId)) list.unshift({ value: filters.leadId, label: "Negociação do link" });
+    return [{ value: "", label: "Qualquer negociação" }, ...list];
+  }, [leads, filters.leadId]);
   const taskOptions = useMemo(() => {
     const list = (tasks || []).filter((task) => !task.orgName).map((task) => ({ value: task._id, label: task.projectName ? `${task.title} · ${task.projectName}` : task.title }));
     // Demanda vinda do link mas fora da minha lista: mostra assim mesmo.
@@ -192,7 +201,7 @@ export default function PareceresHistoryPage() {
             ))}
           </div>
         </div>
-        <button type="button" className="btn-ghost mt-2 text-[13px] sm:hidden" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
+        <button type="button" className="btn-ghost mt-2 w-auto px-3 text-[13px] sm:hidden" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
           {filtersOpen ? "Ocultar filtros" : `Filtrar por autor, espaço, período e vínculo${activeCount ? ` (${activeCount})` : ""}`}
         </button>
         <div className={`mt-3 grid-cols-1 gap-2.5 sm:grid sm:grid-cols-2 lg:grid-cols-4 ${filtersOpen ? "grid" : "hidden"}`}>
@@ -222,7 +231,11 @@ export default function PareceresHistoryPage() {
             <p className="label-caps mb-1">Cliente</p>
             <Select value={filters.contactId} onChange={(contactId) => set({ contactId })} options={contactOptions} placeholder="Qualquer cliente" />
           </div>
-          <div className="sm:col-span-2 lg:col-span-2">
+          <div>
+            <p className="label-caps mb-1">Negociação</p>
+            <Select value={filters.leadId} onChange={(leadId) => set({ leadId })} options={leadOptions} placeholder="Qualquer negociação" />
+          </div>
+          <div>
             <p className="label-caps mb-1">Demanda</p>
             <Select value={filters.taskId} onChange={(taskId) => set({ taskId })} options={taskOptions} placeholder="Qualquer demanda" />
           </div>
@@ -230,7 +243,7 @@ export default function PareceresHistoryPage() {
             <div className="flex items-end">
               <button
                 type="button"
-                className="btn-ghost whitespace-nowrap text-[13px]"
+                className="btn-ghost w-auto whitespace-nowrap px-3 text-[13px]"
                 onClick={() => {
                   setSearch("");
                   setFilters(EMPTY);

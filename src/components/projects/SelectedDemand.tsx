@@ -40,9 +40,12 @@ export default function SelectedDemand({
   project,
   task,
   onStepsChange,
+  stacked = false,
 }: {
   project: ProjectDetail;
   task: ProjectTask;
+  /** Dentro de uma coluna estreita (janela do projeto): duas colunas no máximo, sem o fundo de painel. */
+  stacked?: boolean;
   /** Etapas da demanda alteradas aqui (atualiza o indicador do cartão no quadro). */
   onStepsChange?: (steps: TaskStep[]) => void;
 }) {
@@ -51,7 +54,7 @@ export default function SelectedDemand({
   const href = `/projetos/${project._id}/demandas/${task._id}`;
 
   return (
-    <section className="panel-glass mb-5 p-5 sm:p-6" aria-label="Demanda selecionada">
+    <section className={stacked ? "card-muted p-4 sm:p-5" : "panel-glass mb-5 p-5 sm:p-6"} aria-label="Demanda selecionada">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <p className="label-caps">
@@ -70,7 +73,7 @@ export default function SelectedDemand({
         </div>
       </div>
 
-      <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div className={`mt-5 grid grid-cols-1 gap-6 ${stacked ? "sm:grid-cols-2" : "lg:grid-cols-3"}`}>
         <div className="min-w-0">
           <div className="mb-1 flex items-center justify-between">
             <p className="label-caps">Informações da demanda</p>
@@ -123,7 +126,7 @@ export default function SelectedDemand({
           </Link>
         </div>
 
-        <div className="min-w-0">
+        <div className={`min-w-0 ${stacked ? "sm:col-span-2" : ""}`}>
           <p className="label-caps mb-3">Atualização do dia</p>
           <DailyUpdates projectId={project._id} taskId={task._id} limit={3} />
         </div>

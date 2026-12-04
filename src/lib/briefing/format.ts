@@ -160,7 +160,10 @@ export function briefingToHtml(summary: BriefingSummary, brand: BriefingBrand): 
 export function briefingPrintCss(color: string) {
   const safe = /^#[0-9a-fA-F]{6}$/.test(color) ? color : "#111111";
   return `
+  @page { size: A4; margin: 22mm 24mm; }
   body { line-height: 1.6; }
+  /* Na tela (antes de salvar), o documento fica centralizado com respiro nas laterais. */
+  @media screen { body { max-width: 720px; margin: 48px auto; padding: 0 40px; } }
   header { border-bottom: 3px solid ${safe}; padding-bottom: 20px; margin-bottom: 12px; }
   .logo { display: block; max-height: 48px; max-width: 180px; object-fit: contain; margin: 0 0 18px; }
   .eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: ${safe}; margin: 0 0 8px; text-align: left; }
@@ -169,7 +172,7 @@ export function briefingPrintCss(color: string) {
   section { break-inside: avoid; margin-top: 36px; }
   h2 { font-size: 15px; letter-spacing: .02em; color: #111; margin: 0 0 14px; padding-bottom: 8px; border-bottom: 1px solid #e6e8ec; }
   h2::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: ${safe}; margin-right: 8px; vertical-align: 1px; }
-  .items { display: grid; gap: 16px; }
+  .items { display: grid; gap: 16px; padding-left: 16px; }
   .item { break-inside: avoid; }
   .label { margin: 0 0 3px; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #8a8f98; }
   .value { font-size: 13px; color: #1a1a1a; white-space: pre-line; }

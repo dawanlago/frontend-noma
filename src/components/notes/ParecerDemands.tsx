@@ -4,6 +4,7 @@ import { HiOutlineArrowTopRightOnSquare, HiOutlineMagnifyingGlass, HiOutlineXMar
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
 import { tasksApi } from "@/lib/tasks";
+import { Toggle } from "@/components/notes/noteUi";
 import type { NoteMention, Task } from "@/types";
 
 /*
@@ -32,9 +33,14 @@ interface Props {
   onRemove: (taskId: string) => void;
   /** Marcar/desmarcar uma etapa (stepId) ou a demanda inteira (sem stepId). */
   onTick: (taskId: string, stepId: string | undefined, done: boolean) => Promise<void>;
+  /** Interruptor "Marcar etapas nas demandas" (checklist do parecer → etapas). Sem `onSyncStepsChange`, não aparece. */
+  syncSteps?: boolean;
+  onSyncStepsChange?: (value: boolean) => void;
+  /** Resultado da última sincronização (ex.: demandas sem permissão). */
+  syncNotice?: string;
 }
 
-export default function ParecerDemands({ mentions, projectId, projectName, canEdit, onAdd, onRemove, onTick }: Props) {
+export default function ParecerDemands({ mentions, projectId, projectName, canEdit, onAdd, onRemove, onTick, syncSteps, onSyncStepsChange, syncNotice }: Props) {
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
   const [onlyProject, setOnlyProject] = useState(Boolean(projectId));
@@ -101,6 +107,20 @@ export default function ParecerDemands({ mentions, projectId, projectName, canEd
         <p className="label-caps">Demandas em aberto</p>
         <span className="text-[11.5px] text-charcoal/45">Marque as etapas aqui e elas são marcadas na demanda.</span>
       </div>
+      {onSyncStepsChange ? (
+        <div className="mt-2.5 flex items-start justify-between gap-3 rounded-xl bg-tan/10 px-3 py-2.5">
+          <div className="min-w-0">
+            <p className="text-[12.5px] font-semibold text-charcoal">Marcar etapas nas demandas</p>
+            <p className="text-[11.5px] leading-snug text-charcoal/55">
+              {syncSteps
+                ? "As etapas marcadas no checklist são marcadas também nas demandas mencionadas (a etapa que faltar é criada)."
+                : "Desligado: o checklist fica só neste parecer."}
+            </p>
+          </div>
+          <Toggle checked={Boolean(syncSteps)} disabled={!canEdit} label="Marcar etapas nas demandas" onChange={onSyncStepsChange} />
+        </div>
+      ) : null}
+      {syncNotice ? <p className="mt-2 text-[11.5px] text-charcoal/55">{syncNotice}</p> : null}
 
       {mentions.length ? (
         <div className="mt-3 space-y-2.5">

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/router";
 import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
+import NotesLauncher from "@/components/notes/NotesLauncher";
 import { TimerProvider } from "@/contexts/TimerContext";
 
 interface AppLayoutProps {
@@ -36,6 +37,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
           </div>
         </div>
       </main>
+      <NotesLauncher />
     </div>
     </TimerProvider>
   );

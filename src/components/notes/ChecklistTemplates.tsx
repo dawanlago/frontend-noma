@@ -133,7 +133,7 @@ export default function ChecklistTemplates({ checklist, spaceId, onApply }: Prop
             Usar modelo <HiOutlineChevronDown className="h-3.5 w-3.5" />
           </button>
           {open ? (
-            <div className="absolute left-0 top-full z-30 mt-1 w-72 max-w-[80vw] rounded-xl border border-charcoal/10 bg-surface p-1 shadow-soft">
+            <div className="absolute right-0 top-full z-30 mt-1 w-72 max-w-[80vw] rounded-xl border border-charcoal/10 bg-surface p-1 shadow-soft">
               {templates.length === 0 ? <p className="px-3 py-2 text-[12.5px] text-charcoal/45">Nenhum modelo ainda.</p> : null}
               {templates.map((template) => (
                 <button key={template._id} type="button" onClick={() => void apply(template)} className="flex w-full flex-col items-start rounded-lg px-3 py-2 text-left hover:bg-charcoal/[0.05]">
@@ -157,7 +157,7 @@ export default function ChecklistTemplates({ checklist, spaceId, onApply }: Prop
         </div>
         <button
           type="button"
-          className="rounded-full px-3 py-1.5 text-[12px] font-semibold text-tan transition hover:bg-tan/10 disabled:opacity-50"
+          className="whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold text-tan transition hover:bg-tan/10 disabled:opacity-50"
           disabled={!checklist.length}
           title={checklist.length ? undefined : "Adicione itens para salvar como modelo"}
           onClick={() => {
