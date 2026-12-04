@@ -39,6 +39,7 @@ import type {
   NoteDemandInput,
   NoteGroup,
   NotePermission,
+  NoteSpace,
   NPSInvite,
   NPSRating,
   NPSSummary,
@@ -90,6 +91,8 @@ export interface DashboardData {
     /** Últimos 6 meses, o atual por último. */
     series?: { month: string; received: number; expenses: number; result: number }[];
   } | null;
+  /** Valor ganho por dia da semana / semana do mês / mês do ano (gráfico "Resultado de vendas"). */
+  salesSeries?: Record<"week" | "month" | "year", { key: string; label: string; value: number; count: number; current: boolean }[]>;
   documents: Partial<Record<ToolKey, number>>;
   birthdays: Birthday[];
   tasks: {
@@ -314,7 +317,12 @@ export const resources = {
     disconnect: () => remove("/google"),
   },
   notes: {
-    list: () => listData<Note>("/notes"),
+    /** Filtros opcionais: espaço ("none" = sem espaço), tipo e busca no título/texto. */
+    list: (params?: { spaceId?: string; kind?: "nota" | "parecer"; q?: string }) => listData<Note>("/notes", params),
+    get: (id: string) => getOne<Note>(`/notes/${id}`),
+    /** Notas criadas hoje que a pessoa vê (para o painel). */
+    today: (spaceId?: string) => listData<Note>("/notes/today", spaceId ? { spaceId } : undefined),
+    spaces: crud<NoteSpace & { resetMembers?: boolean }>("/note-spaces"),
     create: (payload: Partial<Note>) => create<Note>("/notes", payload),
     update: (id: string, payload: Partial<Note>) => update<Note>(`/notes/${id}`, payload),
     remove: (id: string) => remove(`/notes/${id}`),

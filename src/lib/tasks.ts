@@ -15,6 +15,14 @@ export type TaskPayload = Partial<{
   leadId: string;
   projectId: string;
   phaseId: string;
+  deliveryType: string;
+  format: string;
+  materialsUrl: string;
+  referenceUrl: string;
+  adjustmentRounds: number;
+  customFields: { label: string; value: string }[];
+  attachments: { name: string; url: string }[];
+  useStandardCard: boolean;
 }>;
 
 /** Atividades com membros, comentários e detalhe (o CRUD simples segue em `resources.tasks`). */

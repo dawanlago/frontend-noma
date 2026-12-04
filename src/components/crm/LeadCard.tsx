@@ -66,6 +66,9 @@ export default function LeadCard({
   const subStage = subStages.find((sub) => sub._id === lead.subStageId);
   const inSubStage = subStage ? daysSince(lead.subStageEnteredAt || lead.stageEnteredAt || lead.createdAt) : null;
   const lastContact = daysSince(lead.lastContactAt);
+  // "Avançar": próxima etapa do funil (pula as de perda; perder pede o motivo pelo menu ou arrastando).
+  const stageIndex = stages.findIndex((stage) => stage._id === lead.stageId);
+  const nextStage = lead.status === "open" && stageIndex >= 0 ? stages.slice(stageIndex + 1).find((stage) => stage.kind !== "lost") : undefined;
 
   function close() {
     setAnchor(null);
@@ -77,19 +80,19 @@ export default function LeadCard({
       onDragStart={(event) => onDragStart(event, lead)}
       onDragEnd={onDragEnd}
       onClick={() => onOpen(lead)}
-      className={`group cursor-pointer rounded-lg border bg-surface p-3.5 transition duration-150 hover:border-charcoal/20 hover:shadow-soft active:cursor-grabbing ${
-        lead.status === "won" ? "border-sage/40" : lead.status === "lost" ? "border-burgundy/20 opacity-70" : "border-charcoal/[0.08]"
+      className={`group cursor-pointer rounded-2xl border bg-surface p-4 transition duration-150 hover:border-charcoal/[0.16] hover:shadow-lift active:cursor-grabbing ${
+        lead.status === "won" ? "border-sage/40" : lead.status === "lost" ? "border-burgundy/25 opacity-75" : "border-charcoal/[0.06]"
       } ${isDragging ? "opacity-40" : ""} ${celebrating ? "noma-won" : ""}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="truncate text-sm font-semibold text-charcoal">{lead.name}</h3>
-          <p className="truncate text-xs text-charcoal/55">{subtitle || "Sem contato vinculado"}</p>
+          <p className="mt-0.5 truncate text-xs text-charcoal/60">{subtitle || "Sem contato vinculado"}</p>
         </div>
         <button
           type="button"
           aria-label="Ações da negociação"
-          className="-mr-1 -mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-charcoal/40 transition hover:bg-beige hover:text-charcoal"
+          className="-mr-1.5 -mt-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-charcoal/50 transition hover:bg-charcoal/[0.08] hover:text-charcoal"
           onClick={(event) => {
             event.stopPropagation();
             setAnchor(event.currentTarget);
@@ -162,8 +165,8 @@ export default function LeadCard({
       ) : null}
 
       <div className="mt-3 flex items-center justify-between gap-2">
-        <span data-money className="text-sm font-semibold text-charcoal">{formatCurrencyBRL(lead.value || 0)}</span>
-        <div className="flex items-center gap-2 text-xs text-charcoal/50">
+        <span data-money className="min-w-0 truncate text-sm font-semibold text-charcoal">{formatCurrencyBRL(lead.value || 0)}</span>
+        <div className="flex shrink-0 items-center gap-2 text-xs text-charcoal/55">
           {lead.commentsCount ? (
             <span className="inline-flex items-center gap-0.5" title="Pareceres">
               <HiOutlineChatBubbleLeftEllipsis className="h-3.5 w-3.5" /> {lead.commentsCount}
@@ -178,13 +181,26 @@ export default function LeadCard({
               {formatDateOnly(date).slice(0, 5)}
             </span>
           ) : null}
+          {nextStage ? (
+            <button
+              type="button"
+              title={`Mover para ${nextStage.name}`}
+              className="rounded-full bg-charcoal/[0.1] px-3.5 py-1.5 text-xs font-semibold text-charcoal transition hover:bg-charcoal/[0.16]"
+              onClick={(event) => {
+                event.stopPropagation();
+                onMove(lead, nextStage._id);
+              }}
+            >
+              Avançar
+            </button>
+          ) : null}
         </div>
       </div>
 
       {lead.status === "open" ? (
         <button
           type="button"
-          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-md border border-sage/30 py-1.5 text-xs font-semibold text-sage opacity-0 transition hover:bg-sage/10 group-hover:opacity-100 focus:opacity-100"
+          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-full border border-sage/30 py-1.5 text-xs font-semibold text-sage opacity-0 transition hover:bg-sage/10 group-hover:opacity-100 focus:opacity-100"
           onClick={(event) => {
             event.stopPropagation();
             onWon(lead);

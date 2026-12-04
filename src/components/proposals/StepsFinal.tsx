@@ -178,7 +178,7 @@ export function IdentityStep({ data, setData }: StepProps) {
                 <div className="relative aspect-video w-full overflow-hidden border-b border-charcoal/10">
                   <TemplateSketch template={option.value} color={identity.color} />
                   {selected ? (
-                    <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-tan text-white shadow">
+                    <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-tan text-on-accent shadow">
                       <CheckRounded sx={{ fontSize: 16 }} />
                     </span>
                   ) : null}

@@ -33,7 +33,6 @@ import { daysSince, formatDays, leadDiscount, eventLabel } from "@/lib/crm/metri
 import { formToPayload, leadDateOnly, type LeadFormState } from "@/lib/crm/model";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
-import { projectsApi } from "@/lib/projects";
 import type { Contact, FinanceEntry, FormResponseView, Lead, LeadComment, LeadStatus, Task } from "@/types";
 import { formatCurrencyBRL, formatDateOnly, formatDateTime, instagramLink, whatsappLink } from "@/utils/format";
 import { confirmDialog } from "@/components/ui/DialogHost";
@@ -369,12 +368,7 @@ export default function LeadDashboardPage() {
               <button
                 type="button"
                 className="btn-secondary"
-                onClick={() =>
-                  void projectsApi
-                    .fromLead(lead._id)
-                    .then((result) => router.push(`/projetos/${result.data._id}`))
-                    .catch((err) => setNotice(apiError(err, "Não foi possível criar o projeto.")))
-                }
+                onClick={() => void router.push(`/projetos/novo?leadId=${lead._id}`)}
               >
                 Criar projeto
               </button>
@@ -415,7 +409,7 @@ export default function LeadDashboardPage() {
                           ? "bg-sage text-white"
                           : item.kind === "lost"
                             ? "bg-burgundy text-white"
-                            : "bg-tan text-white"
+                            : "bg-tan text-on-accent"
                         : "bg-beige text-charcoal/60 hover:bg-charcoal/[0.08] hover:text-charcoal"
                     }`}
                   >

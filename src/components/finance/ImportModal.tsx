@@ -292,7 +292,7 @@ export default function ImportModal({ open, cashbox = "", onClose, onChanged }: 
           <li key={item.value} className="flex items-center gap-2">
             <span
               className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${
-                index < stepIndex ? "bg-tan/15 text-tan" : index === stepIndex ? "bg-tan text-white" : "bg-beige text-charcoal/45"
+                index < stepIndex ? "bg-tan/15 text-tan" : index === stepIndex ? "bg-tan text-on-accent" : "bg-beige text-charcoal/45"
               }`}
             >
               {index + 1}

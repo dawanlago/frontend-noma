@@ -33,7 +33,7 @@ export default function OrgSwitcher() {
   const canSwitch = orgs.length > 1 || user?.isSuperAdmin;
   const name = org?.name || companyName;
 
-  if (!canSwitch) return <span className="block max-w-[min(240px,46vw)] truncate text-sm font-semibold text-charcoal sm:max-w-[240px]">{name}</span>;
+  if (!canSwitch) return <span className="block max-w-[min(240px,40vw)] truncate text-[13px] font-medium text-charcoal/60 sm:max-w-[240px]">{name}</span>;
 
   return (
     <>
@@ -42,10 +42,9 @@ export default function OrgSwitcher() {
         aria-haspopup="menu"
         aria-expanded={Boolean(anchor)}
         onClick={(event) => setAnchor(event.currentTarget)}
-        className="-ml-1.5 flex max-w-[min(240px,46vw)] items-center gap-1.5 rounded-lg px-1.5 py-1 text-left transition hover:bg-beige sm:max-w-[240px] sm:gap-2"
+        className="group -ml-1 flex max-w-[min(240px,40vw)] items-center gap-1 rounded-full px-2 py-1 text-left transition hover:bg-charcoal/[0.07] sm:max-w-[240px]"
       >
-        {org ? <OrgBadge org={org} size={24} /> : null}
-        <span className="truncate text-sm font-semibold text-charcoal">{name}</span>
+        <span className="truncate text-[13px] font-medium text-charcoal/60 transition group-hover:text-charcoal">{name}</span>
         <HiChevronUpDown className="h-4 w-4 shrink-0 text-charcoal/40" />
       </button>
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)} slotProps={{ paper: { sx: { width: 280, mt: 0.5 } } }}>

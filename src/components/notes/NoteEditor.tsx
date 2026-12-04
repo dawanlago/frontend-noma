@@ -37,6 +37,9 @@ export interface NoteEditorProps {
   onChange: (markdown: string) => void;
   /** Ao sair do editor (salva na hora o que estiver pendente). */
   onBlur?: () => void;
+  /** "full" = barra completa com ícones; "simple" = pílulas B, Título, Lista, Tarefa, Link (página inteira). */
+  toolbar?: "full" | "simple";
+  placeholder?: string;
 }
 
 interface Block {
@@ -109,7 +112,25 @@ function ToolButton({ label, active, onClick, children }: { label: string; activ
   );
 }
 
-function Toolbar({ editor }: { editor: Editor }) {
+function PillTool({ label, active, onClick, children }: { label: string; active?: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={active}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onClick}
+      className={`min-w-[2.5rem] rounded-full px-4 py-2 text-[13px] font-semibold transition ${
+        active ? "bg-charcoal text-surface" : "bg-charcoal/[0.06] text-charcoal/75 hover:bg-charcoal/10 hover:text-charcoal"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Toolbar({ editor, simple }: { editor: Editor; simple?: boolean }) {
   const [linkOpen, setLinkOpen] = useState(false);
   const [href, setHref] = useState("");
   const state = useEditorState({
@@ -142,6 +163,53 @@ function Toolbar({ editor }: { editor: Editor }) {
     if (!value) chain().extendMarkRange("link").unsetLink().run();
     else chain().extendMarkRange("link").setLink({ href: /^(https?:|mailto:|tel:|\/)/i.test(value) ? value : `https://${value}` }).run();
     setLinkOpen(false);
+  }
+
+  const linkForm = linkOpen ? (
+    <form
+      className="flex w-full items-center gap-2 px-1 pb-1 pt-1.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        applyLink();
+      }}
+    >
+      <input
+        className="input-search !py-1.5"
+        autoFocus
+        value={href}
+        placeholder="Cole o endereço (vazio remove o link)"
+        onChange={(event) => setHref(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setLinkOpen(false);
+        }}
+      />
+      <button type="submit" className="btn-secondary shrink-0 !py-1.5">
+        Aplicar
+      </button>
+    </form>
+  ) : null;
+
+  if (simple) {
+    return (
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <PillTool label="Negrito (Ctrl+B)" active={state.bold} onClick={() => chain().toggleBold().run()}>
+          B
+        </PillTool>
+        <PillTool label="Título" active={state.h2} onClick={() => chain().toggleHeading({ level: 2 }).run()}>
+          Título
+        </PillTool>
+        <PillTool label="Lista" active={state.ul} onClick={() => chain().toggleBulletList().run()}>
+          Lista
+        </PillTool>
+        <PillTool label="Tarefa" active={state.task} onClick={() => chain().toggleTaskList().run()}>
+          Tarefa
+        </PillTool>
+        <PillTool label="Link" active={state.link || linkOpen} onClick={() => (linkOpen ? setLinkOpen(false) : openLink())}>
+          Link
+        </PillTool>
+        {linkForm}
+      </div>
+    );
   }
 
   return (
@@ -190,34 +258,12 @@ function Toolbar({ editor }: { editor: Editor }) {
       <ToolButton label="Divisória" onClick={() => chain().setHorizontalRule().run()}>
         <LuMinus />
       </ToolButton>
-      {linkOpen ? (
-        <form
-          className="flex w-full items-center gap-2 px-1 pb-1 pt-1.5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            applyLink();
-          }}
-        >
-          <input
-            className="input-search !py-1.5"
-            autoFocus
-            value={href}
-            placeholder="Cole o endereço (vazio remove o link)"
-            onChange={(event) => setHref(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setLinkOpen(false);
-            }}
-          />
-          <button type="submit" className="btn-secondary shrink-0 !py-1.5">
-            Aplicar
-          </button>
-        </form>
-      ) : null}
+      {linkForm}
     </div>
   );
 }
 
-export default function NoteEditor({ content, editable, onChange, onBlur }: NoteEditorProps) {
+export default function NoteEditor({ content, editable, onChange, onBlur, toolbar = "full", placeholder }: NoteEditorProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [slash, setSlash] = useState<SlashState | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -267,7 +313,7 @@ export default function NoteEditor({ content, editable, onChange, onBlur }: Note
       }),
       TaskList,
       TaskItem.configure({ nested: true }),
-      Placeholder.configure({ placeholder: 'Escreva livremente... digite "/" para inserir títulos, listas, checklist e mais.' }),
+      Placeholder.configure({ placeholder: placeholder || 'Escreva livremente... digite "/" para inserir títulos, listas, checklist e mais.' }),
       Markdown.configure({ markedOptions: { gfm: true, breaks: true } }),
     ],
     editorProps: {
@@ -314,7 +360,7 @@ export default function NoteEditor({ content, editable, onChange, onBlur }: Note
 
   return (
     <div ref={wrapperRef} className="relative flex flex-1 flex-col">
-      {editable ? <Toolbar editor={editor} /> : null}
+      {editable ? <Toolbar editor={editor} simple={toolbar === "simple"} /> : null}
       <EditorContent editor={editor} className={`${styles.content} flex-1`} />
       {slash && items.length ? (
         <div

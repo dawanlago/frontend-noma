@@ -186,7 +186,7 @@ export default function BookingPage() {
                               type="button"
                               onClick={() => setDay(key)}
                               className={`flex w-16 shrink-0 flex-col items-center rounded-xl border px-2 py-2 transition ${
-                                active ? "border-tan bg-tan text-white" : "border-charcoal/10 bg-surface text-charcoal hover:border-tan/50"
+                                active ? "border-tan bg-tan text-on-accent" : "border-charcoal/10 bg-surface text-charcoal hover:border-tan/50"
                               }`}
                             >
                               <span className="text-[11px] font-semibold uppercase opacity-80">{info.weekday}</span>
@@ -203,7 +203,7 @@ export default function BookingPage() {
                             key={iso}
                             type="button"
                             onClick={() => setSlot(iso)}
-                            className="rounded-lg border border-tan/40 py-2 text-sm font-semibold text-tan transition hover:bg-tan hover:text-white"
+                            className="rounded-lg border border-tan/40 py-2 text-sm font-semibold text-tan transition hover:bg-tan hover:text-on-accent"
                           >
                             {timeOf(iso)}
                           </button>

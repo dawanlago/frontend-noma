@@ -2,14 +2,16 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/router";
 import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
+import { TimerProvider } from "@/contexts/TimerContext";
 
 interface AppLayoutProps {
   children: ReactNode;
 }
 
 /**
- * Estrutura do app: moldura (menu de ícones + barra fina no topo) e o conteúdo num painel
- * arredondado. No celular o painel ocupa a tela toda, sem moldura nas laterais.
+ * Estrutura do app: barra do topo sobre o fundo (marca, Comercial | Produção, busca e Criar) e,
+ * abaixo, um painel grande de vidro com o menu lateral e o conteúdo da página. No celular o painel
+ * ocupa a tela toda e o menu vira gaveta.
  */
 export default function AppLayout({ children }: AppLayoutProps) {
   const router = useRouter();
@@ -20,19 +22,21 @@ export default function AppLayout({ children }: AppLayoutProps) {
   }, [router.pathname]);
 
   return (
-    <div className="noma-frame flex min-h-screen overflow-x-clip">
-      <Sidebar open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
-      <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
-        <TopBar onMenuClick={() => setMobileNavOpen(true)} />
-        <main className="flex min-w-0 flex-1 flex-col sm:px-3 sm:pb-3 lg:pl-1">
-          <div className="noma-panel min-w-0 flex-1 overflow-x-clip px-3 py-4 sm:px-6 sm:py-5 lg:px-7">
+    <TimerProvider>
+    <div className="noma-backdrop flex min-h-screen flex-col overflow-x-clip">
+      <TopBar onMenuClick={() => setMobileNavOpen(true)} />
+      <main className="flex min-w-0 flex-1 flex-col sm:px-4 sm:pb-4 lg:px-6 lg:pb-6">
+        <div className="noma-panel flex min-w-0 flex-1 lg:p-3">
+          <Sidebar open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
+          <div className="min-w-0 flex-1 overflow-x-clip px-3 py-4 sm:px-6 sm:py-6 lg:px-7">
             {/* Remonta ao trocar de página, mas não quando só a query muda (ex.: /crm?novo=1 abre o modal e limpa a URL). */}
             <div key={router.pathname} className="noma-page-enter mx-auto w-full min-w-0 max-w-[1360px]">
               {children}
             </div>
           </div>
-        </main>
-      </div>
+        </div>
+      </main>
     </div>
+    </TimerProvider>
   );
 }

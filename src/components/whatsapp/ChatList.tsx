@@ -36,7 +36,7 @@ export default function ChatList({ chats, isLoading, selectedId, query, onQueryC
               key={option.label}
               type="button"
               onClick={() => onUnreadOnlyChange(option.value)}
-              className={`chip transition ${unreadOnly === option.value ? "bg-tan text-white" : "bg-beige text-charcoal/60 hover:text-charcoal"}`}
+              className={`chip transition ${unreadOnly === option.value ? "bg-tan text-on-accent" : "bg-beige text-charcoal/60 hover:text-charcoal"}`}
             >
               {option.label}
             </button>

@@ -1,318 +1,249 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { HiOutlineAdjustmentsHorizontal, HiOutlineCalendarDays, HiOutlinePlus } from "react-icons/hi2";
-import PhasesEditor from "@/components/projects/PhasesEditor";
-import ProjectFormModal from "@/components/projects/ProjectFormModal";
-import { PeopleAvatars, ProgressBar, ProjectKindBadge, StatusChip } from "@/components/projects/ProjectBits";
-import OwnerFilter, { useOwnerName } from "@/components/tools/OwnerFilter";
-import FilterBar, { type FilterChip } from "@/components/ui/FilterBar";
-import ListHeader from "@/components/ui/ListHeader";
-import MetricCard from "@/components/ui/MetricCard";
-import Modal from "@/components/ui/Modal";
-import Select from "@/components/ui/Select";
-import { useAsyncData } from "@/hooks/useAsyncData";
+import { HiOutlineAdjustmentsHorizontal, HiOutlineArrowLeft, HiOutlinePlus } from "react-icons/hi2";
+import BoardStagesModal from "@/components/projects/BoardStagesModal";
+import ProjectBoard from "@/components/projects/ProjectBoard";
+import ProjectListView from "@/components/projects/ProjectListView";
+import SelectedProjectPanel from "@/components/projects/SelectedProjectPanel";
+import TeamOverview from "@/components/projects/TeamOverview";
+import { useAuth } from "@/contexts/AuthContext";
 import { apiError } from "@/lib/errors";
-import { ACTIVE_STATUSES, PROJECT_STATUSES, projectsApi, type Project, type ProjectPhase } from "@/lib/projects";
-import { formatDateOnly } from "@/utils/format";
+import { boardApi, statusAfterMove, type BoardStage, type BoardStats } from "@/lib/projectBoard";
+import { projectsApi, type Project } from "@/lib/projects";
+import { formatDuration, timeApi } from "@/lib/time";
 
-const NO_CLIENT = "Sem cliente";
+type View = "quadro" | "lista";
+const VIEW_KEY = "noma:projetos:view";
 
-function normalize(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
-}
-
-function ProjectCard({ project }: { project: Project }) {
-  const { progress } = project;
+function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <Link
-      href={`/projetos/${project._id}`}
-      className="card group flex min-w-0 flex-col gap-3 p-4 transition duration-200 hover:border-tan/30 hover:shadow-sm"
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="truncate text-[14px] font-semibold text-charcoal group-hover:text-tan">{project.name}</p>
-          <p className="truncate text-xs text-charcoal/50">{project.clientName || NO_CLIENT}</p>
-        </div>
-        <StatusChip status={project.status} />
-      </div>
-      <div className="-mt-1 flex flex-wrap gap-1">
-        <ProjectKindBadge project={project} showEnd={project.kind === "recorrente"} />
-      </div>
-      <ProgressBar percent={progress.percent} late={project.late} />
-      <div className="flex flex-wrap gap-1">
-        {project.phases.map((phase) => {
-          const item = progress.phases.find((entry) => entry.phaseId === phase._id);
-          const percent = item?.percent || 0;
-          return (
-            <span
-              key={phase._id}
-              title={`${phase.name}: ${percent}%`}
-              className={`chip !px-2 !py-0.5 !font-medium ${percent >= 100 ? "bg-sage/[0.12] text-sage" : percent > 0 ? "bg-tan/10 text-tan" : "bg-charcoal/[0.05] text-charcoal/50"}`}
-            >
-              {phase.name} {percent}%
-            </span>
-          );
-        })}
-      </div>
-      <div className="mt-auto flex items-center justify-between gap-2 border-t border-charcoal/[0.06] pt-3">
-        <PeopleAvatars
-          ownerName={project.ownerName}
-          ownerAvatar={project.ownerAvatar}
-          supervisorName={project.supervisorName}
-          supervisorAvatar={project.supervisorAvatar}
-        />
-        <span className={`flex shrink-0 items-center gap-1 text-xs ${project.late ? "font-semibold text-burgundy" : "text-charcoal/55"}`}>
-          <HiOutlineCalendarDays className="h-3.5 w-3.5" />
-          {project.dueDate ? formatDateOnly(project.dueDate) : "Sem prazo"}
-          {project.late ? " · atrasado" : ""}
-        </span>
-      </div>
-      <p className="-mt-1 text-[11px] text-charcoal/45">
-        {progress.tasksDone}/{progress.tasksTotal} demanda{progress.tasksTotal === 1 ? "" : "s"} concluída{progress.tasksTotal === 1 ? "" : "s"}
-      </p>
-    </Link>
-  );
-}
-
-function TemplateModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [phases, setPhases] = useState<ProjectPhase[]>([]);
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    setError("");
-    projectsApi
-      .template()
-      .then((list) => setPhases(list.map((phase) => ({ ...phase, manualProgress: 0 }))))
-      .catch((err) => setError(apiError(err, "Não foi possível carregar as etapas.")));
-  }, [open]);
-
-  async function save() {
-    setSaving(true);
-    try {
-      await projectsApi.saveTemplate(phases.filter((phase) => phase.name.trim()));
-      onClose();
-    } catch (err) {
-      setError(apiError(err, "Não foi possível salvar as etapas."));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Etapas padrão"
-      description="Etapas que todo projeto novo recebe. Cada projeto pode ajustar as suas depois."
-      footer={
-        <>
-          <button type="button" className="btn-secondary" onClick={onClose}>
-            Cancelar
-          </button>
-          <button type="button" className="btn-primary" disabled={saving} onClick={() => void save()}>
-            {saving ? "Salvando..." : "Salvar etapas"}
-          </button>
-        </>
-      }
-    >
-      <PhasesEditor phases={phases} onChange={setPhases} />
-      {error ? <p className="mt-3 text-sm text-burgundy">{error}</p> : null}
-    </Modal>
+    <div className="min-w-0">
+      <p className="stat-label">{label}</p>
+      <p className="stat-number whitespace-nowrap max-sm:!text-[22px]">{value}</p>
+      {hint ? <p className="text-[11px] text-charcoal/50">{hint}</p> : null}
+    </div>
   );
 }
 
 export default function ProjectsPage() {
   const router = useRouter();
-  const [status, setStatus] = useState("active");
-  const [client, setClient] = useState("");
-  const [ownerId, setOwnerId] = useState("");
-  const [search, setSearch] = useState("");
-  const [grouped, setGrouped] = useState(true);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [templateOpen, setTemplateOpen] = useState(false);
-  const ownerName = useOwnerName(ownerId, "projetos");
-  // Todos os projetos de uma vez: o resumo do topo olha os ativos mesmo com outro filtro de status.
-  const { data, isLoading, error } = useAsyncData(() => projectsApi.list({ ownerId: ownerId || undefined }), [ownerId]);
-  const projects = useMemo(() => data || [], [data]);
+  const { seesAll } = useAuth();
+  const [projects, setProjects] = useState<Project[] | null>(null);
+  const [stages, setStages] = useState<BoardStage[]>([]);
+  const [stats, setStats] = useState<BoardStats>({});
+  const [monthSec, setMonthSec] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const [view, setView] = useState<View>("quadro");
+  const [stagesOpen, setStagesOpen] = useState(false);
 
+  // Link antigo "/projetos?novo=1" abre a página de novo cartão.
   useEffect(() => {
-    if (!router.isReady || router.query.novo !== "1") return;
-    setCreateOpen(true);
-    void router.replace({ pathname: router.pathname }, undefined, { shallow: true });
+    if (router.isReady && router.query.novo === "1") void router.replace("/projetos/novo");
   }, [router]);
 
-  const active = useMemo(() => projects.filter((project) => ACTIVE_STATUSES.includes(project.status)), [projects]);
-  const summary = useMemo(() => {
-    const clients = new Set(active.map((project) => project.clientName || NO_CLIENT));
-    const average = active.length ? Math.round(active.reduce((sum, project) => sum + project.progress.percent, 0) / active.length) : 0;
-    return { clients: clients.size, average, late: active.filter((project) => project.late).length };
-  }, [active]);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(VIEW_KEY);
+      if (saved === "lista" || saved === "quadro") setView(saved);
+    } catch {
+      /* sem armazenamento local */
+    }
+  }, []);
 
-  const clientOptions = useMemo(
-    () => [...new Set(projects.map((project) => project.clientName || NO_CLIENT))].sort((a, b) => a.localeCompare(b, "pt-BR")),
-    [projects],
+  function changeView(next: View) {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      /* sem armazenamento local */
+    }
+  }
+
+  const loadStats = useCallback(() => {
+    boardApi
+      .stats()
+      .then(setStats)
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    Promise.all([projectsApi.list(), boardApi.stages(), boardApi.stats()])
+      .then(([list, stageList, statMap]) => {
+        if (!alive) return;
+        setProjects(list);
+        setStages(stageList);
+        setStats(statMap);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setProjects([]);
+        setError(apiError(err, "Não foi possível carregar os projetos."));
+      });
+    timeApi
+      .summary({ range: "month" })
+      .then((summary) => alive && setMonthSec(Number(summary.totalSec) || 0))
+      .catch(() => alive && setMonthSec(null));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Tempo e nº de atualizações mudam enquanto a página está aberta.
+  useEffect(() => {
+    const timer = window.setInterval(loadStats, 60_000);
+    return () => window.clearInterval(timer);
+  }, [loadStats]);
+
+  const stageOf = useCallback(
+    (project: Project) => {
+      const id = project.boardStageId || stats[project._id]?.stageId;
+      if (id && stages.some((stage) => stage._id === id)) return id;
+      if (project.status === "concluido") return stages.find((stage) => stage.done)?._id || stages[0]?._id || "";
+      return stages[0]?._id || "";
+    },
+    [stages, stats],
   );
 
-  const visible = useMemo(() => {
-    const term = normalize(search.trim());
-    return projects.filter((project) => {
-      if (status === "active" && !ACTIVE_STATUSES.includes(project.status)) return false;
-      if (status === "late" && !project.late) return false;
-      if (status !== "active" && status !== "late" && status !== "all" && project.status !== status) return false;
-      if (client && (project.clientName || NO_CLIENT) !== client) return false;
-      if (term && !normalize(`${project.name} ${project.clientName}`).includes(term)) return false;
-      return true;
-    });
-  }, [projects, status, client, search]);
+  const onBoard = useMemo(() => (projects || []).filter((project) => project.status !== "cancelado"), [projects]);
+  const doneStage = stages.find((stage) => stage.done);
+  const delivered = doneStage ? onBoard.filter((project) => stageOf(project) === doneStage._id).length : 0;
 
-  const groups = useMemo(() => {
-    const map = new Map<string, Project[]>();
-    for (const project of visible) {
-      const key = project.clientName || NO_CLIENT;
-      map.set(key, [...(map.get(key) || []), project]);
+  // Selecionado: ?p=<id>, o clicado, ou o primeiro cartão em andamento.
+  const queryId = typeof router.query.p === "string" ? router.query.p : "";
+  const selected = useMemo(() => {
+    const byId = onBoard.find((project) => project._id === (selectedId || queryId));
+    if (byId) return byId;
+    for (const stage of stages) {
+      if (stage.done) continue;
+      const first = onBoard.find((project) => stageOf(project) === stage._id);
+      if (first) return first;
     }
-    return [...map.entries()]
-      .map(([name, items]) => ({
-        name,
-        items,
-        average: Math.round(items.reduce((sum, project) => sum + project.progress.percent, 0) / items.length),
-      }))
-      .sort((a, b) => (a.name === NO_CLIENT ? 1 : b.name === NO_CLIENT ? -1 : a.name.localeCompare(b.name, "pt-BR")));
-  }, [visible]);
+    return onBoard[0] || null;
+  }, [onBoard, selectedId, queryId, stages, stageOf]);
 
-  const chips: FilterChip[] = [];
-  if (client) chips.push({ key: "client", label: client, onRemove: () => setClient("") });
-  if (ownerId) chips.push({ key: "owner", label: ownerName || "Usuário", onRemove: () => setOwnerId("") });
+  async function move(project: Project, stageId: string) {
+    const target = stages.find((stage) => stage._id === stageId);
+    if (!target) return;
+    const previous = projects;
+    // O cartão movido passa a ser o selecionado (o painel acompanha).
+    setSelectedId(project._id);
+    setProjects((current) =>
+      (current || []).map((item) => (item._id === project._id ? { ...item, boardStageId: stageId, status: statusAfterMove(item.status, target, stages) } : item)),
+    );
+    try {
+      const result = await boardApi.move(project._id, stageId);
+      setProjects((current) => (current || []).map((item) => (item._id === project._id ? { ...item, boardStageId: result.boardStageId, status: result.status } : item)));
+      setError("");
+    } catch (err) {
+      setProjects(previous);
+      setError(apiError(err, "Não foi possível mover o cartão."));
+    }
+  }
 
-  const statusOptions = [
-    { value: "active", label: `Ativos (${active.length})` },
-    { value: "late", label: `Atrasados (${summary.late})` },
-    ...PROJECT_STATUSES.map((item) => ({
-      value: item.value,
-      label: `${item.label} (${projects.filter((project) => project.status === item.value).length})`,
-    })),
-    { value: "all", label: `Todos (${projects.length})` },
-  ];
+  const loading = projects === null;
 
   return (
     <>
       <Head>
         <title>Projetos | Noma</title>
       </Head>
-      <ListHeader
-        title="Projetos"
-        description="Clientes com projetos ativos e o andamento de cada um, etapa por etapa."
-        actions={
-          <>
-            <button type="button" className="btn-secondary" onClick={() => setTemplateOpen(true)}>
-              <HiOutlineAdjustmentsHorizontal className="h-4 w-4" /> Etapas padrão
-            </button>
-            <button type="button" className="btn-primary" onClick={() => setCreateOpen(true)}>
-              <HiOutlinePlus className="h-4 w-4" /> Criar projeto
-            </button>
-          </>
-        }
-      />
 
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <MetricCard label="Projetos ativos" value={String(active.length)} hint={`${summary.clients} cliente${summary.clients === 1 ? "" : "s"}`} />
-        <MetricCard label="Progresso médio" value={`${summary.average}%`} hint="dos projetos ativos" tone="sage" />
-        <MetricCard
-          label="Atrasados"
-          value={String(summary.late)}
-          hint={summary.late ? "prazo vencido" : "tudo no prazo"}
-          tone={summary.late ? "burgundy" : "default"}
-        />
-        <MetricCard
-          label="Concluídos"
-          value={String(projects.filter((project) => project.status === "concluido").length)}
-          hint="no total"
-          tone="gold"
-        />
+      <header className="mb-5 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight text-charcoal">Projetos</h1>
+          <p className="mt-0.5 text-[13px] text-charcoal/60">Quadro do espaço Produção. Clique em um card para mover de etapa.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/projetos/novo" className="btn-primary">
+            <HiOutlinePlus className="h-4 w-4" /> Novo cartão
+          </Link>
+          <Link href="/" className="btn-secondary">
+            <HiOutlineArrowLeft className="h-4 w-4" /> Voltar ao painel
+          </Link>
+        </div>
+      </header>
+
+      <div className="mb-6 grid grid-cols-3 gap-3 border-b border-charcoal/[0.08] pb-5">
+        <Stat label="Projetos no quadro" value={loading ? "—" : String(onBoard.length)} />
+        <Stat label="Entregues" value={loading ? "—" : String(delivered)} />
+        <Stat label="Tempo total" value={monthSec === null ? "—" : formatDuration(monthSec)} hint="no mês" />
       </div>
 
-      <FilterBar
-        search={{ value: search, onChange: setSearch, placeholder: "Buscar projeto ou cliente" }}
-        count={`${visible.length} projeto${visible.length === 1 ? "" : "s"}${grouped ? ` · ${groups.length} cliente${groups.length === 1 ? "" : "s"}` : ""}`}
-        chips={chips}
-        aside={
-          <button type="button" className="text-xs font-semibold text-tan hover:underline" onClick={() => setGrouped((value) => !value)}>
-            {grouped ? "Ver sem agrupar" : "Agrupar por cliente"}
-          </button>
-        }
-      >
-        <Select value={status} onChange={setStatus} options={statusOptions} />
-        <Select
-          value={client}
-          onChange={setClient}
-          placeholder="Todos os clientes"
-          options={[{ value: "", label: "Todos os clientes" }, ...clientOptions.map((name) => ({ value: name, label: name }))]}
-        />
-        <OwnerFilter value={ownerId} onChange={setOwnerId} module="projetos" />
-      </FilterBar>
+      <TeamOverview />
 
       {error ? <p className="mb-3 text-sm text-burgundy">{error}</p> : null}
-      {isLoading ? (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          <div className="skeleton h-44" />
-          <div className="skeleton h-44" />
-          <div className="skeleton h-44" />
-        </div>
-      ) : !visible.length ? (
-        <div className="card p-8 text-center">
-          <p className="text-sm font-semibold text-charcoal">Nenhum projeto aqui.</p>
-          <p className="mt-1 text-sm text-charcoal/55">
-            Crie um projeto do zero ou a partir de uma negociação ganha no CRM.
-          </p>
-          <button type="button" className="btn-primary mt-4" onClick={() => setCreateOpen(true)}>
-            <HiOutlinePlus className="h-4 w-4" /> Criar projeto
-          </button>
-        </div>
-      ) : grouped ? (
-        <div className="space-y-6">
-          {groups.map((group) => (
-            <section key={group.name}>
-              <div className="mb-2.5 flex items-center gap-3">
-                <h2 className="min-w-0 truncate text-[14px] font-semibold text-charcoal">{group.name}</h2>
-                <span className="text-xs text-charcoal/50">
-                  {group.items.length} projeto{group.items.length === 1 ? "" : "s"}
-                </span>
-                <div className="ml-auto w-40 sm:w-56">
-                  <ProgressBar percent={group.average} size="sm" />
-                </div>
-              </div>
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {group.items.map((project) => (
-                  <ProjectCard key={project._id} project={project} />
-                ))}
-              </div>
-            </section>
+
+      {selected && view === "quadro" ? (
+        <SelectedProjectPanel project={selected} stage={stages.find((stage) => stage._id === stageOf(selected))} totalSec={stats[selected._id]?.sec || 0} />
+      ) : null}
+
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="seg" role="tablist" aria-label="Visualização">
+          {(
+            [
+              ["quadro", "Quadro"],
+              ["lista", "Lista"],
+            ] as const
+          ).map(([value, label]) => (
+            <button key={value} type="button" role="tab" aria-selected={view === value} className="seg-item" onClick={() => changeView(value)}>
+              {label}
+            </button>
           ))}
+        </div>
+        {view === "quadro" && seesAll("projetos") ? (
+          <button type="button" className="btn-secondary !py-1.5" onClick={() => setStagesOpen(true)}>
+            <HiOutlineAdjustmentsHorizontal className="h-4 w-4" /> Etapas do quadro
+          </button>
+        ) : null}
+      </div>
+
+      {loading ? (
+        <div className="grid gap-4 md:grid-cols-3">
+          <div className="skeleton h-40" />
+          <div className="skeleton h-40" />
+          <div className="skeleton h-40" />
+        </div>
+      ) : view === "lista" ? (
+        <ProjectListView projects={projects || []} />
+      ) : !onBoard.length ? (
+        <div className="panel-glass p-8 text-center">
+          <p className="text-sm font-semibold text-charcoal">Nenhum cartão no quadro.</p>
+          <p className="mt-1 text-sm text-charcoal/60">Crie um cartão do zero, de um modelo salvo ou de uma negociação ganha no CRM.</p>
+          <Link href="/projetos/novo" className="btn-primary mt-4">
+            <HiOutlinePlus className="h-4 w-4" /> Novo cartão
+          </Link>
         </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {visible.map((project) => (
-            <ProjectCard key={project._id} project={project} />
-          ))}
-        </div>
+        <ProjectBoard
+          stages={stages}
+          projects={onBoard}
+          stats={stats}
+          stageOf={stageOf}
+          selectedId={selected?._id || ""}
+          onSelect={(project) => {
+            setSelectedId(project._id);
+            // O painel fica acima do quadro: leva até ele quando estiver fora da tela.
+            const panel = document.getElementById("projeto-selecionado");
+            if (panel && panel.getBoundingClientRect().top < 0) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+          onMove={(project, stageId) => void move(project, stageId)}
+        />
       )}
 
-      <ProjectFormModal
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        onSaved={(project) => {
-          setCreateOpen(false);
-          void router.push(`/projetos/${project._id}`);
+      <BoardStagesModal
+        open={stagesOpen}
+        stages={stages}
+        onClose={() => setStagesOpen(false)}
+        onSaved={(next) => {
+          setStages(next);
+          setStagesOpen(false);
+          loadStats();
         }}
       />
-      <TemplateModal open={templateOpen} onClose={() => setTemplateOpen(false)} />
     </>
   );
 }

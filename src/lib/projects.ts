@@ -94,6 +94,9 @@ export interface Project {
   supervisorId?: string;
   supervisorName: string;
   supervisorAvatar: string;
+  /** Equipe do projeto (também vê o projeto no acesso "Só os meus"). */
+  memberIds?: string[];
+  members?: { _id: string; name: string; avatar: string }[];
   name: string;
   contactId?: string;
   companyId?: string;
@@ -113,6 +116,12 @@ export interface Project {
   endDate?: string;
   phases: (ProjectPhase & { _id: string })[];
   notes: string;
+  /** Quadro de projetos: etapa (coluna), recorrência do cartão e dados de entrega. */
+  boardStageId?: string;
+  recurrence?: "none" | "mensal" | "trimestral" | "semestral" | "anual";
+  autoRenew?: boolean;
+  deliveryType?: string;
+  format?: string;
   completedAt?: string;
   progress: ProjectProgress;
   late: boolean;
@@ -157,8 +166,13 @@ export type ProjectPayload = Partial<{
   durationUnit: DurationUnit;
   ownerId: string;
   supervisorId: string;
+  memberIds: string[];
   notes: string;
   phases: ProjectPhase[];
+  recurrence: "none" | "mensal" | "trimestral" | "semestral" | "anual";
+  autoRenew: boolean;
+  deliveryType: string;
+  format: string;
 }>;
 
 export type ProjectTaskPayload = Partial<{

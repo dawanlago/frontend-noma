@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
 import PageHeader from "@/components/ui/PageHeader";
 
 interface SettingsHeaderProps {
@@ -15,14 +14,8 @@ export default function SettingsHeader({ title, description, actions }: Settings
       eyebrow="Configurações"
       title={title}
       description={description}
-      actions={
-        <>
-          <Link href="/configuracoes" className="btn-secondary">
-            ← Configurações
-          </Link>
-          {actions}
-        </>
-      }
+      actions={actions}
+      back={{ href: "/configuracoes", label: "Configurações" }}
     />
   );
 }

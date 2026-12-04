@@ -40,13 +40,13 @@ export default function NavSearch() {
   }
 
   return (
-    <div className="relative hidden w-56 sm:block lg:w-64">
+    <div className="relative hidden w-48 lg:block xl:w-64">
       <label className="relative block">
         <span className="sr-only">Ir para uma página</span>
-        <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal/35" />
+        <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal/35" />
         <input
           ref={inputRef}
-          className="h-8 w-full rounded-lg border border-charcoal/[0.08] bg-surface pl-8 pr-11 text-[13px] text-charcoal placeholder:text-charcoal/40 transition focus:border-tan focus:outline-none focus:ring-[3px] focus:ring-tan/15"
+          className="h-10 w-full rounded-full border border-charcoal/[0.06] bg-charcoal/[0.07] pl-9 pr-11 text-[13px] text-charcoal placeholder:text-charcoal/50 transition focus:border-tan/60 focus:bg-charcoal/[0.09] focus:outline-none focus:ring-[3px] focus:ring-tan/15"
           placeholder="Ir para..."
           value={value}
           role="combobox"
@@ -71,7 +71,7 @@ export default function NavSearch() {
             }
           }}
         />
-        <kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-charcoal/10 px-1.5 py-px font-sans text-[10px] text-charcoal/40 lg:block">
+        <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-charcoal/10 px-1.5 py-px font-sans text-[10px] text-charcoal/40 lg:block">
           ⌘K
         </kbd>
       </label>
@@ -79,7 +79,7 @@ export default function NavSearch() {
         <ul
           id="noma-nav-search-results"
           role="listbox"
-          className="absolute right-0 top-full z-[1300] mt-1.5 w-full min-w-[240px] rounded-xl border border-charcoal/[0.08] bg-surface p-1.5 shadow-soft"
+          className="absolute right-0 top-full z-[1300] mt-2 w-full min-w-[240px] rounded-2xl border border-charcoal/[0.08] bg-surface p-1.5 shadow-lift"
         >
           {results.length ? (
             results.map((item, position) => {
@@ -91,7 +91,7 @@ export default function NavSearch() {
                     onMouseDown={(event) => event.preventDefault()}
                     onMouseEnter={() => setIndex(position)}
                     onClick={() => go(item)}
-                    className={`flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] font-medium ${
+                    className={`flex h-9 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-[13px] font-medium ${
                       position === index ? "bg-beige text-charcoal" : "text-charcoal/70"
                     }`}
                   >

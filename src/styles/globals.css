@@ -3,18 +3,23 @@
 @tailwind utilities;
 
 :root {
-  /* Canais HSL das cores do tema (o Tailwind aplica a opacidade). */
-  --accent-light: 210 98% 48%;
-  --accent-dark: 210 95% 62%;
+  /* Canais HSL das cores do tema (o Tailwind aplica a opacidade). Tema claro: papel morno. */
+  --accent-light: 36 90% 32%;
+  --accent-dark: 41 78% 54%;
   --c-tan: var(--accent-light);
-  --c-ink: 220 30% 6%;
+  /* Texto sobre a cor de destaque (botão principal): branco no claro, escuro no escuro. */
+  --c-on-accent: 0 0% 100%;
+  --c-ink: 24 18% 9%;
   --c-surface: 0 0% 100%;
-  --c-canvas: 0 0% 99%;
-  --c-beige: 220 35% 97%;
-  --c-mist: 220 20% 88%;
-  --c-burgundy: 0 90% 40%;
-  --c-gold: 45 90% 40%;
-  --c-sage: 120 44% 53%;
+  --c-canvas: 36 25% 98%;
+  --c-beige: 34 24% 95%;
+  --c-mist: 30 14% 86%;
+  --c-burgundy: 0 80% 40%;
+  --c-gold: 38 92% 34%;
+  --c-sage: 130 45% 30%;
+  /* Pílula selecionada dos controles segmentados ("Comercial | Produção", "Hoje | Semana"). */
+  --c-pill: 0 0% 100%;
+  --c-pill-ink: 24 18% 9%;
 
   --background: hsl(var(--c-canvas));
   --foreground: hsl(var(--c-ink));
@@ -31,17 +36,20 @@
   --stagger: 60ms;
 }
 
-/* Tema escuro: "charcoal" vira o tom claro do texto, e as superfícies escurecem. */
+/* Tema escuro (padrão): vidro marrom quente, texto off-white e destaque âmbar. */
 [data-theme="dark"] {
   --c-tan: var(--accent-dark);
-  --c-ink: 220 20% 92%;
-  --c-surface: 222 18% 11%;
-  --c-canvas: 222 22% 7%;
-  --c-beige: 222 16% 15%;
-  --c-mist: 222 12% 26%;
-  --c-burgundy: 0 80% 62%;
-  --c-gold: 45 85% 56%;
-  --c-sage: 120 40% 56%;
+  --c-on-accent: 24 30% 8%;
+  --c-ink: 36 33% 95%;
+  --c-surface: 24 8% 18%;
+  --c-canvas: 20 12% 8%;
+  --c-beige: 25 8% 22%;
+  --c-mist: 25 7% 31%;
+  --c-burgundy: 6 78% 68%;
+  --c-gold: 41 80% 58%;
+  --c-sage: 115 38% 60%;
+  --c-pill: 36 30% 92%;
+  --c-pill-ink: 24 22% 11%;
 }
 
 html,
@@ -73,19 +81,20 @@ body {
 @layer components {
   .btn-primary,
   .btn-gold {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-tan px-3.5 py-2 text-[13px] font-semibold text-white transition duration-300 ease-out-expo hover:bg-tan/90 focus:outline-none focus:ring-2 focus:ring-tan/30 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100;
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-tan px-4 py-2 text-[13px] font-semibold text-on-accent transition duration-300 ease-out-expo hover:bg-tan/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-tan/40 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100;
   }
 
   .btn-danger {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-burgundy px-3.5 py-2 text-[13px] font-semibold text-white transition duration-300 ease-out-expo hover:bg-burgundy/90 focus:outline-none focus:ring-2 focus:ring-burgundy/40 active:scale-[0.97];
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-burgundy px-4 py-2 text-[13px] font-semibold text-on-accent transition duration-300 ease-out-expo hover:bg-burgundy/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 active:scale-[0.97];
   }
 
+  /* Contorno em pílula ("Ocultar valores", "← Painel"). */
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-charcoal/10 bg-surface px-3.5 py-2 text-[13px] font-semibold text-charcoal transition duration-300 ease-out-expo hover:bg-beige focus:outline-none focus:ring-2 focus:ring-tan/20 active:scale-[0.97] disabled:active:scale-100;
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-charcoal/15 bg-charcoal/[0.03] px-4 py-2 text-[13px] font-semibold text-charcoal transition duration-300 ease-out-expo hover:border-charcoal/25 hover:bg-charcoal/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-tan/30 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100;
   }
 
   .btn-ghost {
-    @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-charcoal/50 transition duration-200 hover:bg-beige hover:text-charcoal focus:outline-none focus:ring-2 focus:ring-tan/20;
+    @apply inline-flex h-9 w-9 items-center justify-center rounded-full text-charcoal/60 transition duration-200 hover:bg-charcoal/[0.07] hover:text-charcoal focus:outline-none focus-visible:ring-2 focus-visible:ring-tan/30;
   }
 
   .card {
@@ -97,12 +106,52 @@ body {
     @apply rounded-2xl bg-beige;
   }
 
+  /* Cartão de vidro (seções grandes do painel: timer, visão da equipe...). */
+  .panel-glass {
+    @apply rounded-3xl border border-charcoal/[0.07];
+    background-image: linear-gradient(160deg, hsl(var(--c-ink) / 0.07), hsl(var(--c-ink) / 0.025));
+    box-shadow: inset 0 1px 0 hsl(var(--c-ink) / 0.05);
+  }
+
   .input-search {
-    @apply w-full rounded-lg border border-charcoal/15 bg-surface px-3 py-2 text-[13px] text-charcoal placeholder:text-charcoal/35 transition duration-200 focus:border-tan focus:outline-none focus:ring-[3px] focus:ring-tan/15;
+    @apply w-full rounded-xl border border-charcoal/[0.12] bg-surface px-3.5 py-2 text-[13px] text-charcoal placeholder:text-charcoal/45 transition duration-200 focus:border-tan focus:outline-none focus:ring-[3px] focus:ring-tan/20;
   }
 
   .chip {
     @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide;
+  }
+
+  /* Pílula clicável (filtros "Todos / Projeto A", opções rápidas). Ativa: off-white. */
+  .pill {
+    @apply inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-charcoal/[0.08] bg-charcoal/[0.06] px-3.5 py-1.5 text-[13px] font-semibold text-charcoal/75 transition duration-200 hover:bg-charcoal/[0.1] hover:text-charcoal focus:outline-none focus-visible:ring-2 focus-visible:ring-tan/30;
+  }
+  .pill[aria-pressed="true"],
+  .pill[aria-selected="true"],
+  .pill[aria-checked="true"],
+  .pill.is-active {
+    @apply border-transparent bg-pill text-pill-ink shadow-soft hover:bg-pill hover:text-pill-ink;
+  }
+
+  /* Controle segmentado: trilho escuro e a opção escolhida numa pílula off-white. */
+  .seg {
+    @apply inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-charcoal/[0.07] p-1 [scrollbar-width:none];
+  }
+  .seg-item {
+    @apply shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-semibold text-charcoal/70 transition duration-200 hover:text-charcoal focus:outline-none focus-visible:ring-2 focus-visible:ring-tan/30;
+  }
+  .seg-item[aria-selected="true"],
+  .seg-item[aria-checked="true"],
+  .seg-item[aria-pressed="true"],
+  .seg-item.is-active {
+    @apply bg-pill text-pill-ink shadow-soft hover:text-pill-ink;
+  }
+
+  /* Números grandes de resumo ("R$ 12.400", "15h 45min"). */
+  .stat-number {
+    @apply text-[26px] font-semibold leading-tight tracking-tight text-charcoal [font-variant-numeric:tabular-nums] sm:text-[30px];
+  }
+  .stat-label {
+    @apply text-[12px] font-medium text-charcoal/60;
   }
 
   .eyebrow {
@@ -111,11 +160,11 @@ body {
 
   /* Rótulo pequeno em caixa alta dentro dos cartões ("Próximo passo", "Resumo"...). */
   .label-caps {
-    @apply text-[10.5px] font-semibold uppercase tracking-[0.14em] text-charcoal/45;
+    @apply text-[10.5px] font-semibold uppercase tracking-[0.14em] text-charcoal/55;
   }
 
   .icon-well {
-    @apply flex h-10 w-10 items-center justify-center rounded-lg bg-tan/10 text-tan;
+    @apply flex h-10 w-10 items-center justify-center rounded-xl bg-tan/10 text-tan;
   }
 
   .data-table {
@@ -123,11 +172,11 @@ body {
   }
 
   .data-table thead th {
-    @apply bg-beige text-[12px] font-semibold text-charcoal/55;
+    @apply bg-beige text-[12px] font-semibold text-charcoal/65;
   }
 
   .data-table tbody tr {
-    @apply transition duration-150 hover:bg-beige/70;
+    @apply transition duration-150 hover:bg-charcoal/[0.04];
   }
 
   .data-table tbody td,
@@ -136,27 +185,67 @@ body {
   }
 }
 
-/* Estrutura do app: a moldura (menu de ícones e barra do topo) fica bem abaixo do painel de
-   conteúdo, que flutua arredondado sobre ela. Mesmo matiz da paleta, só mais fechado. */
+/* Estrutura do app: fundo (moldura) com um brilho âmbar no canto inferior direito; o menu e o
+   conteúdo ficam dentro de um painel grande arredondado, de vidro. */
 :root {
-  --frame-bg: hsl(220 22% 92.5%);
+  --frame-bg: hsl(34 22% 93%);
+  --frame-image: radial-gradient(ellipse 70% 60% at 100% 100%, hsl(38 80% 60% / 0.18), transparent 70%),
+    linear-gradient(135deg, hsl(36 25% 95%), hsl(30 18% 90%));
+  --panel-bg: linear-gradient(160deg, hsl(0 0% 100% / 0.86), hsl(36 30% 99% / 0.78));
+  --panel-border: hsl(var(--c-ink) / 0.07);
+  --panel-shadow: 0 1px 2px hsl(var(--c-ink) / 0.04), 0 24px 48px -24px hsl(24 30% 20% / 0.18);
 }
 [data-theme="dark"] {
-  --frame-bg: hsl(var(--c-canvas));
+  --frame-bg: hsl(20 12% 8%);
+  --frame-image: radial-gradient(ellipse 55% 55% at 100% 100%, hsl(36 70% 38% / 0.42), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 0% 0%, hsl(24 10% 24% / 0.7), transparent 70%),
+    linear-gradient(135deg, hsl(24 9% 15%), hsl(18 12% 7%) 60%, hsl(22 14% 9%));
+  --panel-bg: linear-gradient(160deg, hsl(26 8% 19% / 0.9), hsl(22 9% 12.5% / 0.9));
+  --panel-border: hsl(36 30% 95% / 0.07);
+  --panel-shadow: inset 0 1px 0 hsl(36 30% 95% / 0.05), 0 30px 60px -30px hsl(0 0% 0% / 0.6);
 }
 .noma-frame {
   background-color: var(--frame-bg);
 }
+/* A moldura do app inteiro leva o gradiente; preso à janela para o brilho ficar no canto. */
+.noma-backdrop {
+  background-color: var(--frame-bg);
+  background-image: var(--frame-image);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+/* Sem backdrop-filter de propósito: ele faria os elementos "position: fixed" das páginas se
+   posicionarem pelo painel em vez da janela. O vidro vem do gradiente translúcido. */
 .noma-panel {
-  background-color: hsl(var(--c-surface));
+  background-image: var(--panel-bg);
 }
 @media (min-width: 640px) {
   .noma-panel {
-    border: 1px solid hsl(var(--c-ink) / 0.06);
-    border-radius: 1.5rem;
-    box-shadow: 0 1px 2px hsl(var(--c-ink) / 0.04), 0 12px 32px -12px hsl(var(--c-ink) / 0.10);
+    border: 1px solid var(--panel-border);
+    border-radius: 1.75rem;
+    box-shadow: var(--panel-shadow);
   }
 }
+/* Painel interno do menu lateral (um tom acima do painel grande). */
+.noma-sidepanel {
+  background-image: linear-gradient(180deg, hsl(var(--c-ink) / 0.07), hsl(var(--c-ink) / 0.035));
+  border: 1px solid hsl(var(--c-ink) / 0.05);
+}
+
+/* Contraste (WCAG AA) no tema escuro: textos esmaecidos ficam um pouco mais claros que no claro. */
+[data-theme="dark"] .text-charcoal\/35 { color: hsl(var(--c-ink) / 0.5); }
+[data-theme="dark"] .text-charcoal\/40 { color: hsl(var(--c-ink) / 0.56); }
+[data-theme="dark"] .text-charcoal\/45 { color: hsl(var(--c-ink) / 0.6); }
+[data-theme="dark"] .text-charcoal\/50 { color: hsl(var(--c-ink) / 0.63); }
+[data-theme="dark"] .text-charcoal\/55 { color: hsl(var(--c-ink) / 0.66); }
+[data-theme="dark"] .placeholder\:text-charcoal\/35::placeholder,
+[data-theme="dark"] .placeholder\:text-charcoal\/40::placeholder { color: hsl(var(--c-ink) / 0.5); }
+/* Folhas de documento continuam claras: mantêm as opacidades originais. */
+.noma-paper .text-charcoal\/35 { color: hsl(var(--c-ink) / 0.35); }
+.noma-paper .text-charcoal\/40 { color: hsl(var(--c-ink) / 0.4); }
+.noma-paper .text-charcoal\/45 { color: hsl(var(--c-ink) / 0.45); }
+.noma-paper .text-charcoal\/50 { color: hsl(var(--c-ink) / 0.5); }
+.noma-paper .text-charcoal\/55 { color: hsl(var(--c-ink) / 0.55); }
 
 @layer utilities {
   .text-balance {
@@ -301,6 +390,10 @@ body {
 
 /* Folhas de documento (contrato, proposta...) continuam claras no tema escuro. */
 .noma-paper {
+  --c-tan: var(--accent-light);
+  --c-on-accent: 0 0% 100%;
+  --c-pill: 0 0% 100%;
+  --c-pill-ink: 24 18% 9%;
   --c-ink: 220 30% 6%;
   --c-surface: 0 0% 100%;
   --c-canvas: 0 0% 99%;
@@ -310,6 +403,7 @@ body {
   --c-gold: 45 90% 40%;
   --c-sage: 120 44% 53%;
   color-scheme: light;
+  color: hsl(var(--c-ink));
 }
 
 /* Menu compacto: o painel do grupo desliza da barra de ícones. */
@@ -321,4 +415,10 @@ body {
 }
 .noma-flyout {
   animation: noma-flyout 0.22s var(--ease-out) both;
+}
+
+/* Mostra um elemento só num dos temas, pelo CSS (sem esperar o React saber o tema). */
+:root:not([data-theme="dark"]) .noma-only-dark,
+[data-theme="dark"] .noma-only-light {
+  display: none !important;
 }

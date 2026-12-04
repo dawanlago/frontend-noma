@@ -286,7 +286,7 @@ export default function ProposalEditor({ id, onBack, onOpen }: ProposalEditorPro
                   onClick={() => goToStep(n, false)}
                   className={`flex items-center gap-2 rounded-full border px-3.5 py-2 text-[13px] font-semibold transition ${
                     active
-                      ? "border-tan bg-tan text-white shadow-sm"
+                      ? "border-tan bg-tan text-on-accent shadow-sm"
                       : n < step
                         ? "border-tan/20 bg-tan/[0.06] text-tan hover:bg-tan/10"
                         : "border-charcoal/10 bg-surface text-charcoal/60 hover:border-charcoal/25 hover:text-charcoal"

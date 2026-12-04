@@ -28,6 +28,14 @@ import InsightsOutlined from "@mui/icons-material/InsightsOutlined";
 import StorageOutlined from "@mui/icons-material/StorageOutlined";
 import TrendingUpOutlined from "@mui/icons-material/TrendingUpOutlined";
 import AccountTreeOutlined from "@mui/icons-material/AccountTreeOutlined";
+import TimerOutlined from "@mui/icons-material/TimerOutlined";
+
+/** Espaço de trabalho escolhido no topo (Comercial | Produção): define o que aparece no menu. */
+export type WorkspaceMode = "comercial" | "producao";
+export const WORKSPACE_MODES: { value: WorkspaceMode; label: string }[] = [
+  { value: "comercial", label: "Comercial" },
+  { value: "producao", label: "Produção" },
+];
 
 /** Menu do sistema: usado pelo menu lateral, pela busca do topo e pelo cabeçalho das páginas. */
 export interface NavItem {
@@ -36,6 +44,8 @@ export interface NavItem {
   icon: typeof HomeOutlined;
   module?: ModuleKey;
   adminOnly?: boolean;
+  /** Espaços em que o item aparece no menu (sem isso: nos dois). */
+  modes?: WorkspaceMode[];
 }
 
 export interface NavGroup {
@@ -43,6 +53,8 @@ export interface NavGroup {
   /** Ícone do grupo no menu compacto. */
   icon: typeof HomeOutlined;
   items: NavItem[];
+  /** Espaços em que o grupo aparece (sem isso: vale o de cada item). */
+  modes?: WorkspaceMode[];
 }
 
 /** Itens soltos no topo (sem grupo). */
@@ -59,11 +71,13 @@ export const groups: NavGroup[] = [
       { href: "/atividades", label: "Atividades", icon: TaskAltOutlined, module: "atividades" },
       { href: "/agenda", label: "Agenda", icon: CalendarMonthOutlined, module: "agenda" },
       { href: "/anotacoes", label: "Anotações", icon: StickyNote2Outlined, module: "anotacoes" },
+      { href: "/registro-de-tempo", label: "Registro de tempo", icon: TimerOutlined, modes: ["producao"] },
     ],
   },
   {
     label: "Vendas",
     icon: TrendingUpOutlined,
+    modes: ["comercial"],
     items: [
       { href: "/crm", label: "CRM", icon: ViewKanbanOutlined, module: "crm" },
       { href: "/whatsapp", label: "WhatsApp", icon: ForumOutlined, module: "crm" },
@@ -75,38 +89,38 @@ export const groups: NavGroup[] = [
     label: "Ferramentas",
     icon: HandymanOutlined,
     items: [
-      { href: "/propostas", label: "Propostas", icon: DescriptionOutlined, module: "propostas" },
-      { href: "/prospeccao", label: "Prospecção", icon: TravelExploreOutlined, module: "prospeccao" },
-      { href: "/follow-up", label: "Follow-up", icon: ReplayOutlined, module: "followup" },
-      { href: "/orcamento", label: "Orçamento", icon: CalculateOutlined, module: "orcamento" },
-      { href: "/contratos", label: "Contratos", icon: GavelOutlined, module: "contratos" },
-      { href: "/briefing", label: "Briefing", icon: AssignmentOutlined, module: "briefing" },
-      { href: "/roteiros", label: "Roteiros", icon: MovieCreationOutlined, module: "briefing" },
+      { href: "/propostas", label: "Propostas", icon: DescriptionOutlined, module: "propostas", modes: ["comercial"] },
+      { href: "/prospeccao", label: "Prospecção", icon: TravelExploreOutlined, module: "prospeccao", modes: ["comercial"] },
+      { href: "/follow-up", label: "Follow-up", icon: ReplayOutlined, module: "followup", modes: ["comercial"] },
+      { href: "/orcamento", label: "Orçamento", icon: CalculateOutlined, module: "orcamento", modes: ["comercial"] },
+      { href: "/contratos", label: "Contratos", icon: GavelOutlined, module: "contratos", modes: ["comercial"] },
+      { href: "/briefing", label: "Briefing", icon: AssignmentOutlined, module: "briefing", modes: ["producao"] },
+      { href: "/roteiros", label: "Roteiros", icon: MovieCreationOutlined, module: "briefing", modes: ["producao"] },
     ],
   },
   {
     label: "Base de dados",
     icon: StorageOutlined,
     items: [
-      { href: "/contatos", label: "Base geral", icon: PeopleOutlined, module: "base" },
-      { href: "/empresas", label: "Empresas", icon: BusinessOutlined, module: "base" },
-      { href: "/fornecedores", label: "Fornecedores e parceiros", icon: HandshakeOutlined, module: "base" },
+      { href: "/contatos", label: "Base geral", icon: PeopleOutlined, module: "base", modes: ["comercial"] },
+      { href: "/empresas", label: "Empresas", icon: BusinessOutlined, module: "base", modes: ["comercial"] },
+      { href: "/fornecedores", label: "Fornecedores e parceiros", icon: HandshakeOutlined, module: "base", modes: ["producao"] },
     ],
   },
   {
     label: "Gestão",
     icon: InsightsOutlined,
     items: [
-      { href: "/projetos", label: "Projetos", icon: AccountTreeOutlined, module: "projetos" },
-      { href: "/financeiro", label: "Financeiro", icon: AccountBalanceWalletOutlined, module: "financeiro" },
-      { href: "/produtos", label: "Produtos", icon: Inventory2Outlined, module: "produtos" },
+      { href: "/projetos", label: "Projetos", icon: AccountTreeOutlined, module: "projetos", modes: ["producao"] },
+      { href: "/financeiro", label: "Financeiro", icon: AccountBalanceWalletOutlined, module: "financeiro", modes: ["comercial"] },
+      { href: "/produtos", label: "Produtos", icon: Inventory2Outlined, module: "produtos", modes: ["producao"] },
     ],
   },
 ];
 
 /** Atalhos do rodapé (ícones ao lado do usuário): ferramentas secundárias, fora dos grupos do menu. */
 export const footerItems: NavItem[] = [
-  { href: "/extensao-whatsapp", label: "Extensão WhatsApp", icon: WhatsApp, module: "crm" },
+  { href: "/extensao-whatsapp", label: "Extensão WhatsApp", icon: WhatsApp, module: "crm", modes: ["comercial"] },
   { href: "/usuarios", label: "Usuários e acessos", icon: GroupOutlined, adminOnly: true },
   { href: "/configuracoes", label: "Configurações", icon: SettingsOutlined, module: "configuracoes" },
 ];
@@ -137,4 +151,17 @@ export function findNavContext(pathname: string): { item: NavItem; group?: NavGr
   groups.forEach((group) => group.items.forEach((item) => consider(item, group)));
   footerItems.forEach((item) => consider(item));
   return best;
+}
+
+/** O item (do grupo) aparece no espaço escolhido? */
+export function inWorkspace(item: NavItem, mode: WorkspaceMode, group?: NavGroup): boolean {
+  const modes = item.modes || group?.modes;
+  return !modes || modes.includes(mode);
+}
+
+/** Espaços a que a página aberta pertence (null: página fora do menu, vale para os dois). */
+export function workspacesForPath(pathname: string): WorkspaceMode[] | null {
+  const context = findNavContext(pathname);
+  if (!context) return null;
+  return context.item.modes || context.group?.modes || ["comercial", "producao"];
 }

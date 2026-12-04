@@ -70,7 +70,7 @@ export default function OnTableSummary({
   return (
     <section
       aria-label="Na mesa: negociações em aberto em todos os funis"
-      className={`card mb-4 grid gap-4 p-4 sm:p-5 lg:gap-6 ${
+      className={`panel-glass mb-6 grid gap-4 p-4 sm:p-5 lg:gap-6 ${
         showFunnels
           ? "lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,17rem)]"
           : "lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]"
@@ -79,13 +79,13 @@ export default function OnTableSummary({
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <p className="label-caps !text-tan">Na mesa</p>
-          <span className="rounded-md bg-beige px-1.5 py-0.5 text-[11px] font-semibold text-charcoal/55">
+          <span className="rounded-full bg-charcoal/[0.07] px-2 py-0.5 text-[11px] font-semibold text-charcoal/60">
             todos os funis
           </span>
         </div>
         <p
           data-money
-          className="mt-2 text-[26px] font-semibold leading-tight tracking-tight text-charcoal [font-variant-numeric:tabular-nums]"
+          className="stat-number mt-2 !text-tan"
         >
           {formatCurrencyBRL(summary.total)}
         </p>
@@ -105,7 +105,7 @@ export default function OnTableSummary({
       <div className="min-w-0 lg:border-l lg:border-charcoal/[0.06] lg:pl-6">
         <p className="label-caps">Por termômetro</p>
         <div
-          className="mt-3 flex h-2 w-full overflow-hidden rounded-full bg-beige"
+          className="mt-3 flex h-1.5 w-full gap-1 overflow-hidden rounded-full bg-charcoal/[0.08]"
           aria-hidden
         >
           {summary.temperatures.map((item) =>

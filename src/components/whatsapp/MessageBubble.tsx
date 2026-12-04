@@ -19,7 +19,7 @@ export default function MessageBubble({ message }: { message: WhatsAppMessage })
     <div className={`flex ${message.fromMe ? "justify-end" : "justify-start"}`}>
       <div
         className={`max-w-[85%] rounded-xl px-3 py-2 text-sm sm:max-w-[70%] ${
-          message.fromMe ? (failed ? "bg-burgundy/10 text-charcoal" : "bg-tan text-white") : "border border-charcoal/[0.06] bg-surface text-charcoal"
+          message.fromMe ? (failed ? "bg-burgundy/10 text-charcoal" : "bg-tan text-on-accent") : "border border-charcoal/[0.06] bg-surface text-charcoal"
         }`}
       >
         {message.kind === "image" && message.mediaUrl ? (

@@ -97,7 +97,7 @@ export default function NpsRespondPage() {
                       type="button"
                       onClick={() => setRating(value)}
                       className={`h-10 w-10 shrink-0 rounded-xl border text-sm font-semibold transition sm:h-10 sm:w-auto ${
-                        rating === value ? "border-tan bg-tan text-white shadow-soft" : scoreTone(value)
+                        rating === value ? "border-tan bg-tan text-on-accent shadow-soft" : scoreTone(value)
                       }`}
                     >
                       {value}

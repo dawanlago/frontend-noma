@@ -434,6 +434,15 @@ export interface Task extends Owned {
   duration?: number;
   /** Evento no Google Agenda do responsável, quando sincronizado. */
   googleEventId?: string;
+  /** Cartão de demanda (Informações da demanda). */
+  deliveryType?: string;
+  format?: string;
+  materialsUrl?: string;
+  referenceUrl?: string;
+  adjustmentRounds?: number;
+  customFields?: { label: string; value: string }[];
+  attachments?: { name: string; url: string }[];
+  useStandardCard?: boolean;
   /** Só na agenda: compromisso da pessoa em outra empresa (só leitura). */
   orgId?: string;
   orgName?: string;
@@ -447,11 +456,56 @@ export interface NoteGroup {
   order: number;
 }
 
+export type NoteKind = "nota" | "parecer";
+
+export interface NoteChecklistItem {
+  _id?: string;
+  text: string;
+  done: boolean;
+}
+
+export interface NoteLinks {
+  projectId?: string;
+  contactId?: string;
+  taskId?: string;
+  leadId?: string;
+}
+
+export interface NoteAttachment {
+  name: string;
+  url: string;
+}
+
+/** Espaço de notas (grupo de pessoas); notas com `shared` ficam visíveis aos membros. */
+export interface NoteSpace {
+  _id: string;
+  name: string;
+  memberIds: string[];
+  members: { _id: string; name: string; avatarUrl?: string }[];
+  mode?: "producao" | "comercial";
+  createdBy?: string;
+  order: number;
+  isMember: boolean;
+  canManage: boolean;
+}
+
 export interface Note {
   _id: string;
   ownerId: string;
   ownerName: string;
   groupId?: string;
+  /** "nota" = anotação do dia; "parecer" = avaliação formal com checklist. */
+  kind: NoteKind;
+  spaceId?: string;
+  /** Compartilhada com os membros do espaço. */
+  shared: boolean;
+  checklist?: NoteChecklistItem[];
+  /** Detalhes extras do parecer. */
+  review?: { result: string; steps: string; nextStep: string };
+  links?: NoteLinks;
+  linkNames?: { project?: string; contact?: string; task?: string; lead?: string };
+  attachments?: NoteAttachment[];
+  createdAt?: string;
   title: string;
   /** Markdown. */
   content: string;

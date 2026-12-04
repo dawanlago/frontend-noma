@@ -228,7 +228,7 @@ function BlockEditor({ block, onChange }: { block: CustomBlock; onChange: (patch
             aria-checked={block.style === item.value}
             onClick={() => onChange({ style: item.value })}
             className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-              block.style === item.value ? "border-tan bg-tan text-white" : "border-charcoal/10 text-charcoal/60 hover:border-charcoal/25"
+              block.style === item.value ? "border-tan bg-tan text-on-accent" : "border-charcoal/10 text-charcoal/60 hover:border-charcoal/25"
             }`}
           >
             {item.title}

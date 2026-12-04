@@ -52,21 +52,35 @@ export const red = {
 
 const base = createTheme();
 
-/** Cores do tema escuro (as mesmas do globals.css). */
+/** Cores do tema escuro quente (as mesmas do globals.css). */
 const dark = {
-  canvas: "hsl(222, 22%, 7%)",
-  paper: "hsl(222, 18%, 11%)",
-  muted: "hsl(222, 16%, 15%)",
-  line: "hsl(222, 12%, 26%)",
-  text: "hsl(220, 20%, 92%)",
-  textSoft: "hsl(220, 12%, 68%)",
+  canvas: "hsl(20, 12%, 8%)",
+  paper: "hsl(24, 8%, 18%)",
+  /** Menus e janelas: um tom acima do painel, para destacar do fundo. */
+  raised: "hsl(24, 8%, 19.5%)",
+  muted: "hsl(25, 8%, 22%)",
+  line: "hsl(25, 7%, 31%)",
+  text: "hsl(36, 33%, 95%)",
+  textSoft: "hsl(34, 12%, 72%)",
+  onAccent: "hsl(24, 30%, 8%)",
 };
 
-export function makeNomaTheme(mode: "light" | "dark" = "light", accent = "210 98% 48%") {
+/** Tema claro morno (papel). */
+const light = {
+  canvas: "hsl(36, 25%, 98%)",
+  text: "hsl(24, 18%, 9%)",
+  textSoft: "hsl(24, 8%, 36%)",
+  line: "hsl(30, 14%, 86%)",
+  muted: "hsl(34, 24%, 95%)",
+};
+
+export function makeNomaTheme(mode: "light" | "dark" = "dark", accent = "41 78% 54%") {
   const brand = brandScale(accent);
   const isDark = mode === "dark";
   const paper = isDark ? dark.paper : "#fff";
-  const line = isDark ? alpha(dark.line, 0.9) : alpha(gray[200], 0.8);
+  const raised = isDark ? dark.raised : "#fff";
+  const line = isDark ? alpha(dark.line, 0.9) : alpha(light.line, 0.9);
+  const accentMain = `hsl(${accent.split(" ").join(", ")})`;
   return createTheme({
     // Mesma curva do CSS (--ease-out): menus, colapsos e modais saem rápido e pousam suave.
     transitions: {
@@ -81,7 +95,7 @@ export function makeNomaTheme(mode: "light" | "dark" = "light", accent = "210 98
         light: brand[200],
         main: brand[400],
         dark: brand[700],
-        contrastText: isDark ? "#fff" : brand[50],
+        contrastText: isDark ? dark.onAccent : "#fff",
       },
       info: {
         light: brand[100],
@@ -105,18 +119,18 @@ export function makeNomaTheme(mode: "light" | "dark" = "light", accent = "210 98
         dark: "hsl(120, 75%, 16%)",
       },
       grey: gray,
-      divider: isDark ? alpha(dark.line, 0.7) : alpha(gray[300], 0.4),
+      divider: isDark ? alpha(dark.line, 0.7) : alpha(light.line, 0.7),
       background: {
-        default: isDark ? dark.canvas : "hsl(0, 0%, 99%)",
+        default: isDark ? dark.canvas : light.canvas,
         paper,
       },
       text: {
-        primary: isDark ? dark.text : gray[800],
-        secondary: isDark ? dark.textSoft : gray[600],
+        primary: isDark ? dark.text : light.text,
+        secondary: isDark ? dark.textSoft : light.textSoft,
       },
       action: {
-        hover: isDark ? alpha(dark.line, 0.35) : alpha(gray[200], 0.2),
-        selected: isDark ? alpha(dark.line, 0.5) : alpha(gray[200], 0.3),
+        hover: isDark ? alpha(dark.text, 0.06) : alpha(light.text, 0.04),
+        selected: isDark ? alpha(accentMain, 0.16) : alpha(accentMain, 0.1),
       },
     },
     typography: {
@@ -152,11 +166,14 @@ export function makeNomaTheme(mode: "light" | "dark" = "light", accent = "210 98
           "button, input, textarea, select": {
             fontFamily: "inherit",
           },
+          // Fundo e texto pelas variáveis do CSS (o script do <head> já aplicou o tema): assim a tela de
+          // carregamento não pisca o tema errado antes de o React ler a aparência salva.
           body: {
-            backgroundImage: `radial-gradient(ellipse 80% 50% at 50% -20%, ${alpha(brand[400], isDark ? 0.14 : 0.14)}, transparent)`,
+            backgroundColor: "var(--frame-bg)",
+            backgroundImage: "var(--frame-image)",
             backgroundAttachment: "fixed",
             backgroundRepeat: "no-repeat",
-            backgroundColor: isDark ? dark.canvas : "hsl(0, 0%, 99%)",
+            color: "hsl(var(--c-ink))",
           },
         },
       },
@@ -164,7 +181,7 @@ export function makeNomaTheme(mode: "light" | "dark" = "light", accent = "210 98
         defaultProps: { disableElevation: true },
         styleOverrides: {
           root: {
-            borderRadius: 8,
+            borderRadius: 999,
             textTransform: "none",
             fontWeight: 600,
           },
@@ -180,7 +197,7 @@ export function makeNomaTheme(mode: "light" | "dark" = "light", accent = "210 98
       MuiCard: {
         styleOverrides: {
           root: {
-            borderRadius: 12,
+            borderRadius: 20,
             border: `1px solid ${line}`,
             boxShadow: "none",
             backgroundImage: "none",
@@ -200,10 +217,10 @@ export function makeNomaTheme(mode: "light" | "dark" = "light", accent = "210 98
       MuiOutlinedInput: {
         styleOverrides: {
           root: {
-            borderRadius: 8,
+            borderRadius: 12,
             backgroundColor: paper,
             "&:hover .MuiOutlinedInput-notchedOutline": {
-              borderColor: isDark ? dark.textSoft : gray[400],
+              borderColor: isDark ? alpha(dark.text, 0.3) : alpha(light.text, 0.3),
             },
             "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
               borderWidth: 1,
@@ -212,7 +229,7 @@ export function makeNomaTheme(mode: "light" | "dark" = "light", accent = "210 98
             },
           },
           notchedOutline: {
-            borderColor: isDark ? dark.line : alpha(gray[300], 0.8),
+            borderColor: isDark ? alpha(dark.text, 0.12) : alpha(light.text, 0.14),
           },
         },
       },
@@ -238,11 +255,11 @@ export function makeNomaTheme(mode: "light" | "dark" = "light", accent = "210 98
       MuiListItemButton: {
         styleOverrides: {
           root: {
-            borderRadius: 8,
+            borderRadius: 10,
             "&.Mui-selected": {
-              backgroundColor: alpha(brand[400], 0.12),
-              color: isDark ? brand[300] : brand[700],
-              "&:hover": { backgroundColor: alpha(brand[400], 0.16) },
+              backgroundColor: alpha(accentMain, 0.14),
+              color: isDark ? accentMain : brand[700],
+              "&:hover": { backgroundColor: alpha(accentMain, 0.2) },
             },
           },
         },
@@ -256,8 +273,8 @@ export function makeNomaTheme(mode: "light" | "dark" = "light", accent = "210 98
         styleOverrides: {
           head: {
             fontWeight: 600,
-            color: isDark ? dark.textSoft : gray[600],
-            backgroundColor: isDark ? dark.muted : gray[50],
+            color: isDark ? dark.textSoft : light.textSoft,
+            backgroundColor: isDark ? dark.muted : light.muted,
             borderBottom: `1px solid ${line}`,
           },
           body: {
@@ -268,20 +285,82 @@ export function makeNomaTheme(mode: "light" | "dark" = "light", accent = "210 98
       MuiDialog: {
         styleOverrides: {
           paper: {
-            borderRadius: 12,
+            borderRadius: 24,
             border: `1px solid ${line}`,
-            boxShadow:
-              "hsla(220, 30%, 5%, 0.05) 0px 5px 15px 0px, hsla(220, 25%, 10%, 0.05) 0px 15px 35px -5px",
+            backgroundColor: raised,
+            boxShadow: isDark
+              ? "0 30px 80px -20px hsla(0, 0%, 0%, 0.7), inset 0 1px 0 hsla(36, 30%, 95%, 0.05)"
+              : "hsla(24, 30%, 10%, 0.06) 0px 5px 15px 0px, hsla(24, 25%, 10%, 0.08) 0px 15px 35px -5px",
           },
         },
       },
       MuiMenu: {
         styleOverrides: {
           paper: {
-            borderRadius: 10,
+            borderRadius: 16,
             border: `1px solid ${line}`,
-            boxShadow:
-              "hsla(220, 30%, 5%, 0.07) 0px 4px 16px 0px, hsla(220, 25%, 10%, 0.07) 0px 8px 16px -5px",
+            backgroundColor: raised,
+            boxShadow: isDark
+              ? "0 18px 40px -12px hsla(0, 0%, 0%, 0.6)"
+              : "hsla(24, 30%, 10%, 0.08) 0px 4px 16px 0px, hsla(24, 25%, 10%, 0.08) 0px 8px 16px -5px",
+          },
+          list: {
+            padding: 6,
+          },
+        },
+      },
+      MuiMenuItem: {
+        styleOverrides: {
+          root: {
+            borderRadius: 10,
+            "&.Mui-selected": {
+              backgroundColor: alpha(accentMain, isDark ? 0.16 : 0.1),
+              "&:hover, &.Mui-focusVisible": { backgroundColor: alpha(accentMain, isDark ? 0.22 : 0.14) },
+            },
+          },
+        },
+      },
+      MuiPopover: {
+        styleOverrides: {
+          paper: {
+            backgroundImage: "none",
+          },
+        },
+      },
+      MuiAutocomplete: {
+        styleOverrides: {
+          paper: {
+            borderRadius: 16,
+            border: `1px solid ${line}`,
+            backgroundColor: raised,
+          },
+        },
+      },
+      MuiTooltip: {
+        styleOverrides: {
+          tooltip: {
+            borderRadius: 8,
+            backgroundColor: isDark ? "hsl(36, 30%, 92%)" : "hsl(24, 18%, 12%)",
+            color: isDark ? "hsl(24, 22%, 11%)" : "#fff",
+            fontSize: 12,
+            fontWeight: 500,
+          },
+        },
+      },
+      MuiBackdrop: {
+        styleOverrides: {
+          root: {
+            "&:not(.MuiBackdrop-invisible)": {
+              backgroundColor: isDark ? "hsla(20, 20%, 3%, 0.6)" : "hsla(24, 20%, 10%, 0.35)",
+              backdropFilter: "blur(4px)",
+            },
+          },
+        },
+      },
+      MuiSwitch: {
+        styleOverrides: {
+          switchBase: {
+            "&.Mui-checked + .MuiSwitch-track": { opacity: 0.9 },
           },
         },
       },

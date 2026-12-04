@@ -467,7 +467,7 @@ export default function NewLeadWizard({ open, funnelId, preset, onClose, onSave 
                             aria-checked={party === item.value}
                             onClick={() => pickParty(item.value)}
                             className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${
-                              party === item.value ? "border-tan bg-tan text-white" : "border-charcoal/20 text-charcoal hover:border-charcoal/40"
+                              party === item.value ? "border-tan bg-tan text-on-accent" : "border-charcoal/20 text-charcoal hover:border-charcoal/40"
                             }`}
                           >
                             {item.label}

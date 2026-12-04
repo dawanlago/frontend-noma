@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useRouter } from "next/router";
-import AppBar from "@mui/material/AppBar";
+import Link from "next/link";
 import Avatar from "@mui/material/Avatar";
 import Box from "@mui/material/Box";
 import Divider from "@mui/material/Divider";
@@ -8,14 +8,12 @@ import IconButton from "@mui/material/IconButton";
 import ListItemIcon from "@mui/material/ListItemIcon";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
-import Toolbar from "@mui/material/Toolbar";
 import Typography from "@mui/material/Typography";
 import AddRounded from "@mui/icons-material/AddRounded";
 import LockOutlined from "@mui/icons-material/LockOutlined";
 import NotificationsActiveOutlined from "@mui/icons-material/NotificationsActiveOutlined";
 import LogoutRounded from "@mui/icons-material/LogoutRounded";
 import MenuRounded from "@mui/icons-material/MenuRounded";
-import KeyboardArrowDownRounded from "@mui/icons-material/KeyboardArrowDownRounded";
 import ListItemText from "@mui/material/ListItemText";
 import type { ReactNode } from "react";
 import {
@@ -28,11 +26,14 @@ import {
 } from "react-icons/hi2";
 import type { ModuleKey } from "@/types";
 import ChangePasswordDialog from "@/components/auth/ChangePasswordDialog";
+import { LOGO_DARK_THEME, LOGO_RED } from "@/components/ui/LogoMark";
 import AppearancePicker from "./AppearancePicker";
 import NavSearch from "./NavSearch";
 import NotificationBell from "./NotificationBell";
 import NotificationPrefsDialog from "./NotificationPrefsDialog";
 import OrgSwitcher from "./OrgSwitcher";
+import WorkspaceSwitch from "./WorkspaceSwitch";
+import RunningTimerPill from "@/components/time/RunningTimerPill";
 import { useAuth } from "@/contexts/AuthContext";
 import { USER_ROLE_LABELS } from "@/lib/constants";
 import { getInitials } from "@/utils/format";
@@ -74,28 +75,32 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
   }
 
   return (
-    <AppBar
-      position="sticky"
-      color="inherit"
-      className="noma-frame"
-      sx={{ backgroundColor: "var(--frame-bg)", backgroundImage: "none", borderBottom: 0, backdropFilter: "none" }}
-    >
-      <Toolbar sx={{ gap: { xs: 0.75, sm: 1.25 }, minHeight: { xs: 52, sm: 56 }, px: { xs: 1, sm: 1.5 } }}>
-        <IconButton edge="start" onClick={onMenuClick} sx={{ display: { lg: "none" } }} aria-label="Abrir menu">
+    <header className="relative z-[1100] grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-2 sm:h-[72px] sm:px-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-8">
+      <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
+        <IconButton onClick={onMenuClick} sx={{ display: { lg: "none" } }} aria-label="Abrir menu">
           <MenuRounded />
         </IconButton>
-        <Box sx={{ minWidth: 0 }}>
+        <Link href="/" aria-label="Início" className="hidden shrink-0 items-center min-[380px]:flex">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={LOGO_DARK_THEME} alt="noma" className="noma-only-dark h-[18px] w-auto sm:h-5" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={LOGO_RED} alt="noma" className="noma-only-light h-[18px] w-auto sm:h-5" />
+        </Link>
+        <div className="min-w-0">
           <OrgSwitcher />
-        </Box>
+        </div>
+      </div>
 
-        <Box sx={{ flexGrow: 1 }} />
+      <WorkspaceSwitch className="hidden md:inline-flex" />
 
+      <div className="flex min-w-0 items-center justify-end gap-1 sm:gap-2">
+        <RunningTimerPill />
         <NavSearch />
 
         {createItems.length ? (
           <button
             type="button"
-            className="btn-primary h-8 gap-1.5 px-3 text-[13px]"
+            className="btn-primary h-9 gap-1 px-3.5 sm:h-10 sm:px-5"
             aria-haspopup="menu"
             aria-expanded={Boolean(createAnchor)}
             aria-label="Criar"
@@ -103,18 +108,27 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
           >
             <AddRounded sx={{ fontSize: 18 }} />
             <span className="hidden sm:inline">Criar</span>
-            <span className="-mr-1 hidden opacity-70 sm:inline-flex">
-              <KeyboardArrowDownRounded sx={{ fontSize: 16 }} />
-            </span>
           </button>
         ) : null}
 
         <NotificationBell />
 
         <IconButton onClick={(event) => setUserAnchor(event.currentTarget)} aria-label="Sua conta" sx={{ p: 0.5 }}>
-          <Avatar sx={{ width: 30, height: 30, bgcolor: "primary.main", fontSize: 12 }}>{getInitials(user?.name)}</Avatar>
+          <Avatar
+            sx={{
+              width: 32,
+              height: 32,
+              fontSize: 12,
+              fontWeight: 700,
+              bgcolor: "hsl(var(--c-ink) / 0.1)",
+              color: "hsl(var(--c-ink))",
+              border: "1px solid hsl(var(--c-ink) / 0.18)",
+            }}
+          >
+            {getInitials(user?.name)}
+          </Avatar>
         </IconButton>
-      </Toolbar>
+      </div>
 
       <Menu
         anchorEl={createAnchor}
@@ -191,6 +205,6 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
 
       <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} />
       <NotificationPrefsDialog open={prefsOpen} onClose={() => setPrefsOpen(false)} />
-    </AppBar>
+    </header>
   );
 }

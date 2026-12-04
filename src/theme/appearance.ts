@@ -13,6 +13,8 @@ export interface AccentPreset {
 }
 
 export const ACCENTS: AccentPreset[] = [
+  // Padrão: dourado/âmbar. No claro fica mais fechado para o texto branco do botão ter contraste.
+  { key: "gold", label: "Dourado", light: "36 90% 32%", dark: "41 78% 54%" },
   { key: "blue", label: "Azul", light: "210 98% 48%", dark: "210 95% 62%" },
   { key: "red", label: "Vermelho Noma", light: "350 85% 42%", dark: "350 80% 62%" },
   { key: "green", label: "Verde", light: "152 62% 34%", dark: "152 50% 50%" },
@@ -65,8 +67,21 @@ export function accentFromHex(hex: string): AccentPreset {
   };
 }
 
-export const DEFAULT_APPEARANCE: Appearance = { mode: "light", accent: "blue" };
+export const DEFAULT_APPEARANCE: Appearance = { mode: "dark", accent: "gold" };
 export const APPEARANCE_KEY = "noma:appearance";
+/**
+ * Versão da aparência padrão. Ao subir este número, quem já tinha uma escolha salva passa uma vez
+ * para o novo padrão (tema escuro quente + dourado); depois disso pode voltar ao claro no seletor.
+ */
+export const APPEARANCE_VERSION = "2";
+export const APPEARANCE_VERSION_KEY = "noma:appearance-version";
+
+/** Leva quem tinha uma escolha antiga para o padrão atual (uma vez só, por navegador). */
+function migrateAppearance() {
+  if (localStorage.getItem(APPEARANCE_VERSION_KEY) === APPEARANCE_VERSION) return;
+  localStorage.removeItem(APPEARANCE_KEY);
+  localStorage.setItem(APPEARANCE_VERSION_KEY, APPEARANCE_VERSION);
+}
 
 export function accentOf(key: string, custom?: string): AccentPreset {
   if (key === CUSTOM_ACCENT && custom && HEX_RE.test(custom)) return accentFromHex(custom);
@@ -75,9 +90,10 @@ export function accentOf(key: string, custom?: string): AccentPreset {
 
 export function readAppearance(): Appearance {
   try {
+    migrateAppearance();
     const saved = JSON.parse(localStorage.getItem(APPEARANCE_KEY) || "{}") as Partial<Appearance>;
     return {
-      mode: saved.mode === "dark" || saved.mode === "system" ? saved.mode : "light",
+      mode: saved.mode === "light" || saved.mode === "system" ? saved.mode : "dark",
       accent: accentOf(saved.accent || "", saved.custom).key,
       custom: saved.custom && HEX_RE.test(saved.custom) ? saved.custom : undefined,
     };
@@ -112,6 +128,10 @@ export function hslOf(channels: string, lightness?: number) {
  * Roda no <head> antes da página aparecer, para não piscar o tema claro.
  * Mantém a mesma lógica de `readAppearance` + `applyAppearance`.
  */
-export const APPEARANCE_BOOT_SCRIPT = `(function(){try{var a=JSON.parse(localStorage.getItem(${JSON.stringify(APPEARANCE_KEY)})||"{}");var A=${JSON.stringify(
+export const APPEARANCE_BOOT_SCRIPT = `(function(){try{var L=localStorage,K=${JSON.stringify(APPEARANCE_KEY)};if(L.getItem(${JSON.stringify(
+  APPEARANCE_VERSION_KEY,
+)})!==${JSON.stringify(APPEARANCE_VERSION)}){L.removeItem(K);L.setItem(${JSON.stringify(APPEARANCE_VERSION_KEY)},${JSON.stringify(
+  APPEARANCE_VERSION,
+)});}var a=JSON.parse(L.getItem(K)||"{}");var A=${JSON.stringify(
   Object.fromEntries(ACCENTS.map((item) => [item.key, [item.light, item.dark]])),
-)};var c=a.accent==="custom"&&a.customLight?[a.customLight,a.customDark]:A[a.accent]||A.blue;var m=a.mode==="dark"||(a.mode==="system"&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light";if(/^\\/(f|p|agendar|nps\\/responder)\\//.test(location.pathname))m="light";var r=document.documentElement;r.dataset.theme=m;r.style.colorScheme=m;r.style.setProperty("--accent-light",c[0]);r.style.setProperty("--accent-dark",c[1]);if(localStorage.getItem("noma:hide-values")==="1")r.classList.add("noma-hide-values");}catch(e){}})();`;
+)};var c=a.accent==="custom"&&a.customLight?[a.customLight,a.customDark]:A[a.accent]||A.gold;var m=a.mode==="light"||(a.mode==="system"&&!matchMedia("(prefers-color-scheme: dark)").matches)?"light":"dark";if(/^\\/(f|p|agendar|nps\\/responder)\\//.test(location.pathname))m="light";var r=document.documentElement;r.dataset.theme=m;r.style.colorScheme=m;r.style.setProperty("--accent-light",c[0]);r.style.setProperty("--accent-dark",c[1]);if(L.getItem("noma:hide-values")==="1")r.classList.add("noma-hide-values");}catch(e){}})();`;

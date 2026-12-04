@@ -23,7 +23,7 @@ interface PipelineBoardProps {
 
 const DRAG_TYPE = "text/plain";
 
-const headerTone = { open: "text-charcoal/50", won: "text-sage", lost: "text-burgundy" };
+const headerTone = { open: "text-charcoal/55", won: "text-sage", lost: "text-burgundy" };
 
 export default function PipelineBoard({
   funnel,
@@ -80,16 +80,18 @@ export default function PipelineBoard({
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOverStage(null);
               }}
               onDrop={(event) => handleDrop(event, column.stage._id)}
-              className={`flex min-h-[calc(100vh-240px)] w-[min(280px,82vw)] min-w-[min(280px,82vw)] shrink-0 snap-center flex-col rounded-2xl border p-2.5 transition duration-150 sm:w-[300px] sm:min-w-[300px] sm:flex-1 sm:snap-align-none sm:p-3 ${
-                isOver ? "border-tan bg-tan/[0.05] ring-2 ring-tan/15" : "border-charcoal/[0.06] bg-beige"
+              className={`flex min-h-[calc(100vh-240px)] w-[min(280px,82vw)] min-w-[min(280px,82vw)] shrink-0 snap-center flex-col rounded-3xl border p-1.5 transition duration-150 sm:w-[300px] sm:min-w-[300px] sm:flex-1 sm:snap-align-none ${
+                isOver ? "border-tan/60 bg-tan/[0.06] ring-2 ring-tan/15" : "border-transparent"
               }`}
             >
-              <header className="mb-3 px-1">
+              <header className="mb-3 px-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-charcoal">{column.stage.name}</h3>
-                  <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-semibold text-charcoal/60">{column.leads.length}</span>
+                  <h3 className="truncate text-sm font-semibold text-charcoal">{column.stage.name}</h3>
+                  <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-charcoal/[0.1] px-1.5 text-[11px] font-semibold tabular-nums text-charcoal/75">
+                    {column.leads.length}
+                  </span>
                 </div>
-                <p data-money className={`mt-0.5 text-sm font-medium ${headerTone[column.stage.kind]}`}>{formatCurrencyBRL(column.total)}</p>
+                <p data-money className={`mt-0.5 text-[13px] font-medium ${headerTone[column.stage.kind]}`}>{formatCurrencyBRL(column.total)}</p>
               </header>
               <div className="flex min-h-[140px] flex-1 flex-col gap-2.5">
                 {column.leads.map((lead) => (
@@ -115,8 +117,8 @@ export default function PipelineBoard({
                 ))}
                 {column.leads.length === 0 ? (
                   <div
-                    className={`flex flex-1 items-center justify-center rounded-lg border border-dashed px-3 py-6 text-center text-xs ${
-                      isOver ? "border-tan/50 text-tan" : "border-charcoal/15 text-charcoal/40"
+                    className={`flex flex-1 items-center justify-center rounded-2xl border border-dashed px-3 py-6 text-center text-xs ${
+                      isOver ? "border-tan/50 text-tan" : "border-charcoal/15 text-charcoal/50"
                     }`}
                   >
                     Arraste uma negociação para cá

@@ -32,7 +32,7 @@ function Segmented<T extends string | number>({
           title={option.title}
           onClick={() => onChange(option.value)}
           className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
-            value === option.value ? "bg-tan text-white shadow-sm" : "text-charcoal/60 hover:text-charcoal"
+            value === option.value ? "bg-tan text-on-accent shadow-sm" : "text-charcoal/60 hover:text-charcoal"
           }`}
         >
           {option.label}

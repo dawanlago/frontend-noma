@@ -138,7 +138,7 @@ export default function ProposalPreview({ data, pages, slide, onSlideChange, onO
                   aria-label={DEVICES[key].label}
                   onClick={() => setDevice(key)}
                   className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition ${
-                    device === key ? "bg-tan text-white" : "text-charcoal/50 hover:text-charcoal"
+                    device === key ? "bg-tan text-on-accent" : "text-charcoal/50 hover:text-charcoal"
                   }`}
                 >
                   <Icon sx={{ fontSize: 17 }} />
@@ -195,7 +195,7 @@ export default function ProposalPreview({ data, pages, slide, onSlideChange, onO
             onClick={() => go(index)}
             title={pageLabel(page)}
             className={`flex-none whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-semibold transition ${
-              index === slide ? "bg-tan text-white" : "bg-beige text-charcoal/55 hover:text-charcoal"
+              index === slide ? "bg-tan text-on-accent" : "bg-beige text-charcoal/55 hover:text-charcoal"
             }`}
           >
             {pageLabel(page)}

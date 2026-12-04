@@ -24,7 +24,7 @@ export default function AppearancePicker() {
   return (
     <div className="px-4 py-3">
       <p className="text-xs font-semibold text-charcoal/55">Aparência</p>
-      <div role="radiogroup" aria-label="Tema" className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-beige p-0.5">
+      <div role="radiogroup" aria-label="Tema" className="mt-2 grid grid-cols-3 gap-1 rounded-2xl bg-charcoal/[0.07] p-1">
         {MODES.map((item) => {
           const active = appearance.mode === item.value;
           const Icon = item.icon;
@@ -35,8 +35,8 @@ export default function AppearancePicker() {
               role="radio"
               aria-checked={active}
               onClick={() => setAppearance({ mode: item.value })}
-              className={`flex flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-[11px] font-semibold transition ${
-                active ? "bg-surface text-charcoal shadow-soft" : "text-charcoal/55 hover:text-charcoal"
+              className={`flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold transition ${
+                active ? "bg-pill text-pill-ink shadow-soft" : "text-charcoal/60 hover:text-charcoal"
               }`}
             >
               <Icon className="h-4 w-4" />

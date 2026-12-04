@@ -5,7 +5,7 @@ import CircularProgress from "@mui/material/CircularProgress";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useAuth } from "@/contexts/AuthContext";
-import LogoMark from "@/components/ui/LogoMark";
+import { LOGO_DARK_THEME, LOGO_RED } from "@/components/ui/LogoMark";
 import { moduleForPath } from "@/lib/modules";
 import { isAdminRoute, isPublicRoute } from "@/lib/routes";
 
@@ -42,10 +42,17 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   if (isLoading || !isAuthenticated || blocked) {
     return (
-      <Stack spacing={2.5} sx={{ minHeight: "100vh", alignItems: "center", justifyContent: "center" }}>
-        <LogoMark size="md" withWordmark />
-        <CircularProgress size={28} />
-        <Typography color="text.secondary">
+      // Cores só pelas variáveis do CSS (já aplicadas pelo script do <head>): não pisca o tema errado
+      // enquanto o React ainda não leu a aparência salva.
+      <Stack spacing={2.5} className="noma-backdrop" sx={{ minHeight: "100vh", alignItems: "center", justifyContent: "center" }}>
+        <span className="block">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={LOGO_DARK_THEME} alt="Noma" className="noma-only-dark h-[22px] w-auto" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={LOGO_RED} alt="Noma" className="noma-only-light h-[22px] w-auto" />
+        </span>
+        <CircularProgress size={28} sx={{ color: "hsl(var(--c-tan))" }} />
+        <Typography className="text-charcoal/60" sx={{ color: "inherit" }}>
           {isLoading ? "Abrindo o painel..." : "Redirecionando..."}
         </Typography>
       </Stack>

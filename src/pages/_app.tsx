@@ -6,6 +6,7 @@ import DialogHost from "@/components/ui/DialogHost";
 import { AppearanceProvider } from "@/contexts/AppearanceContext";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { WorkspaceProvider } from "@/contexts/WorkspaceContext";
+import { WorkspaceModeProvider } from "@/contexts/WorkspaceModeContext";
 import { isAuthRoute, isPublicRoute } from "@/lib/routes";
 import { inter } from "@/theme/font";
 import "@/styles/globals.css";
@@ -28,6 +29,7 @@ export default function App({ Component, pageProps, router }: AppProps) {
       <div className={`${inter.className} ${inter.variable} h-full`}>
         <AuthProvider>
           <WorkspaceProvider>
+            <WorkspaceModeProvider>
             <AuthGate>
               {isPublic ? (
                 <Component {...pageProps} />
@@ -37,6 +39,7 @@ export default function App({ Component, pageProps, router }: AppProps) {
                 </AppLayout>
               )}
             </AuthGate>
+            </WorkspaceModeProvider>
           </WorkspaceProvider>
           <DialogHost />
         </AuthProvider>

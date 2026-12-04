@@ -17,7 +17,7 @@ import OwnerFilter, { useOwnerName } from "@/components/tools/OwnerFilter";
 import FilterBar, { type FilterChip } from "@/components/ui/FilterBar";
 import ListHeader from "@/components/ui/ListHeader";
 import HideValuesToggle from "@/components/ui/HideValuesToggle";
-import MetricCard from "@/components/ui/MetricCard";
+import AnimatedValue from "@/components/ui/AnimatedValue";
 import Select from "@/components/ui/Select";
 import { LEAD_TEMPERATURES, MONTH_NAMES } from "@/lib/constants";
 import { useAuth } from "@/contexts/AuthContext";
@@ -317,24 +317,19 @@ export default function CrmPage() {
         }
         actions={
           <>
-          <div role="tablist" className="inline-flex max-w-full gap-0.5 overflow-x-auto rounded-lg bg-beige p-0.5 [scrollbar-width:none]">
-            {TABS.map((item) => {
-              const active = item.value === tab;
-              return (
-                <button
-                  key={item.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setTab(item.value)}
-                  className={`shrink-0 rounded-md px-2.5 py-1.5 text-[13px] font-semibold transition duration-150 sm:px-3 ${
-                    active ? "bg-surface text-charcoal shadow-soft" : "text-charcoal/55 hover:text-charcoal"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
+          <div role="tablist" className="seg">
+            {TABS.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                role="tab"
+                aria-selected={item.value === tab}
+                onClick={() => setTab(item.value)}
+                className="seg-item px-4"
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
           <HideValuesToggle />
           {can("configuracoes") ? (
@@ -342,37 +337,15 @@ export default function CrmPage() {
               <HiOutlineCog6Tooth className="h-5 w-5" />
             </Link>
           ) : null}
-          <button type="button" className="btn-primary" onClick={openNew}>
+          <button type="button" className="btn-secondary border-transparent bg-charcoal/[0.12] hover:bg-charcoal/[0.18]" onClick={openNew}>
             <HiOutlinePlus className="h-4 w-4" />
             <span className="hidden sm:inline">Nova negociação</span>
             <span className="sm:hidden">Nova</span>
           </button>
           </>
         }
+        back={{ href: "/", label: "Painel" }}
       />
-
-      {/* "Na mesa" soma todos os funis; os cartões abaixo são só do funil aberto, com os filtros. */}
-      {data && funnels.length ? (
-        <OnTableSummary leads={data} funnels={funnels} currentFunnelId={funnel?._id} ownerName={ownerId ? ownerName : ""} onPickFunnel={pickFunnel} />
-      ) : null}
-
-      <section className="noma-stagger mb-5 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-5 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">
-        <MetricCard
-          label="Em aberto neste funil"
-          value={formatCurrencyBRL(metrics.openValue)}
-          hint={`${openCount} negociaç${openCount === 1 ? "ão" : "ões"}`}
-          money
-        />
-        <MetricCard label="Vendas feitas" value={formatCurrencyBRL(metrics.wonValue)} hint={`${metrics.wonCount} vendas`} tone="sage" money />
-        <MetricCard label="Ticket médio" value={formatCurrencyBRL(metrics.averageTicket)} money />
-        <MetricCard
-          label="Taxa de conversão"
-          value={formatPercent(metrics.conversionRate)}
-          hint={`${metrics.wonCount} de ${metrics.total}`}
-          tone="gold"
-        />
-        <MetricCard label="Negociações no funil" value={String(metrics.total)} />
-      </section>
 
       <FilterBar
         search={{ value: filters.search, onChange: (search) => setFilters({ ...filters, search }), placeholder: "Buscar negociação, contato ou empresa" }}
@@ -412,6 +385,54 @@ export default function CrmPage() {
         />
         {isAdmin ? <OwnerFilter module="crm" value={ownerId} onChange={setOwnerId} /> : null}
       </FilterBar>
+
+      {/* Resumo do funil aberto (com os filtros), em linha como nos modelos: rótulo, número grande e uma barra fina. */}
+      <section className="noma-stagger mb-6 grid grid-cols-2 gap-x-6 gap-y-5 border-b border-charcoal/[0.07] pb-6 lg:grid-cols-5">
+        {[
+          {
+            label: "Valor em aberto",
+            value: formatCurrencyBRL(metrics.openValue),
+            hint: `${openCount} negociaç${openCount === 1 ? "ão aberta" : "ões abertas"}`,
+            money: true,
+            fill: metrics.total ? openCount / metrics.total : 0,
+          },
+          {
+            label: "Vendas feitas",
+            fillTone: "bg-sage",
+            value: formatCurrencyBRL(metrics.wonValue),
+            hint: `${metrics.wonCount} venda${metrics.wonCount === 1 ? "" : "s"}`,
+            money: true,
+            fill: metrics.total ? metrics.wonCount / metrics.total : 0,
+            tone: "text-sage",
+          },
+          { label: "Ticket médio", value: formatCurrencyBRL(metrics.averageTicket), money: true },
+          {
+            label: "Taxa de conversão",
+            value: formatPercent(metrics.conversionRate),
+            hint: `${metrics.wonCount} de ${metrics.total}`,
+            fill: metrics.conversionRate,
+          },
+          { label: "Negociações no funil", value: String(metrics.total) },
+        ].map((stat) => (
+          <div key={stat.label} className="min-w-0 max-sm:last:col-span-2">
+            <p className="stat-label truncate">{stat.label}</p>
+            <p data-money={stat.money || undefined} className={`stat-number mt-1 truncate !text-[22px] sm:!text-[26px] ${stat.tone || ""}`}>
+              <AnimatedValue value={stat.value} />
+            </p>
+            <p className="mt-0.5 h-4 truncate text-[12px] text-charcoal/55">{stat.hint || ""}</p>
+            <div className="mt-2.5 h-[3px] overflow-hidden rounded-full bg-charcoal/[0.1]" aria-hidden>
+              {stat.fill ? (
+                <div className={`h-full rounded-full ${stat.fillTone || "bg-charcoal/45"}`} style={{ width: `${Math.min(100, Math.max(2, (stat.fill || 0) * 100))}%` }} />
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </section>
+
+      {/* "Na mesa" soma todos os funis; o resumo acima é só do funil aberto, com os filtros. */}
+      {data && funnels.length ? (
+        <OnTableSummary leads={data} funnels={funnels} currentFunnelId={funnel?._id} ownerName={ownerId ? ownerName : ""} onPickFunnel={pickFunnel} />
+      ) : null}
 
       {notice ? (
         <div role="alert" className="mb-4 rounded-lg border border-burgundy/20 bg-burgundy/[0.06] px-4 py-3 text-sm font-medium text-burgundy">

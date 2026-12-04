@@ -179,7 +179,7 @@ export default function AssistantPage() {
               <Fragment key={index}>
                 {turn.role === "user" ? (
                   <div className="flex justify-end">
-                    <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-tan px-4 py-2.5 text-sm text-white">{turn.content}</p>
+                    <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-tan px-4 py-2.5 text-sm text-on-accent">{turn.content}</p>
                   </div>
                 ) : (
                   <div className="flex gap-3">
