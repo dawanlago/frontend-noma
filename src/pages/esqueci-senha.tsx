@@ -1,6 +1,6 @@
 import { FormEvent, useState } from "react";
 import Head from "next/head";
-import AuthCard, { authButtonClass, authInputClass, authLabelClass } from "@/components/auth/AuthCard";
+import AuthCard, { AuthError, AuthSpinner, authButtonClass, authInputClass, authLabelClass } from "@/components/auth/AuthCard";
 import { api } from "@/lib/api";
 import { apiError } from "@/lib/errors";
 
@@ -35,12 +35,12 @@ export default function ForgotPasswordPage() {
         description={sent ? undefined : "Informe o e-mail da sua conta. Enviamos um link para você criar uma senha nova."}
       >
         {sent ? (
-          <p className="text-[15px] leading-7 text-charcoal/70">
+          <p role="status" className="text-[15px] leading-7 text-charcoal/70">
             Se existir uma conta com <strong className="text-charcoal">{email}</strong>, o link para criar uma senha nova chega em instantes. Ele vale por 1
             hora. Não achou? Olhe a caixa de spam.
           </p>
         ) : (
-          <form onSubmit={handleSubmit} className="grid gap-5">
+          <form onSubmit={handleSubmit} className="grid gap-5" aria-busy={busy}>
             <label className={authLabelClass}>
               E-mail
               <input
@@ -49,14 +49,23 @@ export default function ForgotPasswordPage() {
                 required
                 autoFocus
                 autoComplete="email"
+                inputMode="email"
+                autoCapitalize="none"
+                spellCheck={false}
                 placeholder="seu@e-mail.com"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />
             </label>
-            {error ? <p className="rounded-lg bg-burgundy/10 px-3 py-2 text-sm text-burgundy">{error}</p> : null}
+            {error ? <AuthError>{error}</AuthError> : null}
             <button type="submit" className={authButtonClass} disabled={busy}>
-              {busy ? "Enviando..." : "Enviar link"}
+              {busy ? (
+                <>
+                  <AuthSpinner /> Enviando…
+                </>
+              ) : (
+                "Enviar link"
+              )}
             </button>
           </form>
         )}

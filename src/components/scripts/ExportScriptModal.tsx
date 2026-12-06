@@ -9,8 +9,8 @@ import { downloadFile, printHtml, slugify } from "@/utils/document";
 
 const PREFS_KEY = "noma:roteiro-export";
 
-function loadPrefs(): { layout: ScriptLayout; includeNotes: boolean; includeApproval: boolean } {
-  const fallback = { layout: "table" as ScriptLayout, includeNotes: true, includeApproval: false };
+function loadPrefs(): { layout: ScriptLayout; includeNotes: boolean; includeApproval: boolean; includeImages: boolean } {
+  const fallback = { layout: "table" as ScriptLayout, includeNotes: true, includeApproval: false, includeImages: true };
   try {
     return { ...fallback, ...JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") };
   } catch {
@@ -50,10 +50,12 @@ export default function ExportScriptModal({ open, data, briefingTitle, onClose }
         briefingTitle,
         includeNotes: prefs.includeNotes,
         includeApproval: prefs.includeApproval,
+        includeImages: prefs.includeImages,
         brand: { name: settings?.companyName || "", logo, color: settings?.brand?.defaultColor },
       }),
     [data, briefingTitle, prefs, settings, logo],
   );
+  const imageCount = data.scenes.reduce((total, scene) => total + scene.images.length, 0);
   const fileBase = `roteiro-${slugify(titleOf(data), "roteiro")}`;
 
   return (
@@ -115,10 +117,22 @@ export default function ExportScriptModal({ open, data, briefingTitle, onClose }
                 />
                 Campo de aprovação do cliente
               </label>
+              {imageCount ? (
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-[hsl(210,98%,48%)]"
+                    checked={prefs.includeImages}
+                    onChange={(event) => update({ includeImages: event.target.checked })}
+                  />
+                  Incluir fotos de referência ({imageCount})
+                </label>
+              ) : null}
             </div>
           ) : null}
           <p className="text-xs leading-5 text-charcoal/50">
             O logo e a cor vêm de Configurações → Geral. A minutagem soma as durações escritas como “15s”, “0:15” ou “1min”.
+            {imageCount ? " No texto copiado, as fotos vão como links. O teleprompter mostra só as falas." : ""}
           </p>
         </div>
         <div className="overflow-hidden rounded-xl border border-charcoal/10 bg-white">

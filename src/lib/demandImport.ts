@@ -4,7 +4,7 @@
  */
 import { api } from "./api";
 
-export type DemandImportField = "title" | "notes" | "dueDate" | "owner" | "phase" | "steps";
+export type DemandImportField = "title" | "notes" | "dueDate" | "owner" | "phase" | "steps" | "briefingUrl" | "videosUrl";
 export type DemandImportMapping = Record<DemandImportField, number>;
 
 export const DEMAND_IMPORT_COLUMNS: { field: DemandImportField; label: string; hint: string; required?: boolean }[] = [
@@ -14,6 +14,8 @@ export const DEMAND_IMPORT_COLUMNS: { field: DemandImportField; label: string; h
   { field: "owner", label: "Responsável", hint: "Nome ou e-mail · vazio = você" },
   { field: "phase", label: "Etapa do projeto", hint: "Nome ou número da etapa" },
   { field: "steps", label: "Etapas da demanda", hint: "Separadas por ;" },
+  { field: "briefingUrl", label: "Link do briefing", hint: "http(s)://…" },
+  { field: "videosUrl", label: "Link dos vídeos", hint: "http(s)://…" },
 ];
 
 export interface SheetRow {
@@ -38,6 +40,8 @@ export interface DemandImportRow {
   phaseId: string;
   phaseName: string;
   steps: string[];
+  briefingUrl: string;
+  videosUrl: string;
   errors: string[];
 }
 
@@ -64,9 +68,18 @@ function csvCell(value: string) {
 export function demandTemplateCsv(phaseNames: string[]): string {
   const phase = (index: number) => phaseNames[index] || phaseNames[0] || "";
   const rows = [
-    ["Título", "Descrição", "Prazo", "Responsável", "Etapa", "Etapas da demanda"],
-    ["Reels 1 · lançamento", "Gancho nos 3 primeiros segundos", "10/12/2026", "", phase(0), "Roteiro; Gravação; Edição"],
-    ["Carrossel de bastidores", "", "15/12/2026", "", phase(1), ""],
+    ["Título", "Descrição", "Prazo", "Responsável", "Etapa", "Etapas da demanda", "Link do briefing", "Link dos vídeos"],
+    [
+      "Reels 1 · lançamento",
+      "Gancho nos 3 primeiros segundos",
+      "10/12/2026",
+      "",
+      phase(0),
+      "Roteiro; Gravação; Edição",
+      "https://docs.google.com/document/d/exemplo",
+      "https://drive.google.com/drive/folders/exemplo",
+    ],
+    ["Carrossel de bastidores", "", "15/12/2026", "", phase(1), "", "", ""],
   ];
   return `﻿${rows.map((row) => row.map(csvCell).join(";")).join("\n")}`;
 }

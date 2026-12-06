@@ -75,9 +75,9 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
   }
 
   return (
-    <header className="relative z-[1100] grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 px-2 sm:gap-2 sm:h-[72px] sm:px-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-8">
-      <div className="flex min-w-0 items-center gap-1 sm:gap-3">
-        <IconButton onClick={onMenuClick} sx={{ display: { lg: "none" } }} aria-label="Abrir menu">
+    <header className="relative z-[1100] grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 px-2 sm:gap-2 sm:h-[72px] sm:px-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-8">
+      <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
+        <IconButton onClick={onMenuClick} sx={{ display: { lg: "none" }, p: { xs: 0.75, sm: 1 } }} aria-label="Abrir menu">
           <MenuRounded />
         </IconButton>
         {/* No celular a logo fica menor para sobrar espaço para o seletor de empresa. */}
@@ -87,14 +87,15 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={LOGO_RED} alt="noma" className="noma-only-light h-[12px] w-auto sm:h-5" />
         </Link>
-        <div className="flex min-w-0">
+        {/* No celular o seletor de empresa fica centralizado entre a logo e o "+" (mesma folga dos dois lados). */}
+        <div className="flex min-w-0 flex-1 justify-center md:flex-none md:justify-start">
           <OrgSwitcher />
         </div>
       </div>
 
       <WorkspaceSwitch className="hidden md:inline-flex" />
 
-      <div className="flex min-w-0 items-center justify-end gap-1 sm:gap-2">
+      <div className="flex min-w-0 items-center justify-end gap-0.5 sm:gap-2">
         <RunningTimerPill />
         <NavSearch />
 

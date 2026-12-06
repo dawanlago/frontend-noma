@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { HiOutlineArrowUpTray, HiOutlineChatBubbleLeftRight, HiOutlinePlus, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
+import { HiOutlineArrowTopRightOnSquare, HiOutlineArrowUpTray, HiOutlineChatBubbleLeftRight, HiOutlinePlus, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
 import DemandDocuments from "@/components/projects/DemandDocuments";
 import { confirmDialog } from "@/components/ui/DialogHost";
@@ -371,6 +371,18 @@ export default function DemandPage() {
                         onChange={(event) => set("customFields", draft.customFields.map((item, i) => (i === index ? { ...item, value: event.target.value } : item)))}
                       />
                     </div>
+                    {/^https?:\/\/\S+$/i.test(field.value.trim()) ? (
+                      <a
+                        href={field.value.trim()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-ghost shrink-0 text-tan"
+                        aria-label={`Abrir ${field.label || "link"}`}
+                        title={`Abrir ${field.label || "link"}`}
+                      >
+                        <HiOutlineArrowTopRightOnSquare className="h-4 w-4" />
+                      </a>
+                    ) : null}
                     <button
                       type="button"
                       className="btn-ghost shrink-0"

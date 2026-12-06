@@ -226,7 +226,7 @@ export default function DemandImportModal({ open, projectId, phaseNames, onClose
           <div className="text-[12.5px] text-charcoal/60">
             <p>
               Colunas reconhecidas: <strong className="text-charcoal/80">Título</strong> (obrigatória), Descrição, Prazo (dd/mm/aaaa), Responsável (nome ou e-mail), Etapa (nome
-              ou número da etapa do projeto) e Etapas da demanda (separadas por “;”).
+              ou número da etapa do projeto), Etapas da demanda (separadas por “;”), Link do briefing e Link dos vídeos (http:// ou https://).
             </p>
             <button
               type="button"
@@ -278,7 +278,7 @@ export default function DemandImportModal({ open, projectId, phaseNames, onClose
                 ) : null}
               </div>
               <div className="max-h-[46vh] overflow-auto rounded-xl border border-charcoal/[0.08] [scrollbar-width:thin]">
-                <table className="w-full min-w-[720px] text-left text-[12.5px]">
+                <table className="w-full min-w-[820px] text-left text-[12.5px]">
                   <thead className="sticky top-0 bg-surface text-[11px] uppercase tracking-wide text-charcoal/50">
                     <tr>
                       <th className="px-3 py-2 font-semibold">Linha</th>
@@ -287,6 +287,7 @@ export default function DemandImportModal({ open, projectId, phaseNames, onClose
                       <th className="px-3 py-2 font-semibold">Responsável</th>
                       <th className="px-3 py-2 font-semibold">Etapa</th>
                       <th className="px-3 py-2 font-semibold">Etapas da demanda</th>
+                      <th className="px-3 py-2 font-semibold">Links</th>
                       <th className="px-3 py-2 font-semibold">Situação</th>
                     </tr>
                   </thead>
@@ -302,6 +303,24 @@ export default function DemandImportModal({ open, projectId, phaseNames, onClose
                         <td className="px-3 py-2 text-charcoal/75">{row.ownerName || <span className="text-charcoal/45">você</span>}</td>
                         <td className="px-3 py-2 text-charcoal/75">{row.phaseName || <span className="text-charcoal/45">sem etapa</span>}</td>
                         <td className="max-w-[200px] px-3 py-2 text-charcoal/75">{row.steps.length ? <span className="line-clamp-2">{row.steps.join(" · ")}</span> : "—"}</td>
+                        <td className="max-w-[180px] px-3 py-2 text-charcoal/75">
+                          {row.briefingUrl || row.videosUrl ? (
+                            <span className="grid gap-0.5">
+                              {row.briefingUrl ? (
+                                <a href={row.briefingUrl} target="_blank" rel="noopener noreferrer" className="truncate font-semibold text-tan hover:underline" title={row.briefingUrl}>
+                                  Briefing
+                                </a>
+                              ) : null}
+                              {row.videosUrl ? (
+                                <a href={row.videosUrl} target="_blank" rel="noopener noreferrer" className="truncate font-semibold text-tan hover:underline" title={row.videosUrl}>
+                                  Vídeos
+                                </a>
+                              ) : null}
+                            </span>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
                         <td className="px-3 py-2">
                           {row.errors.length ? (
                             <ul className="space-y-0.5 text-burgundy">

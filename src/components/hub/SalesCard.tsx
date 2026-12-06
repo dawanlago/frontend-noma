@@ -15,7 +15,16 @@ const RANGES: { value: Range; label: string }[] = [
 const PERIOD: Record<Range, string> = { week: "nesta semana", month: "neste mês", year: "neste ano" };
 
 /** "Resultado de vendas": valor ganho por período, o período atual em dourado. */
-export default function SalesCard({ series, className = "" }: { series?: DashboardData["salesSeries"]; className?: string }) {
+export default function SalesCard({
+  series,
+  className = "",
+  fill,
+}: {
+  series?: DashboardData["salesSeries"];
+  className?: string;
+  /** No computador o gráfico cresce até o fim da coluna (o cartão é o último dela). */
+  fill?: boolean;
+}) {
   const [range, setRange] = useState<Range>("week");
   const [hidden] = useValuesHidden();
   const buckets = series?.[range] || [];
@@ -33,7 +42,7 @@ export default function SalesCard({ series, className = "" }: { series?: Dashboa
           {count} {count === 1 ? "venda" : "vendas"} {PERIOD[range]}
         </span>
       </div>
-      <div className="flex h-44 items-end gap-2 sm:gap-3" role="img" aria-label={`Valor ganho ${PERIOD[range]}`}>
+      <div className={`flex h-44 items-end gap-2 sm:gap-3 ${fill ? "xl:h-auto xl:min-h-[11rem] xl:flex-1" : ""}`} role="img" aria-label={`Valor ganho ${PERIOD[range]}`}>
         {buckets.map((bucket) => {
           const height = bucket.value ? Math.max((bucket.value / max) * 100, 14) : 14;
           return (

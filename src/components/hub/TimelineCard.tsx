@@ -47,7 +47,7 @@ function ProgressRing({ percent, size = 168 }: { percent: number; size?: number 
 }
 
 /** "Linha do tempo": semana, % do dia (atividades concluídas / do dia) e a agenda com horário. */
-export default function TimelineCard({ ownerId }: { ownerId?: string }) {
+export default function TimelineCard({ ownerId, className = "" }: { ownerId?: string; className?: string }) {
   const days = useMemo(() => weekDays(), []);
   const today = localDate();
   const [selected, setSelected] = useState(today);
@@ -66,7 +66,7 @@ export default function TimelineCard({ ownerId }: { ownerId?: string }) {
   const monthLabel = new Date(`${selected}T12:00:00`).toLocaleDateString("pt-BR", { month: "short", year: "numeric" }).replace(".", "").replace(" de ", " ");
 
   return (
-    <HubCard title="Linha do tempo" action={<span className="text-[12px] capitalize text-charcoal/45">{monthLabel}</span>}>
+    <HubCard className={className} title="Linha do tempo" action={<span className="text-[12px] capitalize text-charcoal/45">{monthLabel}</span>}>
       <div className="grid grid-cols-7 gap-1" role="tablist" aria-label="Dias da semana">
         {days.map((day, index) => {
           const key = localDate(day);
@@ -91,7 +91,8 @@ export default function TimelineCard({ ownerId }: { ownerId?: string }) {
         })}
       </div>
 
-      <div className="my-6">
+      {/* Quando o cartão estica até o fim da coluna, o anel fica centralizado no espaço que sobra. */}
+      <div className="my-6 flex flex-1 flex-col justify-center">
         <ProgressRing percent={percent} />
         <p className="mt-2 text-center text-[11.5px] text-charcoal/45">
           {isLoading && !data ? "Carregando…" : dayTasks.length ? `${done} de ${dayTasks.length} atividades concluídas` : "Nenhuma atividade neste dia"}

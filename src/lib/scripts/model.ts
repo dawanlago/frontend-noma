@@ -1,5 +1,20 @@
 /* Roteiro de gravação: cenas com ação, áudio/fala e duração (ferramenta "script"). */
 
+/** Foto de referência de uma cena (link do Cloudinary ou de fora). */
+export interface ScriptImage {
+  id: string;
+  url: string;
+  caption: string;
+}
+
+/** Máximo de fotos de referência por cena. */
+export const MAX_SCENE_IMAGES = 12;
+
+/** Só links http(s) sem espaços/aspas entram (o link vai para o HTML exportado). */
+export function isImageUrl(value: string) {
+  return /^https?:\/\/[^\s"'<>]+$/i.test(value.trim()) && value.trim().length <= 2048;
+}
+
 export interface ScriptScene {
   id: string;
   /** Descrição da cena / ação em quadro. */
@@ -9,6 +24,8 @@ export interface ScriptScene {
   /** Duração livre: "15s", "0:15", "1min"... */
   duration: string;
   notes: string;
+  /** Fotos de referência (roteiros antigos não têm o campo = sem fotos). */
+  images: ScriptImage[];
 }
 
 export interface ScriptData {
@@ -26,7 +43,7 @@ export function sceneId() {
 }
 
 export function newScene(): ScriptScene {
-  return { id: sceneId(), description: "", audio: "", duration: "", notes: "" };
+  return { id: sceneId(), description: "", audio: "", duration: "", notes: "", images: [] };
 }
 
 export function defaultData(): ScriptData {
@@ -34,6 +51,14 @@ export function defaultData(): ScriptData {
 }
 
 const str = (value: unknown) => (typeof value === "string" ? value : "");
+
+function normalizeImages(value: unknown): ScriptImage[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && isImageUrl(str((item as Record<string, unknown>).url)))
+    .slice(0, MAX_SCENE_IMAGES)
+    .map((item) => ({ id: str(item.id) || sceneId(), url: str(item.url).trim(), caption: str(item.caption) }));
+}
 
 export function normalize(partial: Partial<ScriptData>): ScriptData {
   const p = (partial && typeof partial === "object" ? partial : {}) as Record<string, unknown>;
@@ -46,6 +71,7 @@ export function normalize(partial: Partial<ScriptData>): ScriptData {
           audio: str(item.audio),
           duration: str(item.duration),
           notes: str(item.notes),
+          images: normalizeImages(item.images),
         }))
     : [];
   return {

@@ -31,8 +31,9 @@ function greeting(date = new Date()) {
 const firstName = (name = "") => name.trim().split(/\s+/)[0] || name;
 
 /*
- * Meu painel (dashboard individual). No computador: perfil (e comercial) à esquerda e, à direita, indicadores,
- * produtividade + registro de tempo, agenda e projetos + divisão do tempo. No celular uma coluna na ordem
+ * Meu painel (dashboard individual). No computador: perfil, produtividade e comercial à esquerda e, à direita,
+ * indicadores, registro de tempo ao lado de projetos + divisão do tempo, e a agenda; as duas colunas terminam juntas
+ * (o último cartão de cada uma estica). Sem comercial, a divisão do tempo fecha a coluna da esquerda. No celular uma coluna na ordem
  * perfil → indicadores → registro de tempo → agenda → produtividade → projetos → divisão → comercial
  * (as colunas viram `display: contents` e cada bloco recebe `order`).
  * Quem pode ver o painel dos outros (admin ou "Todos" em projetos) escolhe a pessoa em ?usuario=.
@@ -120,29 +121,33 @@ export default function MyDashboardPage() {
           </div>
         </div>
       ) : (
-        <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[300px_minmax(0,1fr)] xl:items-start">
-          {/* Esquerda: perfil e comercial */}
+        <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[300px_minmax(0,1fr)] xl:items-stretch">
+          {/* Esquerda: perfil, produtividade e comercial (sem comercial, a divisão do tempo vem para cá) */}
           <div className={COLUMN}>
             <div className="max-xl:order-1">
               <ProfileCard data={data} />
             </div>
-            {data.crm ? <CrmCard crm={data.crm} range={data.range} className="max-xl:order-8" /> : null}
+            <ProductivityGauge data={data} className="max-xl:order-5" />
+            {data.crm ? (
+              <CrmCard crm={data.crm} range={data.range} className="max-xl:order-8 xl:flex-1" />
+            ) : (
+              <WorkSplitCard data={data} className="max-xl:order-7 xl:flex-1" />
+            )}
           </div>
 
-          {/* Direita */}
+          {/* Direita: indicadores, registro de tempo ao lado de projetos (+ divisão do tempo) e a agenda, que estica até o fim */}
           <div className={COLUMN}>
             <div className="max-xl:order-2">
               <KpiCards data={data} />
             </div>
-            <div className={`${ROW} xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] xl:items-stretch`}>
-              <ProductivityGauge data={data} className="max-xl:order-5" />
+            <div className={`${ROW} xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] xl:items-stretch`}>
               <TimeTrackingCard entries={data.time.recent} self={data.self} className="max-xl:order-3" />
+              <div className={COLUMN}>
+                <ProjectsCard data={data} className="max-xl:order-6 xl:flex-1" />
+                {data.crm ? <WorkSplitCard data={data} className="max-xl:order-7" /> : null}
+              </div>
             </div>
-            <AgendaCard userId={data.self ? undefined : data.profile._id} onChanged={() => void reload()} className="max-xl:order-4" />
-            <div className={`${ROW} xl:grid-cols-2 xl:items-start`}>
-              <ProjectsCard data={data} className="max-xl:order-6" />
-              <WorkSplitCard data={data} className="max-xl:order-7" />
-            </div>
+            <AgendaCard userId={data.self ? undefined : data.profile._id} onChanged={() => void reload()} className="max-xl:order-4 xl:flex-1" />
           </div>
         </div>
       )}

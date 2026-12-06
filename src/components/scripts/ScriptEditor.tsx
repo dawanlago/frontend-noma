@@ -13,7 +13,8 @@ import { useToolDocument } from "@/hooks/useToolDocument";
 import { briefingsApi } from "@/lib/briefing/api";
 import { scriptsApi } from "@/lib/scripts/api";
 import ExportScriptModal from "./ExportScriptModal";
-import { newScene, normalize, titleOf, totalDuration, type ScriptData, type ScriptScene } from "@/lib/scripts/model";
+import SceneImages from "./SceneImages";
+import { newScene, normalize, titleOf, totalDuration, type ScriptData, type ScriptImage, type ScriptScene } from "@/lib/scripts/model";
 
 interface ScriptEditorProps {
   id: string;
@@ -75,6 +76,11 @@ export default function ScriptEditor({ id, onBack, onDuplicate, onDelete }: Scri
   const patch = (value: Partial<ScriptData>) => setData((current) => ({ ...current, ...value }));
   const setScene = (sceneId: string, value: Partial<ScriptScene>) =>
     setData((current) => ({ ...current, scenes: current.scenes.map((scene) => (scene.id === sceneId ? { ...scene, ...value } : scene)) }));
+  const updateImages = (sceneId: string, update: (images: ScriptImage[]) => ScriptImage[]) =>
+    setData((current) => ({
+      ...current,
+      scenes: current.scenes.map((scene) => (scene.id === sceneId ? { ...scene, images: update(scene.images) } : scene)),
+    }));
   const moveScene = (index: number, to: number) =>
     setData((current) => {
       if (to < 0 || to >= current.scenes.length) return current;
@@ -148,11 +154,11 @@ export default function ScriptEditor({ id, onBack, onDuplicate, onDelete }: Scri
           <ToolSection
             step={2}
             title="Cenas"
-            description="Uma linha por cena: o que aparece, o que se ouve e quanto tempo dura."
+            description="Uma linha por cena: o que aparece, o que se ouve, quanto tempo dura e as fotos de referência."
           >
             <ol className="space-y-4">
               {data.scenes.map((scene, index) => (
-                <li key={scene.id} className="rounded-xl border border-charcoal/10 p-4">
+                <li key={scene.id} className="rounded-xl border border-charcoal/10 p-3 sm:p-4">
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-tan">Cena {index + 1}</span>
                     <div className="flex items-center gap-1">
@@ -197,6 +203,7 @@ export default function ScriptEditor({ id, onBack, onDuplicate, onDelete }: Scri
                       <input className="input-search" value={scene.notes} placeholder="Enquadramento, objeto de cena…" onChange={(e) => setScene(scene.id, { notes: e.target.value })} />
                     </Field>
                   </div>
+                  <SceneImages sceneLabel={`Cena ${index + 1}`} images={scene.images} onChange={(update) => updateImages(scene.id, update)} />
                 </li>
               ))}
             </ol>

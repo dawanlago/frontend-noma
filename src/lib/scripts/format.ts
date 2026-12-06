@@ -1,5 +1,5 @@
 import { escapeHtml } from "@/utils/document";
-import { parseDuration, titleOf, totalDuration, type ScriptData } from "./model";
+import { isImageUrl, parseDuration, titleOf, totalDuration, type ScriptData, type ScriptScene } from "./model";
 
 /*
  * Exportação do roteiro: um documento completo (HTML) usado para imprimir/PDF, baixar em Word
@@ -24,6 +24,8 @@ export interface ScriptExportOptions {
   includeNotes?: boolean;
   /** Campo de aprovação do cliente no fim do documento. */
   includeApproval?: boolean;
+  /** Fotos de referência das cenas (padrão: sim). */
+  includeImages?: boolean;
 }
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -66,6 +68,10 @@ export function scriptToText(data: ScriptData, briefingTitle = "", whatsapp = fa
     if (scene.description.trim()) lines.push(`${whatsapp ? "🎬 " : "Ação: "}${scene.description.trim()}`);
     if (scene.audio.trim()) lines.push(`${whatsapp ? "🎙️ " : "Fala: "}${scene.audio.trim()}`);
     if (scene.notes.trim()) lines.push(`${whatsapp ? "📝 " : "Obs.: "}${whatsapp ? `_${scene.notes.trim()}_` : scene.notes.trim()}`);
+    if (scene.images.length) {
+      lines.push(`${whatsapp ? "🖼️ " : ""}Referências (${scene.images.length}):`);
+      scene.images.forEach((image, n) => lines.push(`${n + 1}. ${image.caption.trim() ? `${image.caption.trim()} — ` : ""}${image.url}`));
+    }
     lines.push("");
   });
   if (data.notes.trim()) lines.push(b("OBSERVAÇÕES GERAIS"), data.notes.trim());
@@ -74,6 +80,25 @@ export function scriptToText(data: ScriptData, briefingTitle = "", whatsapp = fa
 
 const text = (value: string) => escapeHtml(value.trim()).replace(/\n/g, "<br />");
 const safeColor = (value?: string) => (value && /^#[0-9a-f]{6}$/i.test(value) ? value : "#111111");
+/** Fotos da cena com link seguro para ir no HTML. */
+const sceneImages = (scene: ScriptScene) => scene.images.filter((image) => isImageUrl(image.url));
+
+/** Miniaturas da cena. `width` vai como atributo para o Word respeitar o tamanho. */
+function imagesHtml(scene: ScriptScene, sceneNumber: number, variant: "table" | "cards") {
+  const list = sceneImages(scene);
+  if (!list.length) return "";
+  const width = variant === "table" ? 116 : 200;
+  return `<div class="refs refs-${variant}">${list
+    .map((image, n) => {
+      const caption = image.caption.trim();
+      const alt = escapeHtml(caption || `Cena ${sceneNumber} — referência ${n + 1}`);
+      return `<figure><a href="${escapeHtml(image.url)}"><img src="${escapeHtml(image.url)}" width="${width}" alt="${alt}"></a>${
+        caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ""
+      }</figure>`;
+    })
+    .join("")}</div>`;
+}
+
 const safeLogo = (value?: string) => (value && /^(https:\/\/|data:image\/)[^\s"'<>]+$/i.test(value) ? escapeHtml(value) : "");
 
 function header(data: ScriptData, options: ScriptExportOptions) {
@@ -91,12 +116,13 @@ function header(data: ScriptData, options: ScriptExportOptions) {
 
 function tableBody(data: ScriptData, options: ScriptExportOptions, times: string[]) {
   const notes = options.includeNotes !== false;
+  const images = options.includeImages !== false;
   return `<table class="scenes">
   <thead><tr><th class="n">#</th><th>Ação / imagem</th><th>Áudio / fala</th><th class="d">Tempo</th>${notes ? "<th>Observações</th>" : ""}</tr></thead>
   <tbody>${data.scenes
     .map(
       (scene, index) =>
-        `<tr><td class="n">${index + 1}</td><td>${text(scene.description)}</td><td class="fala">${text(scene.audio)}</td><td class="d">${text(scene.duration)}${
+        `<tr><td class="n">${index + 1}</td><td>${text(scene.description)}${images ? imagesHtml(scene, index + 1, "table") : ""}</td><td class="fala">${text(scene.audio)}</td><td class="d">${text(scene.duration)}${
           times[index] ? `<small>${times[index]}</small>` : ""
         }</td>${notes ? `<td class="obs">${text(scene.notes)}</td>` : ""}</tr>`,
     )
@@ -106,14 +132,16 @@ function tableBody(data: ScriptData, options: ScriptExportOptions, times: string
 
 function cardsBody(data: ScriptData, options: ScriptExportOptions, times: string[]) {
   const notes = options.includeNotes !== false;
+  const images = options.includeImages !== false;
   return `<ol class="cards">${data.scenes
     .map((scene, index) => {
       const tag = [scene.duration.trim(), times[index]].filter(Boolean).join(" · ");
-      return `<li><div class="card-head"><b>Cena ${index + 1}</b>${tag ? `<span>${escapeHtml(tag)}</span>` : ""}</div>${
+      const withImages = images && sceneImages(scene).length > 0;
+      return `<li${withImages ? ' class="has-refs"' : ""}><div class="card-head"><b>Cena ${index + 1}</b>${tag ? `<span>${escapeHtml(tag)}</span>` : ""}</div>${
         scene.description.trim() ? `<p><em>Imagem</em>${text(scene.description)}</p>` : ""
       }${scene.audio.trim() ? `<p class="fala"><em>Fala</em>${text(scene.audio)}</p>` : ""}${
         notes && scene.notes.trim() ? `<p class="obs"><em>Obs.</em>${text(scene.notes)}</p>` : ""
-      }</li>`;
+      }${withImages ? `<div class="refs-block"><em>Referências</em>${imagesHtml(scene, index + 1, "cards")}</div>` : ""}</li>`;
     })
     .join("")}</ol>`;
 }
@@ -157,6 +185,17 @@ table.scenes { width: 100%; border-collapse: collapse; }
 .cards em { display: block; font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #888; }
 .cards .fala { font-size: 14px; font-weight: 500; }
 .cards .obs { color: #666; font-size: 11.5px; }
+.refs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.refs figure { margin: 0; break-inside: avoid; }
+.refs a { display: block; }
+.refs img { display: block; height: auto; border-radius: 4px; border: 1px solid #e3e5e9; object-fit: cover; }
+.refs-table figure { width: 116px; }
+.refs-table img { width: 116px; height: 72px; }
+.refs-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.refs-cards img { width: 100%; aspect-ratio: 16 / 10; }
+.refs figcaption { font-size: 10px; line-height: 1.35; color: #666; margin-top: 3px; }
+.refs-block { margin-top: 8px; }
+.cards li.has-refs { break-inside: auto; }
 .prompter section { margin: 0 0 26px; break-inside: avoid; }
 .prompter span { font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: ${accent}; }
 .prompter p { font-size: 26px; line-height: 1.45; font-weight: 500; margin: 4px 0 0; }

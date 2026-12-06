@@ -3,7 +3,7 @@ import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useAuth } from "@/contexts/AuthContext";
-import { AuthShell, authButtonClass, authInputClass, authLabelClass } from "@/components/auth/AuthCard";
+import { AuthError, AuthPasswordInput, AuthShell, AuthSpinner, authButtonClass, authInputClass, authLabelClass } from "@/components/auth/AuthCard";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -36,12 +36,16 @@ export default function LoginPage() {
       <Head>
         <title>Entrar | Noma</title>
       </Head>
-      <AuthShell title="Entrar" description="Continue a operação comercial de onde parou.">
-        <form onSubmit={handleSubmit} className="grid gap-5">
+      <AuthShell title="Entrar" description="Acesse sua conta para continuar de onde parou.">
+        <form onSubmit={handleSubmit} className="grid gap-5" aria-busy={isSubmitting}>
           <label className={authLabelClass}>
             E-mail
             <input
               className={authInputClass}
+              inputMode="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-invalid={error ? true : undefined}
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
@@ -57,10 +61,9 @@ export default function LoginPage() {
                 Esqueci a senha
               </Link>
             </span>
-            <input
+            <AuthPasswordInput
               id="login-password"
-              className={authInputClass}
-              type="password"
+              aria-invalid={error ? true : undefined}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="••••••••"
@@ -68,13 +71,15 @@ export default function LoginPage() {
               required
             />
           </div>
-          {error ? (
-            <p role="alert" className="rounded-lg bg-burgundy/10 px-3 py-2 text-sm text-burgundy">
-              {error}
-            </p>
-          ) : null}
+          {error ? <AuthError>{error}</AuthError> : null}
           <button type="submit" className={`${authButtonClass} mt-1`} disabled={isSubmitting}>
-            {isSubmitting ? "Entrando..." : "Entrar no painel"}
+            {isSubmitting ? (
+              <>
+                <AuthSpinner /> Entrando…
+              </>
+            ) : (
+              "Entrar"
+            )}
           </button>
         </form>
       </AuthShell>

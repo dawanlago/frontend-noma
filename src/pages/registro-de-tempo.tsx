@@ -5,7 +5,6 @@ import { useRouter } from "next/router";
 import { HiOutlineArrowLeft, HiOutlinePencilSquare, HiOutlinePlay, HiOutlinePlus, HiOutlineStop, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
 import TimeEntryModal, { type ProjectChoice } from "@/components/time/TimeEntryModal";
 import { TimerWorkingOn, useStartWithDemands } from "@/components/time/TimerTasks";
-import { QUICK_LABELS } from "@/components/time/TimerWidget";
 import { alertDialog, confirmDialog } from "@/components/ui/DialogHost";
 import { useAuth } from "@/contexts/AuthContext";
 import { useActiveTimer } from "@/contexts/TimerContext";
@@ -31,13 +30,6 @@ const keyOf = (entry: Pick<TimeEntry, "projectId" | "label">): FilterKey =>
   entry.projectId ? `p:${entry.projectId}` : entry.label ? `l:${entry.label}` : "l:";
 const nameOf = (entry: Pick<TimeEntry, "projectId" | "projectName" | "label">) =>
   entry.projectId ? entry.projectName || "Projeto" : entry.label || "Sem projeto";
-
-interface Pick_ {
-  key: FilterKey;
-  name: string;
-  projectId?: string;
-  label?: string;
-}
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
@@ -67,7 +59,6 @@ export default function TimeLogPage() {
   const [person, setPerson] = useState("");
   const [people, setPeople] = useState<{ _id: string; name: string }[]>([]);
   const [projects, setProjects] = useState<ProjectChoice[]>([]);
-  const [pick, setPick] = useState<Pick_ | null>(null);
   const [editing, setEditing] = useState<TimeEntry | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -115,44 +106,10 @@ export default function TimeLogPage() {
   const now = Date.now();
   const secOf = useCallback((entry: TimeEntry) => (timer.entry?._id === entry._id ? timer.elapsedSec : entrySeconds(entry, now)), [timer.entry, timer.elapsedSec, now]);
 
-  // Chips do timer: projetos usados recentemente (por mim) + os em andamento + rótulos rápidos.
-  const timerChoices = useMemo(() => {
-    const map = new Map<FilterKey, Pick_>();
-    for (const entry of entries || []) {
-      if (entry.userId !== user?._id) continue;
-      if (entry.projectId) map.set(keyOf(entry), { key: keyOf(entry), name: nameOf(entry), projectId: entry.projectId });
-    }
-    for (const project of projects) {
-      if (map.size >= 6) break;
-      map.set(`p:${project._id}`, { key: `p:${project._id}`, name: project.name, projectId: project._id });
-    }
-    const list = [...map.values()].slice(0, 6);
-    for (const label of QUICK_LABELS) list.push({ key: `l:${label}`, name: label, label });
-    return list;
-  }, [entries, projects, user?._id]);
-
-  const runningKey = timer.entry ? keyOf(timer.entry) : "";
-  const activeChoice = timer.running ? runningKey : pick?.key || "";
-
-  async function choose(choice: Pick_) {
-    const next = pick?.key === choice.key ? null : choice;
-    setPick(next);
-    if (timer.entry) {
-      try {
-        // Trocar o projeto solta as demandas mencionadas.
-        await timeApi.update(timer.entry._id, { projectId: next?.projectId || "", taskIds: [], label: next?.label || "" });
-        await timer.refresh();
-        timer.notifyChange();
-      } catch (err) {
-        await alertDialog({ title: "Não foi possível trocar o projeto", message: apiError(err, "Tente de novo.") });
-      }
-    }
-  }
-
   async function toggleTimer() {
     try {
       if (timer.running) await timer.stop();
-      else starter.begin({ projectId: pick?.projectId, label: pick?.label });
+      else starter.begin({});
     } catch (err) {
       await alertDialog({ title: "Não foi possível", message: apiError(err, "Tente de novo.") });
     }
@@ -264,19 +221,8 @@ export default function TimeLogPage() {
               {formatClock(timer.elapsedSec)}
             </p>
           </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label="Projeto do timer">
-            {timerChoices.map((choice) => (
-              <button key={choice.key} type="button" className="pill max-w-[220px]" aria-pressed={activeChoice === choice.key} onClick={() => void choose(choice)}>
-                <span className="truncate">{choice.name}</span>
-              </button>
-            ))}
-            {timer.running && timer.entry && !timerChoices.some((choice) => choice.key === runningKey) ? (
-              <span className="pill is-active max-w-[260px]">
-                <span className="truncate">{nameOf(timer.entry)}</span>
-              </span>
-            ) : null}
-            <TimerWorkingOn className="w-full" />
-          </div>
+          {/* Só o relógio e Iniciar/Parar: o projeto e as demandas são escolhidos ao iniciar. */}
+          {timer.running ? <TimerWorkingOn className="min-w-0" /> : null}
         </div>
         <button type="button" className="pill is-active h-11 shrink-0 gap-1.5 self-start px-6 md:self-auto" disabled={timer.busy} onClick={() => void toggleTimer()}>
           {timer.running ? <HiOutlineStop className="h-4 w-4" /> : <HiOutlinePlay className="h-4 w-4" />}

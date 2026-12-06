@@ -2,7 +2,7 @@ import { FormEvent, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import AuthCard, { authButtonClass, authInputClass, authLabelClass } from "@/components/auth/AuthCard";
+import AuthCard, { AuthError, AuthPasswordInput, AuthSpinner, authButtonClass, authLabelClass } from "@/components/auth/AuthCard";
 import { api } from "@/lib/api";
 import { apiError } from "@/lib/errors";
 import { MIN_PASSWORD, newPasswordError } from "@/lib/password";
@@ -44,7 +44,7 @@ export default function ResetPasswordPage() {
       <AuthCard title={done ? "Senha alterada" : "Criar nova senha"} description={done ? undefined : `Escolha uma senha com pelo menos ${MIN_PASSWORD} caracteres.`}>
         {done ? (
           <div>
-            <p className="text-sm text-charcoal/70">Pronto! Já pode entrar com a senha nova.</p>
+            <p role="status" className="text-sm text-charcoal/70">Pronto! Já pode entrar com a senha nova.</p>
             <Link href="/login" className={`${authButtonClass} mt-6`}>
               Ir para o login
             </Link>
@@ -58,12 +58,11 @@ export default function ResetPasswordPage() {
             .
           </p>
         ) : (
-          <form onSubmit={handleSubmit} className="grid gap-5">
+          <form onSubmit={handleSubmit} className="grid gap-5" aria-busy={busy}>
             <label className={authLabelClass}>
               Nova senha
-              <input
-                className={authInputClass}
-                type="password"
+              <AuthPasswordInput
+                id="new-password"
                 required
                 autoFocus
                 autoComplete="new-password"
@@ -73,18 +72,23 @@ export default function ResetPasswordPage() {
             </label>
             <label className={authLabelClass}>
               Repita a nova senha
-              <input
-                className={authInputClass}
-                type="password"
+              <AuthPasswordInput
+                id="confirm-password"
                 required
                 autoComplete="new-password"
                 value={confirm}
                 onChange={(event) => setConfirm(event.target.value)}
               />
             </label>
-            {error ? <p className="rounded-lg bg-burgundy/10 px-3 py-2 text-sm text-burgundy">{error}</p> : null}
+            {error ? <AuthError>{error}</AuthError> : null}
             <button type="submit" className={authButtonClass} disabled={busy}>
-              {busy ? "Salvando..." : "Salvar nova senha"}
+              {busy ? (
+                <>
+                  <AuthSpinner /> Salvando…
+                </>
+              ) : (
+                "Salvar nova senha"
+              )}
             </button>
           </form>
         )}
