@@ -225,8 +225,12 @@ export default function DemandImportModal({ open, projectId, phaseNames, onClose
 
           <div className="text-[12.5px] text-charcoal/60">
             <p>
-              Colunas reconhecidas: <strong className="text-charcoal/80">Título</strong> (obrigatória), Descrição, Prazo (dd/mm/aaaa), Responsável (nome ou e-mail), Etapa (nome
-              ou número da etapa do projeto), Etapas da demanda (separadas por “;”), Link do briefing e Link dos vídeos (http:// ou https://).
+              Colunas reconhecidas: <strong className="text-charcoal/80">Título</strong> (obrigatória), Descrição, Prazo (dd/mm/aaaa), Responsável (nome ou e-mail; vários com
+              “e” ou vírgula, ex.: “Lai e Ícaro”), Etapa (nome ou número da etapa do projeto), Etapas da demanda (separadas por “;”), Link do briefing e Link
+              dos vídeos (http:// ou https://). Colunas a mais são ignoradas.
+            </p>
+            <p className="mt-1.5">
+              Pode importar a mesma planilha de novo: demandas com um título que já existe no projeto (ou repetido na planilha) não são criadas em dobro.
             </p>
             <button
               type="button"
