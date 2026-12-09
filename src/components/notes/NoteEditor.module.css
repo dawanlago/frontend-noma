@@ -140,3 +140,21 @@
   pointer-events: none;
   color: hsl(var(--c-ink) / 0.35);
 }
+
+/* Links e menções "@" (contato, empresa, projeto, negociação, pessoa). */
+.content :global(.ProseMirror) a {
+  color: hsl(var(--c-tan));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.content :global(.ProseMirror) a[href^="/contatos/"],
+.content :global(.ProseMirror) a[href^="/empresas/"],
+.content :global(.ProseMirror) a[href^="/projetos/"],
+.content :global(.ProseMirror) a[href^="/crm/"],
+.content :global(.ProseMirror) a[href^="/usuarios/"] {
+  text-decoration: none;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 0 3px;
+  background: hsl(var(--c-tan) / 0.12);
+}

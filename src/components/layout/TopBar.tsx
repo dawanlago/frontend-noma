@@ -35,12 +35,25 @@ import OrgSwitcher from "./OrgSwitcher";
 import WorkspaceSwitch from "./WorkspaceSwitch";
 import RunningTimerPill from "@/components/time/RunningTimerPill";
 import { useAuth } from "@/contexts/AuthContext";
+import CompanyForm from "@/components/base/CompanyForm";
+import ContactForm from "@/components/base/ContactForm";
+import LeadModal from "@/components/crm/LeadModal";
+import TaskCreateModal from "@/components/tasks/TaskCreateModal";
+import { showToast } from "@/components/ui/Toast";
+import { emitCreated } from "@/lib/createdEvents";
+import { formToPayload } from "@/lib/crm/model";
+import { resources } from "@/lib/resources";
 import { USER_ROLE_LABELS } from "@/lib/constants";
 import { getInitials } from "@/utils/format";
+/** Cadastros que abrem por cima da página atual (o "Criar" é só um atalho: ninguém sai de onde está). */
+type QuickCreate = "task" | "lead" | "contact" | "company";
+
 interface CreateItem {
   label: string;
   hint: string;
   href: string;
+  /** Abre o formulário aqui mesmo em vez de ir para a página. */
+  quick?: QuickCreate;
   module: ModuleKey;
   icon: ReactNode;
   /** Começa um novo grupo no menu. */
@@ -48,10 +61,10 @@ interface CreateItem {
 }
 
 const CREATE_ITEMS: CreateItem[] = [
-  { label: "Negociação", hint: "Nova negociação no funil", href: "/crm?novo=1", module: "crm", icon: <HiOutlineBriefcase /> },
-  { label: "Contato", hint: "Pessoa da base", href: "/contatos?novo=contato", module: "base", icon: <HiOutlineUser /> },
-  { label: "Empresa", hint: "Cliente, fornecedor ou parceiro", href: "/empresas?novo=empresa", module: "base", icon: <HiOutlineBuildingOffice2 /> },
-  { label: "Atividade", hint: "Tarefa do checklist", href: "/atividades?novo=1", module: "atividades", icon: <HiOutlineCheckCircle /> },
+  { label: "Negociação", hint: "Nova negociação no funil", href: "/crm?novo=1", quick: "lead", module: "crm", icon: <HiOutlineBriefcase /> },
+  { label: "Contato", hint: "Pessoa da base", href: "/contatos?novo=contato", quick: "contact", module: "base", icon: <HiOutlineUser /> },
+  { label: "Empresa", hint: "Cliente, fornecedor ou parceiro", href: "/empresas?novo=empresa", quick: "company", module: "base", icon: <HiOutlineBuildingOffice2 /> },
+  { label: "Atividade", hint: "Tarefa do checklist", href: "/atividades?novo=1", quick: "task", module: "atividades", icon: <HiOutlineCheckCircle /> },
   { label: "Entrada", hint: "Valor recebido ou a receber", href: "/financeiro?novo=entrada", module: "financeiro", icon: <HiOutlineArrowTrendingUp />, divider: true },
   { label: "Despesa", hint: "Custo pago ou previsto", href: "/financeiro?novo=despesa", module: "financeiro", icon: <HiOutlineArrowTrendingDown /> },
 ];
@@ -67,6 +80,7 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
   const [createAnchor, setCreateAnchor] = useState<null | HTMLElement>(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [quick, setQuick] = useState<QuickCreate | null>(null);
   const createItems = CREATE_ITEMS.filter((item) => can(item.module));
 
   function handleLogout() {
@@ -146,7 +160,8 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
             key={item.label}
             onClick={() => {
               setCreateAnchor(null);
-              void router.push(item.href);
+              if (item.quick) setQuick(item.quick);
+              else void router.push(item.href);
             }}
           >
             <ListItemIcon sx={{ fontSize: 18, color: "text.secondary" }}>{item.icon}</ListItemIcon>
@@ -204,6 +219,53 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
           Sair
         </MenuItem>
       </Menu>
+
+      {/* Criar → abre por cima da página atual; ao salvar, fica aqui e mostra o atalho para o item novo. */}
+      <TaskCreateModal
+        open={quick === "task"}
+        onClose={() => setQuick(null)}
+        onCreated={(task) => {
+          setQuick(null);
+          emitCreated("task", task);
+          showToast({
+            message: task.projectId ? "Demanda criada" : "Atividade criada",
+            action: { label: task.projectId ? "Ver demanda" : "Ver atividade", href: `/atividades?tarefa=${task._id}` },
+          });
+        }}
+      />
+      {quick === "lead" ? (
+        <LeadModal
+          open
+          lead={null}
+          onClose={() => setQuick(null)}
+          onSave={async (form) => {
+            const saved = await resources.leads.create(formToPayload(form));
+            setQuick(null);
+            emitCreated("lead", { ...saved, ownerName: saved.ownerName || user?.name });
+            showToast({ message: "Negociação criada", action: { label: "Ver negociação", href: `/crm/${saved._id}` } });
+          }}
+        />
+      ) : null}
+      <ContactForm
+        open={quick === "contact"}
+        contact={null}
+        onClose={() => setQuick(null)}
+        onSaved={(contact) => {
+          setQuick(null);
+          emitCreated("contact", contact);
+          showToast({ message: "Contato criado", action: { label: "Ver contato", href: `/contatos/${contact._id}` } });
+        }}
+      />
+      <CompanyForm
+        open={quick === "company"}
+        company={null}
+        onClose={() => setQuick(null)}
+        onSaved={(company) => {
+          setQuick(null);
+          emitCreated("company", company);
+          showToast({ message: "Empresa criada", action: { label: "Ver empresa", href: `/empresas/${company._id}` } });
+        }}
+      />
 
       <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} />
       <NotificationPrefsDialog open={prefsOpen} onClose={() => setPrefsOpen(false)} />

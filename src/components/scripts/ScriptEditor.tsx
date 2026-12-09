@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
-import { HiOutlineArrowDown, HiOutlineArrowUp, HiOutlineTrash } from "react-icons/hi2";
+import { HiOutlineArrowDown, HiOutlineArrowUp, HiOutlineLink, HiOutlineTrash } from "react-icons/hi2";
 import Field from "@/components/tools/Field";
 import SaveStatus from "@/components/tools/SaveStatus";
 import ToolSection from "@/components/tools/ToolSection";
@@ -14,6 +14,8 @@ import { briefingsApi } from "@/lib/briefing/api";
 import { scriptsApi } from "@/lib/scripts/api";
 import ExportScriptModal from "./ExportScriptModal";
 import SceneImages from "./SceneImages";
+import ScriptLinkFields from "./ScriptLinkFields";
+import ShareScriptModal from "./ShareScriptModal";
 import { newScene, normalize, titleOf, totalDuration, type ScriptData, type ScriptImage, type ScriptScene } from "@/lib/scripts/model";
 
 interface ScriptEditorProps {
@@ -41,6 +43,7 @@ export default function ScriptEditor({ id, onBack, onDuplicate, onDelete }: Scri
   const { data: briefings } = useAsyncData(() => briefingsApi.list(), []);
   const [busy, setBusy] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const total = useMemo(() => (data ? totalDuration(data.scenes) : null), [data]);
 
   if (isLoading) {
@@ -117,6 +120,10 @@ export default function ScriptEditor({ id, onBack, onDuplicate, onDelete }: Scri
             <button type="button" className="btn-secondary" onClick={() => void run(async () => onBack())}>
               ← Meus roteiros
             </button>
+            <button type="button" className="btn-secondary" onClick={() => setShareOpen(true)}>
+              <HiOutlineLink className="h-4 w-4" />
+              Compartilhar
+            </button>
             <button type="button" className="btn-secondary" disabled={busy} onClick={() => void run(onDuplicate)}>
               Duplicar
             </button>
@@ -134,12 +141,10 @@ export default function ScriptEditor({ id, onBack, onDuplicate, onDelete }: Scri
               <Field label="Título *">
                 <input className="input-search" value={data.title} placeholder="Ex.: Reels lançamento — vídeo 1" onChange={(e) => patch({ title: e.target.value })} />
               </Field>
-              <Field label="Cliente">
-                <input className="input-search" value={data.client} onChange={(e) => patch({ client: e.target.value })} />
-              </Field>
               <Field label="Formato">
                 <input className="input-search" value={data.format} placeholder="Ex.: Vertical 9:16, até 60s" onChange={(e) => patch({ format: e.target.value })} />
               </Field>
+              <ScriptLinkFields scriptId={id} data={data} patch={patch} />
               <Field label="Briefing vinculado" group>
                 <Select value={data.briefingId} onChange={(briefingId) => patch({ briefingId })} options={briefingOptions} placeholder="Nenhum (roteiro avulso)" />
                 {briefing ? (
@@ -241,9 +246,15 @@ export default function ScriptEditor({ id, onBack, onDuplicate, onDelete }: Scri
             Exportar roteiro
           </button>
           <p className="text-xs text-charcoal/50">PDF, Word, texto ou WhatsApp — com prévia antes de gerar.</p>
+          <button type="button" className="btn-secondary w-full justify-center" onClick={() => setShareOpen(true)}>
+            <HiOutlineLink className="h-4 w-4" />
+            Compartilhar link
+          </button>
+          <p className="text-xs text-charcoal/50">Link só de leitura que acompanha as alterações em tempo real.</p>
         </aside>
       </div>
       <ExportScriptModal open={exportOpen} data={data} briefingTitle={briefingTitle} onClose={() => setExportOpen(false)} />
+      <ShareScriptModal id={id} open={shareOpen} onClose={() => setShareOpen(false)} beforeCreate={flush} />
     </>
   );
 }

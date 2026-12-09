@@ -8,6 +8,7 @@ import { formatDateOnly, todayISO } from "@/utils/format";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import OptionSelect from "@/components/options/OptionSelect";
 import { TaskTypeBadge } from "./TaskType";
+import DateInput from "@/components/ui/DateInput";
 
 interface TaskChecklistProps {
   tasks: Task[];
@@ -91,16 +92,21 @@ export default function TaskChecklist({ tasks, onChange, leadId, showLead, showO
     <div>
       {!readOnly ? (
         <form
-          className="mb-3 grid gap-2 sm:grid-cols-[150px_minmax(0,1fr)_160px_auto]"
+          className="mb-3 flex flex-wrap gap-2 [&>*]:min-w-0"
           onSubmit={(event) => {
             event.preventDefault();
             add();
           }}
         >
-          <OptionSelect list="taskType" value={type} onChange={setType} emptyLabel="Tipo" />
-          <input id={addInputId} className="input-search" value={title} placeholder="Nova atividade" onChange={(e) => setTitle(e.target.value)} />
-          <input className="input-search" type="date" value={dueDate} aria-label="Prazo" onChange={(e) => setDueDate(e.target.value)} />
-          <button type="submit" className="btn-primary" disabled={!title.trim()}>
+          {/* Quebra de linha conforme a largura do cartão (a coluna da negociação é estreita). */}
+          <div className="w-full sm:w-[150px]">
+            <OptionSelect list="taskType" value={type} onChange={setType} emptyLabel="Tipo" />
+          </div>
+          <input id={addInputId} className="input-search min-w-[10rem] flex-[1_1_12rem]" value={title} placeholder="Nova atividade" onChange={(e) => setTitle(e.target.value)} />
+          <div className="flex-[1_1_160px] sm:max-w-[200px]">
+            <DateInput className="input-search" value={dueDate} aria-label="Prazo" onChange={setDueDate} />
+          </div>
+          <button type="submit" className="btn-primary shrink-0" disabled={!title.trim()}>
             Adicionar
           </button>
         </form>
@@ -138,12 +144,11 @@ export default function TaskChecklist({ tasks, onChange, leadId, showLead, showO
                     onChange={(event) => setEditing({ ...editing, title: event.target.value })}
                     onKeyDown={(event) => event.key === "Escape" && setEditing(null)}
                   />
-                  <input
+                  <DateInput
                     className="input-search !w-full !py-1.5 sm:!w-auto"
-                    type="date"
                     value={editing.dueDate}
                     aria-label="Prazo"
-                    onChange={(event) => setEditing({ ...editing, dueDate: event.target.value })}
+                    onChange={(dueDate) => setEditing({ ...editing, dueDate })}
                   />
                   <button type="submit" className="btn-ghost h-8 w-8 text-sage" aria-label="Salvar" disabled={!editing.title.trim()}>
                     <HiOutlineCheck className="h-4 w-4" />

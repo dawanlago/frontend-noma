@@ -12,6 +12,7 @@ import { tasksApi } from "@/lib/tasks";
 import type { Lead, Task, User } from "@/types";
 import { DURATION_OPTIONS } from "./TaskDetailModal";
 import UserMultiSelect from "./UserMultiSelect";
+import DateInput from "@/components/ui/DateInput";
 
 type LinkKind = "none" | "lead" | "project";
 
@@ -164,10 +165,10 @@ export default function TaskCreateModal({ open, onClose, onCreated, defaults }: 
             <OptionSelect list="taskType" value={form.type} onChange={(value) => set("type", value)} emptyLabel="Sem tipo" />
           </Field>
           <Field label="Prazo">
-            <input type="date" className="input-search" value={form.dueDate} onChange={(event) => set("dueDate", event.target.value)} />
+            <DateInput className="input-search" aria-label="Prazo" value={form.dueDate} onChange={(value) => set("dueDate", value)} />
           </Field>
           <Field label="Hora">
-            <input type="time" className="input-search" value={form.time} onChange={(event) => set("time", event.target.value)} />
+            <DateInput type="time" className="input-search" aria-label="Hora" value={form.time} onChange={(value) => set("time", value)} />
           </Field>
           <Field label="Duração" group>
             <Select value={form.duration} onChange={(value) => set("duration", value)} options={DURATION_OPTIONS} />

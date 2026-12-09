@@ -1,0 +1,309 @@
+import { useMemo, useState } from "react";
+import Head from "next/head";
+import { HiOutlineBuildingOffice2, HiOutlineFolder, HiOutlineLink, HiOutlineRectangleStack, HiOutlineUser } from "react-icons/hi2";
+import OwnerFilter from "@/components/tools/OwnerFilter";
+import PageHeader from "@/components/ui/PageHeader";
+import Select from "@/components/ui/Select";
+import { confirmDialog } from "@/components/ui/DialogHost";
+import { useAuth } from "@/contexts/AuthContext";
+import { useAsyncData } from "@/hooks/useAsyncData";
+import { apiError } from "@/lib/errors";
+import { scriptsApi, type ScriptListItem } from "@/lib/scripts/api";
+import { defaultData, titleOf } from "@/lib/scripts/model";
+import { formatDateTime } from "@/utils/format";
+import BulkExportScriptsModal from "./BulkExportScriptsModal";
+
+const NONE = "__none__";
+
+const fold = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .trim();
+
+/** Chave do cliente para o filtro: da base (contato/empresa) ou o nome digitado. */
+function clientKey(doc: ScriptListItem) {
+  const links = doc.links;
+  if (links?.client) return `${links.client.kind}:${links.client.id}`;
+  if (links?.clientText) return `text:${fold(links.clientText)}`;
+  return NONE;
+}
+
+function clientLabel(doc: ScriptListItem) {
+  return doc.links?.client?.name || doc.links?.clientText || "";
+}
+
+/** Lista de roteiros: busca, filtros por cliente/projeto, seleção múltipla e exportação conjunta. */
+export default function ScriptList({ onOpen }: { onOpen: (id: string) => void }) {
+  const { user } = useAuth();
+  const [ownerId, setOwnerId] = useState("");
+  const [search, setSearch] = useState("");
+  const [clientFilter, setClientFilter] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [exportOpen, setExportOpen] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const { data, isLoading, error, reload } = useAsyncData(() => scriptsApi.list({ ownerId }), [ownerId]);
+
+  const clientOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    (data || []).forEach((doc) => {
+      const key = clientKey(doc);
+      if (key !== NONE && !map.has(key)) map.set(key, `${clientLabel(doc)}${doc.links?.client ? "" : " (digitado)"}`);
+    });
+    return [
+      { value: "", label: "Todos os clientes" },
+      ...[...map.entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR")).map(([value, label]) => ({ value, label })),
+      { value: NONE, label: "Sem cliente" },
+    ];
+  }, [data]);
+
+  const projectOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    (data || []).forEach((doc) => {
+      const project = doc.links?.project;
+      if (project && !map.has(project.id)) map.set(project.id, project.name);
+    });
+    return [
+      { value: "", label: "Todos os projetos" },
+      ...[...map.entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR")).map(([value, label]) => ({ value, label })),
+      { value: NONE, label: "Sem projeto" },
+    ];
+  }, [data]);
+
+  const visible = useMemo(() => {
+    const term = fold(search);
+    return (data || []).filter((doc) => {
+      if (clientFilter && clientKey(doc) !== clientFilter) return false;
+      if (projectFilter && (doc.links?.project?.id || NONE) !== projectFilter) return false;
+      if (!term) return true;
+      const haystack = fold([doc.title, clientLabel(doc), doc.links?.project?.name || "", doc.links?.task?.title || ""].join(" "));
+      return haystack.includes(term);
+    });
+  }, [data, search, clientFilter, projectFilter]);
+
+  // A seleção vale para o que está visível (filtrar não exporta escondido).
+  const selectedVisible = visible.filter((doc) => selected.has(doc._id));
+  const allSelected = visible.length > 0 && selectedVisible.length === visible.length;
+  const someSelected = selectedVisible.length > 0 && !allSelected;
+  const filtered = Boolean(search || clientFilter || projectFilter);
+
+  function toggle(id: string) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (allSelected) visible.forEach((doc) => next.delete(doc._id));
+      else visible.forEach((doc) => next.add(doc._id));
+      return next;
+    });
+  }
+
+  async function handleCreate() {
+    setIsCreating(true);
+    setActionError("");
+    try {
+      const initial = defaultData();
+      const doc = await scriptsApi.create({ title: titleOf(initial), data: initial });
+      onOpen(doc._id);
+    } catch (err) {
+      setActionError(apiError(err, "Não foi possível criar o roteiro."));
+      setIsCreating(false);
+    }
+  }
+
+  async function handleDuplicate(id: string) {
+    setActionError("");
+    try {
+      await scriptsApi.duplicate(id);
+      await reload();
+    } catch (err) {
+      setActionError(apiError(err, "Não foi possível duplicar o roteiro."));
+    }
+  }
+
+  async function handleDelete(id: string) {
+    if (!(await confirmDialog({ title: "Excluir este roteiro?", message: "Essa ação não pode ser desfeita. O link público, se houver, deixa de funcionar.", confirmLabel: "Excluir", danger: true }))) return;
+    setActionError("");
+    try {
+      await scriptsApi.remove(id);
+      setSelected((current) => {
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      });
+      await reload();
+    } catch (err) {
+      setActionError(apiError(err, "Não foi possível excluir o roteiro."));
+    }
+  }
+
+  return (
+    <>
+      <Head>
+        <title>Roteiros | Noma</title>
+      </Head>
+      <PageHeader
+        eyebrow="Ferramenta de pré-produção"
+        title="Roteiros"
+        description="Cenas, falas e durações de cada vídeo — ligados ao cliente, ao projeto e ao briefing, prontos para imprimir ou compartilhar."
+        actions={
+          <button type="button" className="btn-primary" disabled={isCreating} onClick={() => void handleCreate()}>
+            {isCreating ? "Criando…" : "Criar novo roteiro"}
+          </button>
+        }
+      />
+
+      <div className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <input
+          className="input-search"
+          type="search"
+          value={search}
+          placeholder="Buscar por título, cliente, projeto…"
+          aria-label="Buscar roteiros"
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <Select value={clientFilter} onChange={setClientFilter} options={clientOptions} placeholder="Todos os clientes" />
+        <Select value={projectFilter} onChange={setProjectFilter} options={projectOptions} placeholder="Todos os projetos" />
+        <OwnerFilter value={ownerId} onChange={setOwnerId} />
+      </div>
+      {error || actionError ? <p className="mb-4 text-sm text-burgundy">{actionError || error}</p> : null}
+
+      <section className="card p-4 sm:p-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm font-semibold text-charcoal">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-[hsl(var(--c-tan))]"
+              checked={allSelected}
+              ref={(el) => {
+                if (el) el.indeterminate = someSelected;
+              }}
+              disabled={!visible.length}
+              onChange={toggleAll}
+              aria-label="Selecionar todos"
+            />
+            {selectedVisible.length ? `${selectedVisible.length} selecionado${selectedVisible.length === 1 ? "" : "s"}` : filtered ? `${visible.length} de ${data?.length || 0} roteiros` : "Meus roteiros"}
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            {selectedVisible.length ? (
+              <button type="button" className="text-sm text-charcoal/55 hover:text-charcoal" onClick={() => setSelected(new Set())}>
+                Limpar seleção
+              </button>
+            ) : null}
+            <button type="button" className="btn-secondary !py-1.5" disabled={!selectedVisible.length} onClick={() => setExportOpen(true)}>
+              Exportar selecionados{selectedVisible.length ? ` (${selectedVisible.length})` : ""}
+            </button>
+          </div>
+        </div>
+
+        {isLoading ? (
+          <div className="space-y-3">
+            <div className="skeleton h-14" />
+            <div className="skeleton h-14" />
+          </div>
+        ) : !data?.length ? (
+          <p className="text-sm text-charcoal/55">Nenhum roteiro salvo ainda. Clique em “Criar novo roteiro” ou crie a partir de um briefing.</p>
+        ) : !visible.length ? (
+          <p className="text-sm text-charcoal/55">Nenhum roteiro com esses filtros.</p>
+        ) : (
+          <ul className="divide-y divide-charcoal/[0.08]">
+            {visible.map((doc) => {
+              const links = doc.links;
+              const isSelected = selected.has(doc._id);
+              return (
+                <li key={doc._id} className={`-mx-2 flex items-start gap-3 rounded-lg px-2 py-3 ${isSelected ? "bg-tan/[0.05]" : ""}`}>
+                  <input
+                    type="checkbox"
+                    className="mt-1 h-4 w-4 shrink-0 accent-[hsl(var(--c-tan))]"
+                    checked={isSelected}
+                    onChange={() => toggle(doc._id)}
+                    aria-label={`Selecionar ${doc.title || "roteiro"}`}
+                  />
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <button type="button" className="max-w-full truncate text-left font-medium text-charcoal hover:text-tan" onClick={() => onOpen(doc._id)}>
+                        {doc.title || "Sem título"}
+                      </button>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        {links?.client ? (
+                          <button
+                            type="button"
+                            className="chip bg-charcoal/[0.05] text-charcoal/75 hover:bg-charcoal/10"
+                            title="Filtrar por este cliente"
+                            onClick={() => setClientFilter(clientKey(doc))}
+                          >
+                            {links.client.kind === "company" ? <HiOutlineBuildingOffice2 className="h-3.5 w-3.5" /> : <HiOutlineUser className="h-3.5 w-3.5" />}
+                            {links.client.name}
+                          </button>
+                        ) : links?.clientText ? (
+                          <button
+                            type="button"
+                            className="chip border border-dashed border-charcoal/20 text-charcoal/60 hover:bg-charcoal/[0.05]"
+                            title="Cliente digitado (sem vínculo com a base) — filtrar por ele"
+                            onClick={() => setClientFilter(clientKey(doc))}
+                          >
+                            <HiOutlineUser className="h-3.5 w-3.5" />
+                            {links.clientText}
+                          </button>
+                        ) : null}
+                        {links?.project ? (
+                          <button
+                            type="button"
+                            className="chip bg-tan/10 text-tan hover:bg-tan/15"
+                            title="Filtrar por este projeto"
+                            onClick={() => setProjectFilter(links.project!.id)}
+                          >
+                            <HiOutlineFolder className="h-3.5 w-3.5" />
+                            {links.project.name}
+                          </button>
+                        ) : null}
+                        {links?.task ? (
+                          <span className="chip bg-charcoal/[0.05] text-charcoal/65" title="Demanda vinculada">
+                            <HiOutlineRectangleStack className="h-3.5 w-3.5" />
+                            {links.task.title}
+                          </span>
+                        ) : null}
+                        {links?.shareActive ? (
+                          <span className="chip bg-sage/10 text-sage" title="Tem link público ativo">
+                            <HiOutlineLink className="h-3.5 w-3.5" />
+                            Link ativo
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="mt-1 text-xs text-charcoal/50">
+                        atualizado {formatDateTime(doc.updatedAt)}
+                        {doc.ownerName && doc.ownerId !== user?._id ? ` • ${doc.ownerName}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button type="button" className="btn-secondary !py-1.5" onClick={() => onOpen(doc._id)}>
+                        Continuar editando
+                      </button>
+                      <button type="button" className="text-sm text-tan" onClick={() => void handleDuplicate(doc._id)}>
+                        Duplicar
+                      </button>
+                      <button type="button" className="text-sm text-burgundy" onClick={() => void handleDelete(doc._id)}>
+                        Excluir
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+      <BulkExportScriptsModal open={exportOpen} items={selectedVisible} onClose={() => setExportOpen(false)} />
+    </>
+  );
+}

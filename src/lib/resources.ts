@@ -48,6 +48,10 @@ import type {
   NotePermission,
   NoteLeadMention,
   NoteSpace,
+  SpaceMessage,
+  RelatedNotes,
+  RelatedRecordType,
+  CompletionSpace,
   NPSInvite,
   NPSRating,
   NPSSummary,
@@ -341,6 +345,19 @@ export const resources = {
     /** Notas criadas hoje que a pessoa vê (para o painel). */
     today: (spaceId?: string) => listData<Note>("/notes/today", spaceId ? { spaceId } : undefined),
     spaces: crud<NoteSpace & { resetMembers?: boolean }>("/note-spaces"),
+    /** Conversa do espaço: ?after= traz só as novas (polling), ?before= as anteriores. */
+    messages: {
+      list: (spaceId: string, params?: { after?: string; before?: string }) => listData<SpaceMessage>(`/note-spaces/${spaceId}/messages`, params),
+      create: (spaceId: string, text: string) => create<SpaceMessage>(`/note-spaces/${spaceId}/messages`, { text }),
+      remove: (spaceId: string, id: string) => remove(`/note-spaces/${spaceId}/messages/${id}`),
+    },
+    /** Notas, pareceres e mensagens que vinculam ou mencionam o registro (só o que a pessoa pode ver). */
+    related: (type: RelatedRecordType, id: string) => getOne<RelatedNotes>("/notes/related", { type, id }),
+    completionSpace: {
+      get: (projectId: string) => getOne<CompletionSpace>(`/projects/${projectId}/completion-space`),
+      /** "" = padrão (Espaço Produção); "none" = não avisar. */
+      set: async (projectId: string, spaceId: string) => (await api.put<ApiItemResponse<CompletionSpace>>(`/projects/${projectId}/completion-space`, { spaceId })).data.data,
+    },
     create: (payload: Partial<Note>) => create<Note>("/notes", payload),
     update: (id: string, payload: Partial<Note>) => update<Note>(`/notes/${id}`, payload),
     remove: (id: string) => remove(`/notes/${id}`),

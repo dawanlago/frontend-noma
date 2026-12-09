@@ -10,9 +10,8 @@ import {
   HiOutlineTrash,
   HiOutlineXCircle,
 } from "react-icons/hi2";
-import EntityAvatar from "@/components/base/Avatar";
 import RelationsCard from "@/components/base/RelationsCard";
-import LeadContactLink from "@/components/crm/LeadContactLink";
+import LeadContacts from "@/components/crm/LeadContacts";
 import { FormResponsesList, splitFormNotes } from "@/components/crm/FormResponses";
 import LeadForms from "@/components/crm/LeadForms";
 import LeadModal from "@/components/crm/LeadModal";
@@ -31,11 +30,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { LEAD_STATUS_LABELS } from "@/lib/constants";
 import { daysSince, formatDays, leadDiscount, eventLabel } from "@/lib/crm/metrics";
-import { formToPayload, leadDateOnly, type LeadFormState } from "@/lib/crm/model";
+import { formToPayload, leadContactIds, leadDateOnly, type LeadFormState } from "@/lib/crm/model";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
 import type { Contact, FinanceEntry, FormResponseView, Lead, LeadComment, LeadStatus, Task } from "@/types";
-import { formatCurrencyBRL, formatDateOnly, formatDateTime, instagramLink, whatsappLink } from "@/utils/format";
+import { formatCurrencyBRL, formatDateOnly, formatDateTime } from "@/utils/format";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import HideValuesToggle from "@/components/ui/HideValuesToggle";
 
@@ -320,6 +319,9 @@ export default function LeadDashboardPage() {
                 <Link href={`/contatos/${lead.contactId}`} className="font-medium text-tan hover:underline">
                   {lead.contactName}
                 </Link>
+              ) : null}
+              {leadContactIds(lead).length > 1 ? (
+                <span className="text-charcoal/50" title="Outros contatos da negociação"> +{leadContactIds(lead).length - 1}</span>
               ) : null}
               {lead.contactId && lead.companyId ? " · " : ""}
               {lead.companyId ? (
@@ -611,40 +613,7 @@ export default function LeadDashboardPage() {
             </Section>
           ) : null}
 
-          {!lead.contactId && can("crm") ? (
-            <Section title="Contato">
-              <p className="mb-3 text-sm text-charcoal/50">Esta negociação ainda não tem um contato.</p>
-              <LeadContactLink lead={lead} onChange={setLead} variant="button" />
-            </Section>
-          ) : null}
-          {contact ? (
-            <Section title="Contato" actions={can("crm") ? <LeadContactLink lead={lead} onChange={setLead} /> : null}>
-              <Link href={`/contatos/${contact._id}`} className="flex items-center gap-3">
-                <EntityAvatar name={contact.name} image={contact.photo} size={44} />
-                <div className="min-w-0">
-                  <p className="truncate font-semibold text-charcoal">{contact.name}</p>
-                  <p className="truncate text-xs text-charcoal/55">{contact.jobRole ? labelOf("jobRole", contact.jobRole) : "Ver perfil"}</p>
-                </div>
-              </Link>
-              <div className="mt-4 flex flex-wrap gap-2 text-sm">
-                {contact.phone ? (
-                  <a href={whatsappLink(contact.phone)} target="_blank" rel="noreferrer" className="btn-secondary !py-1.5">
-                    WhatsApp
-                  </a>
-                ) : null}
-                {contact.email ? (
-                  <a href={`mailto:${contact.email}`} className="btn-secondary !py-1.5">
-                    E-mail
-                  </a>
-                ) : null}
-                {contact.instagram ? (
-                  <a href={instagramLink(contact.instagram)} target="_blank" rel="noreferrer" className="btn-secondary !py-1.5">
-                    Instagram
-                  </a>
-                ) : null}
-              </div>
-            </Section>
-          ) : null}
+          <LeadContacts lead={lead} canEdit={can("crm")} onChange={setLead} />
           <RelationsCard kind="lead" id={lead._id} />
         </aside>
       </div>

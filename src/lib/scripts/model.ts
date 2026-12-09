@@ -32,7 +32,14 @@ export interface ScriptData {
   title: string;
   /** Briefing de origem (vazio = roteiro avulso). */
   briefingId: string;
+  /** Nome do cliente: digitado (roteiros antigos/avulsos) ou copiado do contato/empresa vinculado. */
   client: string;
+  /** Cliente da base: contato OU empresa (vazio = só o nome digitado). */
+  contactId: string;
+  companyId: string;
+  /** Projeto e demanda do projeto (vazio = sem vínculo). */
+  projectId: string;
+  taskId: string;
   format: string;
   notes: string;
   scenes: ScriptScene[];
@@ -47,10 +54,11 @@ export function newScene(): ScriptScene {
 }
 
 export function defaultData(): ScriptData {
-  return { title: "", briefingId: "", client: "", format: "", notes: "", scenes: [newScene()] };
+  return { title: "", briefingId: "", client: "", contactId: "", companyId: "", projectId: "", taskId: "", format: "", notes: "", scenes: [newScene()] };
 }
 
 const str = (value: unknown) => (typeof value === "string" ? value : "");
+const objectId = (value: unknown) => (/^[a-f0-9]{24}$/.test(str(value)) ? str(value) : "");
 
 function normalizeImages(value: unknown): ScriptImage[] {
   if (!Array.isArray(value)) return [];
@@ -76,8 +84,13 @@ export function normalize(partial: Partial<ScriptData>): ScriptData {
     : [];
   return {
     title: str(p.title),
-    briefingId: /^[a-f0-9]{24}$/.test(str(p.briefingId)) ? str(p.briefingId) : "",
+    briefingId: objectId(p.briefingId),
     client: str(p.client),
+    // Contato e empresa não convivem: a empresa ganha.
+    contactId: objectId(p.companyId) ? "" : objectId(p.contactId),
+    companyId: objectId(p.companyId),
+    projectId: objectId(p.projectId),
+    taskId: objectId(p.projectId) ? objectId(p.taskId) : "",
     format: str(p.format),
     notes: str(p.notes),
     scenes,

@@ -25,6 +25,12 @@ export const MODULES: ModuleInfo[] = [
   { key: "projetos", label: "Projetos", description: "Projetos dos clientes, etapas, demandas e progresso.", paths: ["/projetos"] },
   { key: "financeiro", label: "Financeiro", description: "Entradas, despesas, metas e planilha.", paths: ["/financeiro"] },
   {
+    key: "planejamento",
+    label: "Planejamento Estratégico",
+    description: "Orçamento do ano, realizado, OKRs e remuneração da equipe (padrão: só administradores).",
+    paths: ["/planejamento"],
+  },
+  {
     key: "base",
     label: "Base de dados",
     description: "Contatos, empresas, fornecedores e parceiros.",

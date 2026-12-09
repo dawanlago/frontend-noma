@@ -15,6 +15,7 @@ import type { Task, User } from "@/types";
 import { formatDateTime, todayISO } from "@/utils/format";
 import TaskSteps from "./TaskSteps";
 import UserMultiSelect from "./UserMultiSelect";
+import DateInput from "@/components/ui/DateInput";
 
 export const DURATION_OPTIONS = [15, 30, 45, 60, 90, 120, 180, 240].map((minutes) => ({
   value: String(minutes),
@@ -241,16 +242,16 @@ export default function TaskDetailModal({ taskId, initial, onClose, onChanged, o
               <OptionSelect list="taskType" value={task.type || ""} onChange={(type) => void save({ type })} emptyLabel="Sem tipo" />
             </Field>
             <Field label="Prazo">
-              <input
-                type="date"
+              <DateInput
                 className={`input-search ${late ? "!border-burgundy/40 !text-burgundy" : ""}`}
+                aria-label="Prazo"
                 value={task.dueDate || ""}
-                onChange={(event) => void save({ dueDate: event.target.value })}
+                onChange={(dueDate) => void save({ dueDate })}
               />
             </Field>
             <div className="grid grid-cols-2 gap-2">
               <Field label="Hora">
-                <input type="time" className="input-search" value={task.time || ""} onChange={(event) => void save({ time: event.target.value })} />
+                <DateInput type="time" className="input-search" aria-label="Hora" value={task.time || ""} onChange={(time) => void save({ time })} />
               </Field>
               <Field label="Duração" group>
                 <Select

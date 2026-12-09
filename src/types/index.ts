@@ -21,6 +21,7 @@ export type ModuleKey =
   | "briefing"
   | "projetos"
   | "financeiro"
+  | "planejamento"
   | "base"
   | "produtos"
   | "configuracoes";
@@ -136,6 +137,14 @@ export interface NotificationPrefs {
   reminderMinutes: number;
   emailReminders: boolean;
   dailyDigest: boolean;
+  /** Notas e pareceres publicados nos espaços (sem a chave = ligado). */
+  notesActivity?: boolean;
+  /** Mensagens na conversa dos espaços. */
+  spaceChat?: boolean;
+  /** Quando alguém me menciona com @. */
+  mentions?: boolean;
+  /** Demandas concluídas nos projetos que acompanho. */
+  demandCompleted?: boolean;
 }
 
 export interface UserMembership {
@@ -355,7 +364,10 @@ export interface Lead extends Owned {
   lostReason?: string;
   lostNote?: string;
   name: string;
+  /** Contato principal (o primeiro de `contactIds`): WhatsApp, e-mail e formulários usam ele. */
   contactId?: string;
+  /** Todos os contatos da negociação, o principal primeiro (antigas podem vir sem a lista). */
+  contactIds?: string[];
   companyId?: string;
   contactName: string;
   company: string;
@@ -426,6 +438,24 @@ export interface TaskStep {
   doneAt?: string;
   doneBy?: string;
   doneByName?: string;
+  /** Pessoa responsável pela etapa (mencionada) e prazo da etapa (YYYY-MM-DD). */
+  assigneeId?: string;
+  assigneeName?: string;
+  assigneeAvatar?: string;
+  dueDate?: string;
+}
+
+/** Arquivo enviado ou link (Google Apresentações, Drive...) de um projeto ou demanda. */
+export interface FileEntry {
+  _id: string;
+  name: string;
+  url: string;
+  kind: "file" | "link";
+  mime?: string;
+  size?: number;
+  uploadedBy?: string;
+  uploadedByName?: string;
+  createdAt: string;
 }
 
 export interface Task extends Owned {
@@ -470,6 +500,8 @@ export interface Task extends Owned {
   useStandardCard?: boolean;
   /** Etapas da demanda (checklist). */
   steps?: TaskStep[];
+  /** Arquivos e links da demanda (só no detalhe/projeto). */
+  files?: FileEntry[];
   /** Só na agenda: compromisso da pessoa em outra empresa (só leitura). */
   orgId?: string;
   orgName?: string;
@@ -1156,4 +1188,35 @@ export interface Birthday {
   date: string;
   daysUntil: number;
   age: number;
+}
+
+/** Mensagem da "Conversa" de um espaço de notas (sem título; `system` = aviso automático, ex.: demanda concluída). */
+export interface SpaceMessage {
+  _id: string;
+  spaceId: string;
+  authorId?: string;
+  authorName: string;
+  authorAvatar?: string;
+  kind: "message" | "system";
+  /** Markdown simples: menções "@" são links [@Nome](/contatos/<id>). */
+  text: string;
+  meta?: { taskId?: string; projectId?: string; link?: string };
+  createdAt: string;
+}
+
+/** Nota que vincula/menciona um registro (bloco "Anotações e atas"). */
+export type RelatedNote = Note & { relation: "vinculo" | "mencao" | "relacionado"; isAta: boolean };
+
+export interface RelatedNotes {
+  notes: RelatedNote[];
+  messages: { _id: string; spaceId: string; spaceName: string; authorName: string; text: string; createdAt: string }[];
+}
+
+export type RelatedRecordType = "contact" | "company" | "project" | "lead";
+
+/** Espaço que recebe "✅ concluiu" das demandas do projeto. */
+export interface CompletionSpace {
+  spaceId: string;
+  spaceName: string;
+  mode: "default" | "custom" | "off";
 }

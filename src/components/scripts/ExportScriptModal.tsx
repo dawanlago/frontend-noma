@@ -9,13 +9,94 @@ import { downloadFile, printHtml, slugify } from "@/utils/document";
 
 const PREFS_KEY = "noma:roteiro-export";
 
-function loadPrefs(): { layout: ScriptLayout; includeNotes: boolean; includeApproval: boolean; includeImages: boolean } {
+export type ExportPrefs = { layout: ScriptLayout; includeNotes: boolean; includeApproval: boolean; includeImages: boolean };
+
+function loadPrefs(): ExportPrefs {
   const fallback = { layout: "table" as ScriptLayout, includeNotes: true, includeApproval: false, includeImages: true };
   try {
     return { ...fallback, ...JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") };
   } catch {
     return fallback;
   }
+}
+
+/** Formato e opções da exportação, lembrados neste navegador (vale para um ou vários roteiros). */
+export function useExportPrefs() {
+  const [prefs, setPrefs] = useState(loadPrefs);
+  function update(change: Partial<ExportPrefs>) {
+    setPrefs((current) => {
+      const next = { ...current, ...change };
+      try {
+        localStorage.setItem(PREFS_KEY, JSON.stringify(next));
+      } catch {
+        // Sem armazenamento local: só não lembra a escolha.
+      }
+      return next;
+    });
+  }
+  return [prefs, update] as const;
+}
+
+/** Coluna de formato + opções da exportação. */
+export function ExportOptionsPanel({ prefs, update, imageCount }: { prefs: ExportPrefs; update: (change: Partial<ExportPrefs>) => void; imageCount: number }) {
+  return (
+    <div className="space-y-4">
+      <div role="radiogroup" aria-label="Formato" className="grid gap-2">
+        {SCRIPT_LAYOUTS.map((item) => (
+          <button
+            key={item.value}
+            type="button"
+            role="radio"
+            aria-checked={prefs.layout === item.value}
+            onClick={() => update({ layout: item.value })}
+            className={`rounded-xl border p-3 text-left transition ${
+              prefs.layout === item.value ? "border-tan bg-tan/[0.06]" : "border-charcoal/10 hover:border-charcoal/25"
+            }`}
+          >
+            <span className="block text-sm font-semibold text-charcoal">{item.title}</span>
+            <span className="mt-0.5 block text-xs leading-5 text-charcoal/55">{item.description}</span>
+          </button>
+        ))}
+      </div>
+      {prefs.layout !== "teleprompter" ? (
+        <div className="space-y-2 text-sm text-charcoal/75">
+          <label className="flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-[hsl(210,98%,48%)]"
+              checked={prefs.includeNotes}
+              onChange={(event) => update({ includeNotes: event.target.checked })}
+            />
+            Incluir observações
+          </label>
+          <label className="flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-[hsl(210,98%,48%)]"
+              checked={prefs.includeApproval}
+              onChange={(event) => update({ includeApproval: event.target.checked })}
+            />
+            Campo de aprovação do cliente
+          </label>
+          {imageCount ? (
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-[hsl(210,98%,48%)]"
+                checked={prefs.includeImages}
+                onChange={(event) => update({ includeImages: event.target.checked })}
+              />
+              Incluir fotos de referência ({imageCount})
+            </label>
+          ) : null}
+        </div>
+      ) : null}
+      <p className="text-xs leading-5 text-charcoal/50">
+        O logo e a cor vêm de Configurações → Geral. A minutagem soma as durações escritas como “15s”, “0:15” ou “1min”.
+        {imageCount ? " No texto copiado, as fotos vão como links. O teleprompter mostra só as falas." : ""}
+      </p>
+    </div>
+  );
 }
 
 interface ExportScriptModalProps {
@@ -29,19 +110,7 @@ interface ExportScriptModalProps {
 export default function ExportScriptModal({ open, data, briefingTitle, onClose }: ExportScriptModalProps) {
   const settings = useWorkspace().settings;
   const logo = useBrandLogo();
-  const [prefs, setPrefs] = useState(loadPrefs);
-
-  function update(change: Partial<typeof prefs>) {
-    setPrefs((current) => {
-      const next = { ...current, ...change };
-      try {
-        localStorage.setItem(PREFS_KEY, JSON.stringify(next));
-      } catch {
-        // Sem armazenamento local: só não lembra a escolha.
-      }
-      return next;
-    });
-  }
+  const [prefs, update] = useExportPrefs();
 
   const html = useMemo(
     () =>
@@ -79,62 +148,7 @@ export default function ExportScriptModal({ open, data, briefingTitle, onClose }
       }
     >
       <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <div className="space-y-4">
-          <div role="radiogroup" aria-label="Formato" className="grid gap-2">
-            {SCRIPT_LAYOUTS.map((item) => (
-              <button
-                key={item.value}
-                type="button"
-                role="radio"
-                aria-checked={prefs.layout === item.value}
-                onClick={() => update({ layout: item.value })}
-                className={`rounded-xl border p-3 text-left transition ${
-                  prefs.layout === item.value ? "border-tan bg-tan/[0.06]" : "border-charcoal/10 hover:border-charcoal/25"
-                }`}
-              >
-                <span className="block text-sm font-semibold text-charcoal">{item.title}</span>
-                <span className="mt-0.5 block text-xs leading-5 text-charcoal/55">{item.description}</span>
-              </button>
-            ))}
-          </div>
-          {prefs.layout !== "teleprompter" ? (
-            <div className="space-y-2 text-sm text-charcoal/75">
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 accent-[hsl(210,98%,48%)]"
-                  checked={prefs.includeNotes}
-                  onChange={(event) => update({ includeNotes: event.target.checked })}
-                />
-                Incluir observações
-              </label>
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 accent-[hsl(210,98%,48%)]"
-                  checked={prefs.includeApproval}
-                  onChange={(event) => update({ includeApproval: event.target.checked })}
-                />
-                Campo de aprovação do cliente
-              </label>
-              {imageCount ? (
-                <label className="flex cursor-pointer items-center gap-2">
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 accent-[hsl(210,98%,48%)]"
-                    checked={prefs.includeImages}
-                    onChange={(event) => update({ includeImages: event.target.checked })}
-                  />
-                  Incluir fotos de referência ({imageCount})
-                </label>
-              ) : null}
-            </div>
-          ) : null}
-          <p className="text-xs leading-5 text-charcoal/50">
-            O logo e a cor vêm de Configurações → Geral. A minutagem soma as durações escritas como “15s”, “0:15” ou “1min”.
-            {imageCount ? " No texto copiado, as fotos vão como links. O teleprompter mostra só as falas." : ""}
-          </p>
-        </div>
+        <ExportOptionsPanel prefs={prefs} update={update} imageCount={imageCount} />
         <div className="overflow-hidden rounded-xl border border-charcoal/10 bg-white">
           <iframe title="Prévia do roteiro" srcDoc={html} className="h-[60vh] min-h-[360px] w-full border-0" sandbox="" />
         </div>

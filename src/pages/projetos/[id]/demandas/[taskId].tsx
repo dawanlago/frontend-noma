@@ -1,21 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { HiOutlineArrowTopRightOnSquare, HiOutlineArrowUpTray, HiOutlineChatBubbleLeftRight, HiOutlinePlus, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
+import { HiOutlineArrowTopRightOnSquare, HiOutlineChatBubbleLeftRight, HiOutlinePlus, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
 import DemandDocuments from "@/components/projects/DemandDocuments";
+import FilesPanel from "@/components/projects/FilesPanel";
+import TaskLabels from "@/components/projects/TaskLabels";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import TaskSteps from "@/components/tasks/TaskSteps";
+import DateInput from "@/components/ui/DateInput";
 import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDemandTime } from "@/lib/demandTime";
 import { apiError } from "@/lib/errors";
-import { projectsApi, type ProjectDetail } from "@/lib/projects";
+import { projectsApi, type ProjectDetail, type ProjectTask } from "@/lib/projects";
 import { resources } from "@/lib/resources";
 import { tasksApi, type TaskPayload } from "@/lib/tasks";
 import { formatDuration } from "@/lib/time";
-import { uploadToCloudinary } from "@/lib/upload";
 import type { Task, TaskPerson, User } from "@/types";
 import { formatDateOnly, formatDateTime, todayISO } from "@/utils/format";
 
@@ -29,7 +31,6 @@ interface Draft {
   materialsUrl: string;
   referenceUrl: string;
   customFields: { label: string; value: string }[];
-  attachments: { name: string; url: string }[];
   phaseId: string;
   ownerId: string;
   assigneeIds: string[];
@@ -48,7 +49,6 @@ function draftFrom(task: Task): Draft {
     materialsUrl: task.materialsUrl || "",
     referenceUrl: task.referenceUrl || "",
     customFields: (task.customFields || []).map((field) => ({ ...field })),
-    attachments: (task.attachments || []).map((file) => ({ ...file })),
     phaseId: task.phaseId || "",
     ownerId: task.ownerId,
     assigneeIds: (task.assigneeIds || []).filter((id) => id !== task.ownerId),
@@ -99,12 +99,9 @@ export default function DemandPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
-  const [newFile, setNewFile] = useState("");
-  const [uploading, setUploading] = useState(false);
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
   const [addingPerson, setAddingPerson] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
   const time = useDemandTime(taskId);
   const backHref = `/projetos/${projectId}?demanda=${taskId}`;
 
@@ -194,33 +191,6 @@ export default function DemandPage() {
     });
   }
 
-  function addAttachment() {
-    const value = newFile.trim();
-    if (!value) return;
-    const isUrl = /^https?:\/\//i.test(value);
-    set("attachments", [...draft!.attachments, { name: isUrl ? value.replace(/^https?:\/\//i, "") : value, url: isUrl ? value : "" }]);
-    setNewFile("");
-  }
-
-  async function uploadFiles(files: FileList | null) {
-    if (!files?.length) return;
-    setUploading(true);
-    setNotice("");
-    try {
-      const added: Draft["attachments"] = [];
-      for (const file of Array.from(files)) {
-        const asset = await uploadToCloudinary(file, "arquivos", { fileName: file.name });
-        added.push({ name: file.name, url: asset.url });
-      }
-      setDraft((current) => (current ? { ...current, attachments: [...current.attachments, ...added] } : current));
-    } catch (err) {
-      setNotice(apiError(err, "Não foi possível enviar o arquivo."));
-    } finally {
-      setUploading(false);
-      if (fileInput.current) fileInput.current.value = "";
-    }
-  }
-
   async function save() {
     if (!draft!.title.trim()) {
       setNotice("Informe o título da demanda.");
@@ -277,6 +247,10 @@ export default function DemandPage() {
   }
 
   const comments = [...(task.comments || [])].reverse();
+  // O que a pessoa vê neste projeto (Equipe → "O que vê"); sem a informação, tudo.
+  const sections = project.access?.sections || ["financeiro", "documentos", "informacoes", "demandas", "atualizacoes"];
+  // Etapas: equipe do projeto primeiro, depois os demais usuários.
+  const stepPeople = [...people, ...users.filter((item) => !people.some((person) => person._id === item._id)).map((item) => ({ _id: item._id, name: item.name, avatarUrl: item.avatarUrl }))];
   const otherUsers = users.filter((item) => !people.some((person) => person._id === item._id)).map((item) => ({ value: item._id, label: item.name }));
 
   return (
@@ -291,6 +265,13 @@ export default function DemandPage() {
         </Link>
         <p className="mt-3 text-[12px] text-charcoal/50">Informações da demanda · {project.name}</p>
         <h1 className="mt-0.5 break-words text-3xl font-semibold tracking-tight text-charcoal">{draft.title || task.title}</h1>
+        <TaskLabels
+          className="mt-2"
+          projectId={project._id}
+          taskId={task._id}
+          labels={(task as ProjectTask).labelIds}
+          onChange={(labelIds) => setTask((current) => (current ? ({ ...current, labelIds } as Task) : current))}
+        />
       </div>
 
       {notice ? <p className="mb-4 rounded-lg border border-burgundy/20 bg-burgundy/[0.06] px-4 py-3 text-sm text-burgundy">{notice}</p> : null}
@@ -334,7 +315,7 @@ export default function DemandPage() {
                     <input className="input-search" placeholder="9:16 · 30s" value={draft.format} onChange={(event) => set("format", event.target.value)} />
                   </Field>
                   <Field label="Prazo de entrega">
-                    <input type="date" className="input-search" value={draft.dueDate} onChange={(event) => set("dueDate", event.target.value)} />
+                    <DateInput className="input-search" value={draft.dueDate} onChange={(value) => set("dueDate", value)} />
                   </Field>
                   <Field label="Materiais (link)">
                     <input className="input-search" placeholder="Link do Drive" value={draft.materialsUrl} onChange={(event) => set("materialsUrl", event.target.value)} />
@@ -345,7 +326,7 @@ export default function DemandPage() {
                 </>
               ) : (
                 <Field label="Prazo de entrega">
-                  <input type="date" className="input-search" value={draft.dueDate} onChange={(event) => set("dueDate", event.target.value)} />
+                  <DateInput className="input-search" value={draft.dueDate} onChange={(value) => set("dueDate", value)} />
                 </Field>
               )}
             </div>
@@ -507,7 +488,7 @@ export default function DemandPage() {
           </section>
 
           <section className="panel-glass p-5 sm:p-6" aria-label="Etapas da demanda">
-            <TaskSteps task={task} onChange={(saved) => setTask((current) => (current ? { ...current, steps: saved.steps } : current))} />
+            <TaskSteps task={task} people={stepPeople} onChange={(saved) => setTask((current) => (current ? { ...current, steps: saved.steps } : current))} />
             <p className="mt-3 text-[11px] text-charcoal/45">As etapas são salvas na hora. Concluir todas não conclui a demanda.</p>
           </section>
 
@@ -596,59 +577,19 @@ export default function DemandPage() {
             </Link>
           </section>
 
-          <DemandDocuments project={project} taskId={task._id} />
+          {sections.includes("documentos") ? <DemandDocuments project={project} taskId={task._id} /> : null}
 
-          <section className="panel-glass p-5">
-            <p className="label-caps mb-3">Arquivos e anexos</p>
-            <ul className="space-y-2">
-              {draft.attachments.map((file, index) => (
-                <li key={`${file.name}-${index}`} className="card-muted flex items-center gap-2 px-3 py-2.5">
-                  {file.url ? (
-                    <a href={file.url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 truncate text-[13px] text-charcoal hover:text-tan hover:underline">
-                      {file.name}
-                    </a>
-                  ) : (
-                    <span className="min-w-0 flex-1 truncate text-[13px] text-charcoal">{file.name}</span>
-                  )}
-                  <button
-                    type="button"
-                    className="btn-ghost !h-6 !w-6"
-                    aria-label={`Remover ${file.name}`}
-                    onClick={() => set("attachments", draft.attachments.filter((_, i) => i !== index))}
-                  >
-                    <HiOutlineXMark className="h-3.5 w-3.5" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div className="mt-3 flex items-center gap-2">
-              <input
-                className="input-search min-w-0 flex-1"
-                placeholder="Nome do arquivo ou link"
-                value={newFile}
-                onChange={(event) => setNewFile(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    addAttachment();
-                  }
-                }}
-              />
-              <button type="button" className="btn-primary shrink-0 !rounded-full !px-4" onClick={addAttachment} disabled={!newFile.trim()}>
-                Anexar
-              </button>
-            </div>
-            <input ref={fileInput} type="file" multiple className="hidden" onChange={(event) => void uploadFiles(event.target.files)} />
-            <button
-              type="button"
-              className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-tan hover:underline disabled:opacity-60"
-              onClick={() => fileInput.current?.click()}
-              disabled={uploading}
-            >
-              <HiOutlineArrowUpTray className="h-3.5 w-3.5" />
-              {uploading ? "Enviando…" : "Enviar arquivo do computador"}
-            </button>
-          </section>
+          {sections.includes("documentos") ? (
+            <FilesPanel
+              files={task.files || []}
+              onChange={(files) => setTask((current) => (current ? { ...current, files } : current))}
+              api={{
+                add: (payload) => tasksApi.addFile(task._id, payload),
+                rename: (fileId, name) => tasksApi.renameFile(task._id, fileId, name),
+                remove: (fileId) => tasksApi.removeFile(task._id, fileId),
+              }}
+            />
+          ) : null}
         </aside>
       </div>
 
@@ -660,7 +601,7 @@ export default function DemandPage() {
           <Link href={backHref} className="btn-secondary !rounded-full !px-5">
             Cancelar
           </Link>
-          <button type="button" className="btn-primary !rounded-full !px-5" onClick={() => void save()} disabled={saving || uploading}>
+          <button type="button" className="btn-primary !rounded-full !px-5" onClick={() => void save()} disabled={saving}>
             {saving ? "Salvando…" : "Salvar demanda"}
           </button>
         </div>

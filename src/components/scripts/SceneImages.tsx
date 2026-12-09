@@ -344,7 +344,7 @@ export default function SceneImages({ sceneLabel, images, onChange }: SceneImage
   );
 }
 
-function Lightbox({
+export function Lightbox({
   images,
   index,
   onIndex,

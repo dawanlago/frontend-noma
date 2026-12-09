@@ -4,9 +4,12 @@ import { useRouter } from "next/router";
 import { HiOutlineArrowTopRightOnSquare, HiOutlineXMark } from "react-icons/hi2";
 import ChecklistTemplates, { loadChecklistTemplates, suggestedTemplate } from "@/components/notes/ChecklistTemplates";
 import LeadMentions from "@/components/notes/LeadMentions";
-import { MuralPost, spaceLabel } from "@/components/notes/MuralPost";
+import MentionTextarea from "@/components/notes/MentionTextarea";
+import { MuralPost } from "@/components/notes/MuralPost";
+import { SpaceSelector } from "@/components/notes/NotesMural";
+import SpaceChat from "@/components/notes/SpaceChat";
+import { withMentionLinks, type Mentionable } from "@/lib/mentionables";
 import ParecerDemands from "@/components/notes/ParecerDemands";
-import { PillOption } from "@/components/notes/noteUi";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspaceMode } from "@/contexts/WorkspaceModeContext";
 import { apiError } from "@/lib/errors";
@@ -16,7 +19,9 @@ import type { Note, NoteChecklistItem, NoteKind, NoteLeadMention, NoteMention, N
 
 /*
  * "Diário de bordo": painel lateral aberto pelo botão flutuante em qualquer página.
- * Em cima, as últimas publicações dos espaços da pessoa (como um chat: a mais nova embaixo);
+ * No topo, o espaço (Produção | Comercial | personalizados) e as abas Mural | Conversa: tudo o que
+ * aparece é só do espaço escolhido. Conversa = chat do espaço (mensagens curtas, sem título).
+ * No Mural, em cima, as últimas publicações do espaço (como um chat: a mais nova embaixo);
  * embaixo, o compositor de nota/parecer (modelo de checklist, demandas com as etapas e,
  * no Comercial, negociações). Publicar cria a nota já compartilhada com o espaço; o servidor
  * leva o checklist às etapas das demandas mencionadas (mesma regra do editor completo).
@@ -53,6 +58,8 @@ export default function NotesDrawer({ open, onClose }: { open: boolean; onClose:
   const [mentions, setMentions] = useState<NoteMention[]>([]);
   const [leads, setLeads] = useState<NoteLeadMention[]>([]);
   const [newItem, setNewItem] = useState("");
+  const [picked, setPicked] = useState<Mentionable[]>([]);
+  const [tab, setTab] = useState<"mural" | "conversa">("mural");
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -65,10 +72,12 @@ export default function NotesDrawer({ open, onClose }: { open: boolean; onClose:
   const isParecer = composer.kind === "parecer";
   const isComercial = (currentSpace?.mode || mode) === "comercial";
 
-  const loadFeed = useCallback(async () => {
+  // Mural só do espaço escolhido (cada espaço tem o seu).
+  const loadFeed = useCallback(async (spaceId: string) => {
+    if (!spaceId) return;
     setLoadingFeed(true);
     try {
-      const list = await resources.notes.list({ shared: "1", sort: "recent", limit: FEED_LIMIT });
+      const list = await resources.notes.list({ shared: "1", sort: "recent", limit: FEED_LIMIT, spaceId });
       setFeed(list.reverse());
     } catch {
       setFeed([]);
@@ -78,15 +87,18 @@ export default function NotesDrawer({ open, onClose }: { open: boolean; onClose:
   }, []);
 
   useEffect(() => {
+    if (open && composer.spaceId) void loadFeed(composer.spaceId);
+  }, [open, composer.spaceId, loadFeed]);
+
+  useEffect(() => {
     if (!open) return;
     setNow(Date.now());
-    void loadFeed();
     resources.notes.spaces
       .list()
       .then(setSpaces)
       .catch(() => setSpaces([]));
     window.setTimeout(() => textRef.current?.focus(), 80);
-  }, [open, loadFeed]);
+  }, [open]);
 
   // Espaço padrão: o da área escolhida no topo (Comercial | Produção).
   useEffect(() => {
@@ -170,6 +182,7 @@ export default function NotesDrawer({ open, onClose }: { open: boolean; onClose:
     setMentions([]);
     setLeads([]);
     setNewItem("");
+    setPicked([]);
     if (composer.kind !== "parecer") return;
     const template = suggestedTemplate(await loadChecklistTemplates(), composer.spaceId, currentSpace?.mode || mode);
     if (template) setComposer((current) => (current.checklist.length || current.kind !== "parecer" ? current : { ...current, checklist: template.items.map((text) => ({ text, done: false })) }));
@@ -180,7 +193,7 @@ export default function NotesDrawer({ open, onClose }: { open: boolean; onClose:
   async function create() {
     return resources.notes.create({
       title: titleFrom(composer.content, composer.kind),
-      content: composer.content,
+      content: withMentionLinks(composer.content, picked),
       kind: composer.kind,
       spaceId: composer.spaceId || undefined,
       shared: Boolean(composer.spaceId),
@@ -254,6 +267,28 @@ export default function NotesDrawer({ open, onClose }: { open: boolean; onClose:
         </button>
       </header>
 
+      <div className="shrink-0 space-y-2 border-b border-charcoal/[0.08] px-4 py-2.5">
+        <SpaceSelector spaces={memberSpaces} value={composer.spaceId} onChange={(spaceId) => set({ spaceId })} />
+        <div className="seg w-full" role="tablist" aria-label="Mural ou conversa">
+          {(
+            [
+              ["mural", "Mural"],
+              ["conversa", "Conversa"],
+            ] as const
+          ).map(([value, label]) => (
+            <button key={value} type="button" role="tab" aria-selected={tab === value} className="seg-item flex-1 px-3 py-1 text-[12.5px]" onClick={() => setTab(value)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tab === "conversa" && composer.spaceId ? (
+        <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-3">
+          <SpaceChat key={composer.spaceId} spaceId={composer.spaceId} spaceName={currentSpace?.name.replace(/^Espaço\s+/i, "")} currentUserId={currentUserId} isAdmin={user?.role === "admin"} fill />
+        </div>
+      ) : (
+      <>
       <div ref={feedRef} className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-3">
         {loadingFeed && !feed.length ? (
           <>
@@ -262,7 +297,7 @@ export default function NotesDrawer({ open, onClose }: { open: boolean; onClose:
           </>
         ) : feed.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-charcoal/10 px-4 py-6 text-center text-[12.5px] text-charcoal/45">
-            Nada no mural ainda. O que você publicar aqui aparece para o seu espaço.
+            Nada no mural do {currentSpace?.name || "espaço"} ainda. O que você publicar aqui aparece para este espaço.
           </p>
         ) : (
           feed.map((note) => (
@@ -280,12 +315,6 @@ export default function NotesDrawer({ open, onClose }: { open: boolean; onClose:
               </button>
             ))}
           </div>
-          <span className="flex-1" />
-          {memberSpaces.map((space) => (
-            <PillOption key={space._id} active={composer.spaceId === space._id} onClick={() => set({ spaceId: space._id })}>
-              <span className="text-[12px]">{spaceLabel(space)}</span>
-            </PillOption>
-          ))}
         </div>
 
         {isParecer ? (
@@ -356,17 +385,20 @@ export default function NotesDrawer({ open, onClose }: { open: boolean; onClose:
           </div>
         ) : null}
 
-        <textarea
-          ref={textRef}
-          className="input-search mt-3 min-h-[76px] resize-y rounded-xl"
-          value={composer.content}
-          placeholder={isParecer ? "Parecer: o que foi avaliado, ajustes e próximo passo" : "O que foi feito, travas e próximos passos"}
-          aria-label="Texto da publicação"
-          onChange={(event) => set({ content: event.target.value })}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void publish();
-          }}
-        />
+        <div className="mt-3">
+          <MentionTextarea
+            ref={textRef}
+            className="input-search min-h-[76px] resize-y rounded-xl"
+            value={composer.content}
+            picked={picked}
+            onPick={setPicked}
+            dropUp
+            placeholder={isParecer ? "Parecer: o que foi avaliado, ajustes e próximo passo · @ menciona" : "O que foi feito, travas e próximos passos · @ menciona"}
+            aria-label="Texto da publicação"
+            onChange={(content) => set({ content })}
+            onSubmit={() => void publish()}
+          />
+        </div>
         {error ? <p className="mt-2 text-[12px] text-burgundy">{error}</p> : null}
         {notice ? <p className="mt-2 text-[12px] text-charcoal/60">{notice}</p> : null}
         <div className="mt-2.5 flex items-center justify-between gap-2">
@@ -381,6 +413,8 @@ export default function NotesDrawer({ open, onClose }: { open: boolean; onClose:
           {composer.spaceId ? `Fica visível para o ${currentSpace?.name || "espaço"}.` : "Sem espaço: só você vê."} Ctrl/⌘ + Enter publica.
         </p>
       </div>
+      </>
+      )}
     </aside>
   );
 }

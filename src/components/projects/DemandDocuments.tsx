@@ -19,6 +19,14 @@ export default function DemandDocuments({ project, taskId }: { project: ProjectD
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState("");
 
+  // Outra demanda na mesma página (navegação sem remontar): o estado acompanha a demanda certa.
+  // Sem isso o interruptor "Salvar como modelo" mostrava o valor da demanda anterior.
+  useEffect(() => {
+    setScript(initial?.script || null);
+    setIsTemplate(Boolean(initial?.isTemplate));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taskId]);
+
   useEffect(() => {
     projectsApi
       .documents("script")

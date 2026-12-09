@@ -2,20 +2,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { HiOutlineAdjustmentsHorizontal, HiOutlineArrowLeft, HiOutlineEye, HiOutlineEyeSlash, HiOutlinePlus } from "react-icons/hi2";
+import { HiOutlineAdjustmentsHorizontal, HiOutlineArrowLeft, HiOutlineDocumentDuplicate, HiOutlineEye, HiOutlineEyeSlash, HiOutlinePlus } from "react-icons/hi2";
 import BoardStagesModal from "@/components/projects/BoardStagesModal";
+import CardSortSelect from "@/components/projects/CardSortSelect";
+import TemplateManager from "@/components/projects/TemplateManager";
 import ProjectBoard from "@/components/projects/ProjectBoard";
 import ProjectListView from "@/components/projects/ProjectListView";
 import ProjectModal from "@/components/projects/ProjectModal";
 import TeamOverview from "@/components/projects/TeamOverview";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiError } from "@/lib/errors";
-import { boardApi, statusAfterMove, type BoardStage, type BoardStats } from "@/lib/projectBoard";
+import { boardApi, readCardSort, saveCardSort, sortCards, statusAfterMove, type BoardStage, type BoardStats, type CardSort } from "@/lib/projectBoard";
 import { projectsApi, type Project } from "@/lib/projects";
 import { formatDuration, timeApi } from "@/lib/time";
 
 type View = "quadro" | "lista";
 const VIEW_KEY = "noma:projetos:view";
+const SORT_KEY = "noma:projetos:ordem";
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
@@ -39,6 +42,21 @@ export default function ProjectsPage() {
   const [stagesOpen, setStagesOpen] = useState(false);
   // Cartões ocultos do quadro (ex.: usados só como modelo) aparecem só quando pedidos.
   const [showHidden, setShowHidden] = useState(false);
+  // Ordem dos cartões (quadro e lista), lembrada no navegador.
+  const [sort, setSort] = useState<CardSort>("manual");
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+
+  useEffect(() => setSort(readCardSort(SORT_KEY)), []);
+
+  // "/projetos?modelos=1" abre "Gerenciar modelos" (ex.: depois de criar um modelo).
+  useEffect(() => {
+    if (router.isReady && router.query.modelos === "1") setTemplatesOpen(true);
+  }, [router.isReady, router.query.modelos]);
+
+  function changeSort(next: CardSort) {
+    setSort(next);
+    saveCardSort(SORT_KEY, next);
+  }
 
   // Link antigo "/projetos?novo=1" abre a página de novo cartão.
   useEffect(() => {
@@ -109,10 +127,14 @@ export default function ProjectsPage() {
     [stages, stats],
   );
 
+  const sorted = useMemo(
+    () => sortCards(projects || [], sort, (project) => ({ name: project.name, createdAt: project.createdAt, dueDate: project.dueDate })),
+    [projects, sort],
+  );
   const hiddenCount = useMemo(() => (projects || []).filter((project) => project.status !== "cancelado" && project.hiddenFromBoard).length, [projects]);
   const onBoard = useMemo(
-    () => (projects || []).filter((project) => project.status !== "cancelado" && (showHidden || !project.hiddenFromBoard)),
-    [projects, showHidden],
+    () => sorted.filter((project) => project.status !== "cancelado" && (showHidden || !project.hiddenFromBoard)),
+    [sorted, showHidden],
   );
   const doneStage = stages.find((stage) => stage.done);
   const delivered = doneStage ? onBoard.filter((project) => stageOf(project) === doneStage._id).length : 0;
@@ -195,6 +217,9 @@ export default function ProjectsPage() {
           <Link href="/projetos/novo" className="btn-primary">
             <HiOutlinePlus className="h-4 w-4" /> Novo cartão
           </Link>
+          <button type="button" className="btn-secondary" onClick={() => setTemplatesOpen(true)}>
+            <HiOutlineDocumentDuplicate className="h-4 w-4" /> Modelos
+          </button>
           <Link href="/" className="btn-secondary">
             <HiOutlineArrowLeft className="h-4 w-4" /> Voltar ao painel
           </Link>
@@ -223,6 +248,7 @@ export default function ProjectsPage() {
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <CardSortSelect value={sort} onChange={changeSort} />
           {view === "quadro" && hiddenCount ? (
             <button
               type="button"
@@ -250,7 +276,7 @@ export default function ProjectsPage() {
           <div className="skeleton h-40" />
         </div>
       ) : view === "lista" ? (
-        <ProjectListView projects={projects || []} onOpen={openModal} />
+        <ProjectListView projects={sorted} onOpen={openModal} />
       ) : !onBoard.length ? (
         <div className="panel-glass p-8 text-center">
           <p className="text-sm font-semibold text-charcoal">Nenhum cartão no quadro.</p>
@@ -285,6 +311,18 @@ export default function ProjectsPage() {
         onClose={closeModal}
         onMove={(project, stageId) => void move(project, stageId)}
         onHiddenChange={(project, hidden) => void setHiddenFromBoard(project, hidden)}
+      />
+
+      <TemplateManager
+        open={templatesOpen}
+        onClose={() => {
+          setTemplatesOpen(false);
+          if (router.query.modelos) {
+            const query = { ...router.query };
+            delete query.modelos;
+            void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true, scroll: false });
+          }
+        }}
       />
 
       <BoardStagesModal

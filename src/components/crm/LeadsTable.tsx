@@ -1,5 +1,5 @@
 import { isLeadOverdue } from "@/lib/crm/metrics";
-import { leadDateOnly } from "@/lib/crm/model";
+import { leadContactLabel, leadDateOnly } from "@/lib/crm/model";
 import type { Funnel, Lead } from "@/types";
 import { formatCurrencyBRL, formatDateOnly } from "@/utils/format";
 import StageChip from "./StageChip";
@@ -25,7 +25,7 @@ export default function LeadsTable({ leads, funnels, today, showOwner, onOpen }:
         const date = leadDateOnly(lead);
         const overdue = isLeadOverdue(lead, today);
         const stage = stageOf(lead);
-        const subtitle = [lead.contactName, lead.company].filter(Boolean).join(" · ");
+        const subtitle = [leadContactLabel(lead), lead.company].filter(Boolean).join(" · ");
         return (
           <li key={lead._id}>
             <button type="button" className="block w-full px-3.5 py-3 text-left active:bg-charcoal/[0.04]" onClick={() => onOpen(lead)}>
@@ -68,7 +68,7 @@ export default function LeadsTable({ leads, funnels, today, showOwner, onOpen }:
               return (
                 <tr key={lead._id} className="cursor-pointer" onClick={() => onOpen(lead)}>
                   <td className="px-4 py-3 font-semibold text-charcoal">{lead.name}</td>
-                  <td className="px-4 py-3 text-charcoal/70">{[lead.contactName, lead.company].filter(Boolean).join(" · ") || "—"}</td>
+                  <td className="px-4 py-3 text-charcoal/70">{[leadContactLabel(lead), lead.company].filter(Boolean).join(" · ") || "—"}</td>
                   <td className="px-4 py-3">{stage ? <StageChip kind={stage.kind} label={stage.name} /> : "—"}</td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1">

@@ -21,6 +21,7 @@ import FunnelEditor from "./FunnelEditor";
 import { LeadLabelPicker } from "./LeadLabels";
 import NewLeadWizard from "./NewLeadWizard";
 import { TemperaturePicker } from "./Temperature";
+import DateInput from "@/components/ui/DateInput";
 
 interface LeadModalProps {
   open: boolean;
@@ -254,7 +255,7 @@ export default function LeadModal({ open, lead, funnelId, preset, onClose, onSav
             />
           </Field>
           <Field label="Próxima ação">
-            <input type="date" className="input-search" value={form.nextActionDate} onChange={(e) => set("nextActionDate", e.target.value)} />
+            <DateInput className="input-search" aria-label="Próxima ação" value={form.nextActionDate} onChange={(value) => set("nextActionDate", value)} />
           </Field>
           <CustomFieldsInputs entity="lead" funnelId={form.funnelId} value={form.custom} onChange={(custom) => set("custom", custom)} />
           <Field label="Observações" full>

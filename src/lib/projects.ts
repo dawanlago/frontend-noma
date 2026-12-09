@@ -1,5 +1,22 @@
 import { api } from "./api";
-import type { Task } from "@/types";
+import type { FileEntry, Task } from "@/types";
+import type { FileEntryPayload } from "./tasks";
+
+/** Seções do projeto que cada pessoa da equipe pode ver (Equipe → "O que vê"). */
+export type ProjectSection = "financeiro" | "documentos" | "informacoes" | "demandas" | "atualizacoes";
+
+export const PROJECT_SECTIONS: { value: ProjectSection; label: string; hint: string }[] = [
+  { value: "financeiro", label: "Financeiro", hint: "Valor do projeto" },
+  { value: "documentos", label: "Documentos e arquivos", hint: "Proposta, briefing, roteiro e arquivos" },
+  { value: "informacoes", label: "Informações do projeto", hint: "Anotações, cliente e negociação" },
+  { value: "demandas", label: "Todas as demandas", hint: "Desmarcado: só as demandas dela" },
+  { value: "atualizacoes", label: "Atualizações", hint: "Atualizações do dia" },
+];
+
+export interface MemberAccess {
+  userId: string;
+  sections: ProjectSection[];
+}
 
 export type ProjectStatus = "planejamento" | "em_andamento" | "pausado" | "concluido" | "cancelado";
 
@@ -172,10 +189,18 @@ export type ProjectTask = Task & {
   script?: LinkedDoc | null;
   /** Demanda salva como modelo ("Usar modelo" ao criar demandas). */
   isTemplate?: boolean;
+  /** Etiquetas personalizáveis (ver lib/taskLabels). */
+  labelIds?: string[];
 };
 
 export interface ProjectDetail extends Project {
   tasks: ProjectTask[];
+  /** Arquivos e links do projeto (sem a seção "documentos": não vem). */
+  files?: FileEntry[];
+  /** Acesso por pessoa da equipe (só para quem pode alterar). */
+  memberAccess?: MemberAccess[];
+  /** O que quem está logado vê e se pode mudar o acesso dos outros. */
+  access?: { sections: ProjectSection[]; canManage: boolean };
   proposal: LinkedDoc | null;
   briefing: LinkedDoc | null;
   script?: LinkedDoc | null;
@@ -207,6 +232,7 @@ export type ProjectPayload = Partial<{
   ownerId: string;
   supervisorId: string;
   memberIds: string[];
+  memberAccess: MemberAccess[];
   notes: string;
   phases: ProjectPhase[];
   recurrence: "none" | "mensal" | "trimestral" | "semestral" | "anual";
@@ -226,6 +252,7 @@ export type ProjectTaskPayload = Partial<{
   type: string;
   scriptId: string;
   isTemplate: boolean;
+  labelIds: string[];
   /** Criar a partir de uma demanda-modelo (copia descrição, cartão e etapas). */
   fromTaskId: string;
   /** Com `fromTaskId`: copia também responsável e membros. */
@@ -243,6 +270,7 @@ export interface DemandTemplate {
   deliveryType: string;
   format: string;
   stepsCount: number;
+  createdAt?: string;
 }
 
 export const projectsApi = {
@@ -263,9 +291,15 @@ export const projectsApi = {
   removeTask: async (id: string, taskId: string) => {
     await api.delete(`/projects/${id}/tasks/${taskId}`);
   },
+  /** Arquivos e links do projeto (devolvem a lista atualizada). */
+  addFile: async (id: string, payload: FileEntryPayload) => (await api.post<{ data: FileEntry[] }>(`/projects/${id}/files`, payload)).data.data,
+  renameFile: async (id: string, fileId: string, name: string) => (await api.patch<{ data: FileEntry[] }>(`/projects/${id}/files/${fileId}`, { name })).data.data,
+  removeFile: async (id: string, fileId: string) => (await api.delete<{ data: FileEntry[] }>(`/projects/${id}/files/${fileId}`)).data.data,
   template: async () => (await api.get<{ data: { phases: ProjectPhase[] } }>("/projects/template")).data.data.phases,
   saveTemplate: async (phases: ProjectPhase[]) =>
     (await api.put<{ data: { phases: ProjectPhase[] } }>("/projects/template", { phases })).data.data.phases,
   documents: async (tool: LinkableTool) => (await api.get<{ data: LinkableDoc[] }>(`/projects/documents/${tool}`)).data.data,
   demandTemplates: async () => (await api.get<{ data: DemandTemplate[] }>("/projects/demand-templates")).data.data,
+  /** Tira demandas da lista de modelos (continuam nos projetos). */
+  unmarkDemandTemplates: async (ids: string[]) => (await api.post<{ data: { updated: number } }>("/projects/demand-templates/unmark", { ids })).data.data,
 };

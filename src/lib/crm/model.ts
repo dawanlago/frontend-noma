@@ -101,8 +101,19 @@ export function leadDateOnly(lead: Pick<Lead, "nextActionDate">): string {
 }
 
 /** Nome exibido: nome da negociação, contato ou empresa. */
-export function leadSubtitle(lead: Pick<Lead, "name" | "contactName" | "company">) {
-  return [lead.contactName && lead.contactName !== lead.name ? lead.contactName : "", lead.company]
-    .filter(Boolean)
-    .join(" · ");
+/** Contatos da negociação, o principal primeiro (as antigas só têm `contactId`). */
+export function leadContactIds(lead: Pick<Lead, "contactId" | "contactIds">) {
+  const ids = (lead.contactIds || []).filter(Boolean);
+  return lead.contactId && !ids.includes(lead.contactId) ? [lead.contactId, ...ids] : ids;
+}
+
+/** Nome do contato principal e "+N" quando há mais contatos (cartões e tabela). */
+export function leadContactLabel(lead: Pick<Lead, "name" | "contactName" | "contactId" | "contactIds">, hideWhenSameAsName = false) {
+  const extra = Math.max(0, leadContactIds(lead).length - 1);
+  const name = lead.contactName && !(hideWhenSameAsName && lead.contactName === lead.name) ? lead.contactName : "";
+  return [name, extra ? `+${extra}` : ""].filter(Boolean).join(" ");
+}
+
+export function leadSubtitle(lead: Pick<Lead, "name" | "contactName" | "company" | "contactId" | "contactIds">) {
+  return [leadContactLabel(lead, true), lead.company].filter(Boolean).join(" · ");
 }

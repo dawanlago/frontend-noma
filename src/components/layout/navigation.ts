@@ -30,6 +30,7 @@ import TrendingUpOutlined from "@mui/icons-material/TrendingUpOutlined";
 import AccountTreeOutlined from "@mui/icons-material/AccountTreeOutlined";
 import TimerOutlined from "@mui/icons-material/TimerOutlined";
 import SpaceDashboardOutlined from "@mui/icons-material/SpaceDashboardOutlined";
+import FlagOutlined from "@mui/icons-material/FlagOutlined";
 
 /** Espaço de trabalho escolhido no topo (Comercial | Produção): define o que aparece no menu. */
 export type WorkspaceMode = "comercial" | "producao";
@@ -115,6 +116,7 @@ export const groups: NavGroup[] = [
     items: [
       { href: "/projetos", label: "Projetos", icon: AccountTreeOutlined, module: "projetos", modes: ["producao"] },
       { href: "/financeiro", label: "Financeiro", icon: AccountBalanceWalletOutlined, module: "financeiro", modes: ["comercial"] },
+      { href: "/planejamento", label: "Planejamento", icon: FlagOutlined, module: "planejamento" },
       { href: "/produtos", label: "Produtos", icon: Inventory2Outlined, module: "produtos", modes: ["producao"] },
     ],
   },

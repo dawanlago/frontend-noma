@@ -8,8 +8,9 @@ import { resources } from "@/lib/resources";
 import type { Note, NoteKind, NoteListParams, NoteSpace, User } from "@/types";
 
 /*
- * Mural expandido: todas as publicações compartilhadas nos espaços da pessoa, com filtros por espaço,
- * autor e tipo, e "Carregar mais" (pagina pela data de criação). Clicar num post abre a nota.
+ * Mural expandido de um espaço (abre no espaço do mural de onde veio; dá para trocar de espaço):
+ * publicações compartilhadas só daquele espaço, com filtros de autor e tipo, e "Carregar mais"
+ * (pagina pela data de criação). Clicar num post abre a nota.
  */
 
 const PAGE = 24;
@@ -19,10 +20,17 @@ interface Props {
   onClose: () => void;
   spaces: NoteSpace[];
   currentUserId: string;
+  /** Espaço do mural de onde o expandido foi aberto. */
+  initialSpaceId?: string;
 }
 
-export default function MuralExpanded({ open, onClose, spaces, currentUserId }: Props) {
-  const [spaceId, setSpaceId] = useState("");
+export default function MuralExpanded({ open, onClose, spaces, currentUserId, initialSpaceId = "" }: Props) {
+  const [spaceId, setSpaceId] = useState(initialSpaceId);
+
+  // Abre sempre no espaço do mural de onde veio.
+  useEffect(() => {
+    if (open) setSpaceId(initialSpaceId || spaces.find((space) => space.isMember || space.canManage)?._id || "");
+  }, [open, initialSpaceId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [kind, setKind] = useState<"" | NoteKind>("");
   const [authorId, setAuthorId] = useState("");
   const [users, setUsers] = useState<User[]>([]);
@@ -66,21 +74,24 @@ export default function MuralExpanded({ open, onClose, spaces, currentUserId }: 
   );
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !spaceId) return;
     setNow(Date.now());
     void load();
-  }, [open, load]);
+  }, [open, load, spaceId]);
 
   const memberSpaces = spaces.filter((space) => space.isMember || space.canManage);
   const last = notes[notes.length - 1];
 
   return (
-    <Modal open={open} onClose={onClose} title="Mural" description="Tudo o que foi compartilhado nos seus espaços, mais novo primeiro." size="xl">
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={`Mural · ${spaceLabel(spaces.find((space) => space._id === spaceId)) || "Espaço"}`}
+      description="Tudo o que foi compartilhado neste espaço, mais novo primeiro."
+      size="xl"
+    >
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-1.5">
-          <PillOption active={!spaceId} onClick={() => setSpaceId("")}>
-            <span className="text-[12px]">Todos os espaços</span>
-          </PillOption>
           {memberSpaces.map((space) => (
             <PillOption key={space._id} active={spaceId === space._id} onClick={() => setSpaceId(space._id)}>
               <span className="text-[12px]">{spaceLabel(space)}</span>

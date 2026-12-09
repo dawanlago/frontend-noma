@@ -209,10 +209,9 @@ table.scenes { width: 100%; border-collapse: collapse; }
 @media print { .page { padding: 0; max-width: none; } }
 `;
 
-/** Documento completo (HTML) do roteiro no formato escolhido. */
-export function scriptDocument(data: ScriptData, options: ScriptExportOptions): string {
+/** Cabeçalho, cenas, observações gerais e aprovação de um roteiro (o miolo do documento). */
+function scriptContent(data: ScriptData, options: ScriptExportOptions) {
   const times = sceneTimecodes(data);
-  const accent = safeColor(options.brand?.color);
   const body =
     options.layout === "teleprompter" ? teleprompterBody(data) : options.layout === "cards" ? cardsBody(data, options, times) : tableBody(data, options, times);
   const general = options.includeNotes !== false && options.layout !== "teleprompter" && data.notes.trim()
@@ -221,10 +220,79 @@ export function scriptDocument(data: ScriptData, options: ScriptExportOptions): 
   const approval = options.includeApproval && options.layout !== "teleprompter"
     ? `<section class="approval"><div>Aprovado por (cliente)</div><div>Data</div></section>`
     : "";
+  return `${header(data, options)}${body}${general}${approval}`;
+}
+
+/** Documento completo (HTML) do roteiro no formato escolhido. */
+export function scriptDocument(data: ScriptData, options: ScriptExportOptions): string {
+  const accent = safeColor(options.brand?.color);
   const today = new Date().toLocaleDateString("pt-BR");
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(`Roteiro — ${titleOf(data)}`)}</title><style>${DOC_CSS(accent, options.layout)}</style></head>
-<body><main class="page">${header(data, options)}${body}${general}${approval}<p class="foot">Gerado em ${today}${
+<body><main class="page">${scriptContent(data, options)}<p class="foot">Gerado em ${today}${
     options.brand?.name ? ` · ${escapeHtml(options.brand.name)}` : ""
   }</p></main></body></html>`;
+}
+
+/* ------------------------- Vários roteiros num documento ------------------------- */
+
+export interface ScriptBundleItem {
+  data: ScriptData;
+  briefingTitle?: string;
+  /** Projeto vinculado (aparece no sumário). */
+  projectName?: string;
+}
+
+const BUNDLE_CSS = (accent: string) => `
+.cover { min-height: 60vh; display: flex; flex-direction: column; }
+.cover .brand { margin-bottom: 48px; }
+.cover h1 { font-size: 34px; margin-bottom: 6px; }
+.cover .sub { color: #666; font-size: 13px; margin: 0 0 28px; }
+.toc { list-style: none; padding: 0; margin: 0; border-top: 2px solid #15161a; }
+.toc li { display: flex; gap: 14px; align-items: baseline; padding: 10px 2px; border-bottom: 1px solid #e3e5e9; }
+.toc .num { font-weight: 700; color: ${accent}; width: 26px; flex: none; }
+.toc a { color: inherit; text-decoration: none; font-weight: 600; font-size: 14px; }
+.toc .info { display: block; font-size: 11px; color: #777; font-weight: 500; margin-top: 2px; }
+.toc .dur { margin-left: auto; white-space: nowrap; font-size: 11.5px; color: #555; font-weight: 600; }
+.script { page-break-before: always; break-before: page; padding-top: 4px; }
+.script .of { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #999; margin: 0 0 8px; }
+@media screen { .script { margin-top: 48px; border-top: 1px dashed #d0d3d9; padding-top: 32px; } }
+`;
+
+/**
+ * Vários roteiros num documento só (PDF/Word): capa com sumário e cada roteiro começando numa página nova,
+ * com a mesma formatação da exportação individual (inclusive as fotos de referência).
+ */
+export function scriptsBundleDocument(items: ScriptBundleItem[], options: Omit<ScriptExportOptions, "briefingTitle">): string {
+  const accent = safeColor(options.brand?.color);
+  const logo = safeLogo(options.brand?.logo);
+  const name = options.brand?.name?.trim() || "";
+  const today = new Date().toLocaleDateString("pt-BR");
+  const totalSeconds = items.reduce((sum, item) => sum + totalDuration(item.data.scenes).seconds, 0);
+  const toc = items
+    .map((item, index) => {
+      const info = [item.data.client.trim(), item.projectName?.trim() ? `Projeto: ${item.projectName.trim()}` : "", item.data.format.trim(), `${item.data.scenes.length} ${item.data.scenes.length === 1 ? "cena" : "cenas"}`]
+        .filter(Boolean)
+        .join(" · ");
+      return `<li><span class="num">${index + 1}</span><span><a href="#roteiro-${index + 1}">${escapeHtml(titleOf(item.data))}</a><span class="info">${escapeHtml(info)}</span></span><span class="dur">${totalDuration(item.data.scenes).label}</span></li>`;
+    })
+    .join("");
+  const cover = `<section class="cover">
+  <div class="brand">${logo ? `<img src="${logo}" alt="${escapeHtml(name || "Logo")}">` : name ? `<b>${escapeHtml(name)}</b>` : ""}<span>Roteiros</span></div>
+  <h1>${items.length} ${items.length === 1 ? "roteiro" : "roteiros"}</h1>
+  <p class="sub">Duração somada ${clock(totalSeconds)} · Gerado em ${today}${name ? ` · ${escapeHtml(name)}` : ""}</p>
+  <ol class="toc">${toc}</ol>
+</section>`;
+  const scripts = items
+    .map(
+      (item, index) =>
+        `<section class="script" id="roteiro-${index + 1}"><p class="of">Roteiro ${index + 1} de ${items.length}</p>${scriptContent(item.data, {
+          ...options,
+          briefingTitle: item.briefingTitle,
+        })}</section>`,
+    )
+    .join("");
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escapeHtml(`Roteiros (${items.length})`)}</title><style>${DOC_CSS(accent, options.layout)}${BUNDLE_CSS(accent)}</style></head>
+<body><main class="page">${cover}${scripts}<p class="foot">Gerado em ${today}${name ? ` · ${escapeHtml(name)}` : ""}</p></main></body></html>`;
 }

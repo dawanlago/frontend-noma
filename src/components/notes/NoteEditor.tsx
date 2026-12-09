@@ -21,12 +21,15 @@ import {
   LuStrikethrough,
   LuTextQuote,
 } from "react-icons/lu";
+import { MENTION_KIND_LABEL, searchMentionables, type Mentionable } from "@/lib/mentionables";
 import styles from "./NoteEditor.module.css";
 
 /*
  * Editor das anotações (estilo Notion) que lê e grava Markdown.
  * Quebras de linha simples viram quebras de verdade, então as anotações antigas
  * (texto puro) abrem como estavam. "/" no começo de uma linha abre o menu de blocos.
+ * "@" (ou "#") menciona pessoas, contatos, empresas, projetos e negociações: vira o link
+ * [@Nome](/contatos/<id>), que o servidor indexa (histórico do registro) e usa para avisar quem foi mencionado.
  * Só roda no navegador: a página carrega com next/dynamic (ssr: false).
  */
 
@@ -91,6 +94,29 @@ function findSlash(editor: Editor, wrapper: HTMLElement | null): SlashState | nu
     query: match[1],
     top: coords.bottom - box.top + 6,
     left: Math.max(0, Math.min(coords.left - box.left, box.width - 260)),
+  };
+}
+
+/** "@termo" logo antes do cursor (menção). */
+function findMention(editor: Editor, wrapper: HTMLElement | null): SlashState | null {
+  const { selection } = editor.state;
+  const { $from, empty } = selection;
+  if (!empty || !wrapper || $from.parent.type.spec.code) return null;
+  // Já dentro de um link (menção pronta): não reabre.
+  if (editor.isActive("link")) return null;
+  const before = $from.parent.textBetween(0, $from.parentOffset, undefined, "￼");
+  const match = /(?:^|\s)[@#]([\p{L}\d][\p{L}\d .'-]{0,30})?$/u.exec(before);
+  if (!match) return null;
+  const query = match[1] || "";
+  if (/\s{2,}$/.test(query)) return null;
+  const coords = editor.view.coordsAtPos($from.pos);
+  const box = wrapper.getBoundingClientRect();
+  return {
+    from: $from.pos - query.length - 1,
+    to: $from.pos,
+    query,
+    top: coords.bottom - box.top + 6,
+    left: Math.max(0, Math.min(coords.left - box.left, box.width - 280)),
   };
 }
 
@@ -267,6 +293,11 @@ export default function NoteEditor({ content, editable, onChange, onBlur, toolba
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [slash, setSlash] = useState<SlashState | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [mention, setMention] = useState<SlashState | null>(null);
+  const [mentionItems, setMentionItems] = useState<Mentionable[]>([]);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const mentionRequest = useRef(0);
+  const mentionDismissedRef = useRef<number | null>(null);
   /** Posição do "/" que foi dispensado com Esc (não reabre até digitar outro). */
   const dismissedRef = useRef<number | null>(null);
   const onChangeRef = useRef(onChange);
@@ -280,9 +311,45 @@ export default function NoteEditor({ content, editable, onChange, onBlur, toolba
     return BLOCKS.filter((block) => !query || normalize(`${block.label} ${block.terms}`).includes(query));
   }, [slash]);
 
+  useEffect(() => {
+    if (!mention) {
+      setMentionItems([]);
+      return;
+    }
+    const id = ++mentionRequest.current;
+    void searchMentionables(mention.query).then((list) => {
+      if (id !== mentionRequest.current) return;
+      setMentionItems(list);
+      setMentionIndex(0);
+    });
+  }, [mention?.query]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // O teclado do editor consulta o menu por ref (os handlers são criados uma vez só).
-  const menuRef = useRef({ slash, items, activeIndex });
-  menuRef.current = { slash, items, activeIndex };
+  const menuRef = useRef({ slash, items, activeIndex, mention, mentionItems, mentionIndex });
+  menuRef.current = { slash, items, activeIndex, mention, mentionItems, mentionIndex };
+
+  function refreshMention(editor: Editor) {
+    const next = findMention(editor, wrapperRef.current);
+    if (next && mentionDismissedRef.current === next.from) return setMention(null);
+    if (!next) mentionDismissedRef.current = null;
+    setMention(next);
+  }
+
+  function insertMention(editor: Editor, item: Mentionable) {
+    const current = menuRef.current.mention;
+    if (!current) return;
+    editor
+      .chain()
+      .focus()
+      .deleteRange({ from: current.from, to: current.to })
+      .insertContent([
+        { type: "text", text: `@${item.label}`, marks: [{ type: "link", attrs: { href: item.href } }] },
+        { type: "text", text: " " },
+      ])
+      .unsetMark("link")
+      .run();
+    setMention(null);
+  }
 
   function refreshSlash(editor: Editor) {
     const next = findSlash(editor, wrapperRef.current);
@@ -319,6 +386,23 @@ export default function NoteEditor({ content, editable, onChange, onBlur, toolba
     editorProps: {
       attributes: { class: "focus:outline-none" },
       handleKeyDown: (_view, event) => {
+        const { mention: mentionOpen, mentionItems: people, mentionIndex: personIndex } = menuRef.current;
+        if (mentionOpen && people.length) {
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            const delta = event.key === "ArrowDown" ? 1 : -1;
+            setMentionIndex((personIndex + delta + people.length) % people.length);
+            return true;
+          }
+          if (event.key === "Enter" || event.key === "Tab") {
+            if (editorRef.current) insertMention(editorRef.current, people[personIndex] || people[0]);
+            return true;
+          }
+          if (event.key === "Escape") {
+            mentionDismissedRef.current = mentionOpen.from;
+            setMention(null);
+            return true;
+          }
+        }
         const { slash: open, items: list, activeIndex: index } = menuRef.current;
         if (!open || !list.length) return false;
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -341,11 +425,18 @@ export default function NoteEditor({ content, editable, onChange, onBlur, toolba
     onUpdate: ({ editor: current }) => {
       onChangeRef.current(current.getMarkdown());
       refreshSlash(current);
+      refreshMention(current);
     },
-    onSelectionUpdate: ({ editor: current }) => refreshSlash(current),
+    onSelectionUpdate: ({ editor: current }) => {
+      refreshSlash(current);
+      refreshMention(current);
+    },
     onBlur: () => {
       // Dá tempo de clicar numa opção do menu antes de fechar.
-      window.setTimeout(() => setSlash(null), 150);
+      window.setTimeout(() => {
+        setSlash(null);
+        setMention(null);
+      }, 150);
       onBlurRef.current?.();
     },
   });
@@ -385,6 +476,30 @@ export default function NoteEditor({ content, editable, onChange, onBlur, toolba
                 <span className="block text-sm font-medium text-charcoal">{block.label}</span>
                 <span className="block truncate text-xs text-charcoal/45">{block.hint}</span>
               </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {mention && mentionItems.length ? (
+        <div
+          role="listbox"
+          aria-label="Mencionar"
+          className="absolute z-20 max-h-72 w-72 overflow-y-auto rounded-xl border border-charcoal/10 bg-surface p-1 shadow-soft"
+          style={{ top: mention.top, left: mention.left }}
+        >
+          {mentionItems.map((item, index) => (
+            <button
+              key={item.href}
+              type="button"
+              role="option"
+              aria-selected={index === mentionIndex}
+              onMouseDown={(event) => event.preventDefault()}
+              onMouseEnter={() => setMentionIndex(index)}
+              onClick={() => insertMention(editor, item)}
+              className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] ${index === mentionIndex ? "bg-beige" : ""}`}
+            >
+              <span className="w-[74px] shrink-0 text-[10.5px] font-semibold uppercase tracking-wide text-charcoal/40">{MENTION_KIND_LABEL[item.kind]}</span>
+              <span className="min-w-0 flex-1 truncate text-charcoal">{item.label}</span>
             </button>
           ))}
         </div>

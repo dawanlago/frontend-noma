@@ -115,6 +115,10 @@ export const boardApi = {
   removeTemplate: async (id: string) => {
     await api.delete(`/project-card-templates/${id}`);
   },
+  /** Exclui vários modelos de uma vez (limpeza de modelos repetidos). */
+  removeTemplates: async (ids: string[]) =>
+    (await api.post<{ data: { deleted: number } }>("/project-card-templates/bulk-delete", { ids })).data.data,
+  renameTemplate: async (id: string, name: string) => (await api.patch<{ data: CardTemplate }>(`/project-card-templates/${id}`, { name })).data.data,
   setTemplateHidden: async (id: string, hidden: boolean) =>
     (await api.patch<{ data: CardTemplate }>(`/project-card-templates/${id}`, { hidden })).data.data,
   /** Salva um cartão existente como modelo; `hideProject` tira o cartão do quadro. */
@@ -122,3 +126,56 @@ export const boardApi = {
     (await api.post<{ data: CardTemplate; hiddenFromBoard: boolean }>(`/project-card-templates/from-project/${projectId}`, payload)).data,
   templateShape: async (projectId: string) => (await api.get<{ data: TemplateShape }>(`/projects/${projectId}/template-shape`)).data.data,
 };
+
+/* ---------- Ordem dos cartões (quadro, lista e demandas do projeto) ---------- */
+
+export type CardSort = "manual" | "created" | "deadline" | "alpha";
+
+export const CARD_SORTS: { value: CardSort; label: string }[] = [
+  { value: "manual", label: "Padrão" },
+  { value: "created", label: "Data de criação" },
+  { value: "deadline", label: "Prazo de entrega" },
+  { value: "alpha", label: "Ordem alfabética" },
+];
+
+export function isCardSort(value: unknown): value is CardSort {
+  return typeof value === "string" && CARD_SORTS.some((item) => item.value === value);
+}
+
+/**
+ * Ordena sem mudar a ordem original nos empates. "manual" mantém a ordem que veio do servidor;
+ * criação = mais recentes primeiro; prazo = mais perto primeiro (sem prazo no fim); alfabética A→Z.
+ */
+export function sortCards<T>(items: T[], sort: CardSort, get: (item: T) => { name: string; createdAt?: string; dueDate?: string }): T[] {
+  if (sort === "manual") return items;
+  const indexed = items.map((item, index) => ({ item, index, key: get(item) }));
+  indexed.sort((a, b) => {
+    let diff = 0;
+    if (sort === "created") diff = (b.key.createdAt || "").localeCompare(a.key.createdAt || "");
+    else if (sort === "deadline") {
+      const da = a.key.dueDate || "";
+      const db = b.key.dueDate || "";
+      diff = da && db ? da.localeCompare(db) : da ? -1 : db ? 1 : 0;
+    } else diff = a.key.name.localeCompare(b.key.name, "pt-BR", { sensitivity: "base", numeric: true });
+    return diff || a.index - b.index;
+  });
+  return indexed.map((entry) => entry.item);
+}
+
+/** Ordem escolhida, lembrada no navegador (cada tela com a sua chave). */
+export function readCardSort(key: string): CardSort {
+  try {
+    const saved = localStorage.getItem(key);
+    return isCardSort(saved) ? saved : "manual";
+  } catch {
+    return "manual";
+  }
+}
+
+export function saveCardSort(key: string, sort: CardSort) {
+  try {
+    localStorage.setItem(key, sort);
+  } catch {
+    /* sem armazenamento local */
+  }
+}

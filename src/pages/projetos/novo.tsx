@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { HiOutlineArrowLeft, HiOutlineChevronDown, HiOutlineEye, HiOutlineEyeSlash, HiOutlineXMark } from "react-icons/hi2";
-import { ClientPicker, TeamChips } from "@/components/projects/CardFields";
+import { HiOutlineArrowLeft, HiOutlineChevronDown, HiOutlineCog6Tooth, HiOutlineEye, HiOutlineEyeSlash, HiOutlinePencil, HiOutlineXMark } from "react-icons/hi2";
+import { ClientPicker, RecurrenceChips, TeamChips } from "@/components/projects/CardFields";
 import ContractFields from "@/components/projects/ContractFields";
+import TemplateManager from "@/components/projects/TemplateManager";
 import TemplatePhasesEditor from "@/components/projects/TemplatePhasesEditor";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import Select from "@/components/ui/Select";
@@ -90,11 +91,15 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
 export default function NewCardPage() {
   const router = useRouter();
   const leadId = typeof router.query.leadId === "string" ? router.query.leadId : "";
+  // "Novo modelo" (/projetos/novo?modelo=1): cria só o modelo, sem cartão no quadro.
+  const templateMode = router.query.modelo === "1";
   const [templates, setTemplates] = useState<CardTemplate[]>([]);
   const [templateId, setTemplateId] = useState(BLANK);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saveTemplate, setSaveTemplate] = useState(false);
   const [templateName, setTemplateName] = useState("");
+  const [managerOpen, setManagerOpen] = useState(false);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [existing, setExisting] = useState<Project | null>(null);
   // Cartões do quadro que podem servir de modelo ("MODELO BASE"...).
   const [cards, setCards] = useState<Project[]>([]);
@@ -189,8 +194,26 @@ export default function NewCardPage() {
     }
   }
 
+  async function saveRename() {
+    if (!renaming) return;
+    const current = templates.find((item) => item._id === renaming.id);
+    const name = renaming.name.trim();
+    setRenaming(null);
+    if (!current || !name || name === current.name) return;
+    setTemplates((list) => list.map((item) => (item._id === current._id ? { ...item, name } : item)));
+    try {
+      await boardApi.renameTemplate(current._id, name);
+      setError("");
+    } catch (err) {
+      setTemplates((list) => list.map((item) => (item._id === current._id ? { ...item, name: current.name } : item)));
+      setError(apiError(err, "Não foi possível renomear o modelo."));
+    }
+  }
+
   function pick(template: CardTemplate | null) {
     setCardSource(null);
+    // Usar um modelo salvo nunca cria outro modelo.
+    if (template) setSaveTemplate(false);
     setTemplateId(template?._id || BLANK);
     setForm((current) => ({
       ...current,
@@ -223,10 +246,34 @@ export default function NewCardPage() {
   const { visible: visibleTemplates, hidden: hiddenTemplates } = splitTemplates(templates);
   const demandCount = useMemo(() => form.phases.reduce((sum, phase) => sum + phase.demands.filter((demand) => demand.title.trim()).length, 0), [form.phases]);
 
+  async function submitTemplate() {
+    setSaving(true);
+    setError("");
+    try {
+      await boardApi.createTemplate({
+        name: form.name.trim(),
+        recurrence: form.recurrence,
+        deliveryType: form.deliveryType,
+        format: form.format,
+        phases: form.phases
+          .filter((phase) => phase.name.trim())
+          .map((phase) => ({ ...phase, demands: phase.demands.filter((demand) => demand.title.trim()) })),
+      });
+      void router.push({ pathname: "/projetos", query: { modelos: "1" } });
+    } catch (err) {
+      setError(apiError(err, "Não foi possível criar o modelo."));
+      setSaving(false);
+    }
+  }
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!form.name.trim()) {
-      setError("Informe o nome do cartão.");
+      setError(templateMode ? "Informe o nome do modelo." : "Informe o nome do cartão.");
+      return;
+    }
+    if (templateMode) {
+      await submitTemplate();
       return;
     }
     if (form.startDate && form.dueDate && form.dueDate < form.startDate) {
@@ -253,7 +300,8 @@ export default function NewCardPage() {
       memberIds: form.memberIds,
       phases,
       ...(leadId ? { leadId } : {}),
-      ...(saveTemplate ? { saveAsTemplate: { name: templateName.trim() || form.name.trim() } } : {}),
+      // Só quando pedido (e nunca ao usar um modelo salvo).
+      ...(saveTemplate && !selectedTemplate ? { saveAsTemplate: { name: templateName.trim() || form.name.trim() } } : {}),
     };
     try {
       const result = await boardApi.createCard(payload);
@@ -267,17 +315,30 @@ export default function NewCardPage() {
   return (
     <>
       <Head>
-        <title>Novo cartão | Noma</title>
+        <title>{templateMode ? "Novo modelo | Noma" : "Novo cartão | Noma"}</title>
       </Head>
       <form onSubmit={submit} noValidate>
         <Link href="/projetos" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-tan hover:underline">
           <HiOutlineArrowLeft className="h-4 w-4" /> Voltar aos cartões
         </Link>
         <p className="mt-4 text-[12px] text-charcoal/55">Projetos</p>
-        <h1 className="text-2xl font-semibold tracking-tight text-charcoal sm:text-3xl">Novo cartão</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-charcoal sm:text-3xl">{templateMode ? "Novo modelo" : "Novo cartão"}</h1>
         <p className="mt-1 text-[13px] text-charcoal/60">
-          {leadId ? "Cartão da negociação ganha: dados do cliente já preenchidos." : "Comece de um modelo salvo ou de um cartão em branco."}
+          {templateMode
+            ? "Monte as etapas e demandas do modelo (pode partir de outro modelo ou de um cartão). Nenhum cartão é criado no quadro."
+            : leadId
+              ? "Cartão da negociação ganha: dados do cliente já preenchidos."
+              : "Comece de um modelo salvo ou de um cartão em branco."}
         </p>
+
+        <TemplateManager
+          open={managerOpen}
+          onClose={() => setManagerOpen(false)}
+          onChanged={(next) => {
+            setTemplates(next);
+            if (templateId !== BLANK && !templateId.startsWith("card:") && !next.some((item) => item._id === templateId && !item.hidden)) pick(null);
+          }}
+        />
 
         {existing ? (
           <p className="card-muted mt-4 p-3 text-[13px] text-charcoal/75">
@@ -289,7 +350,12 @@ export default function NewCardPage() {
         ) : null}
 
         <section className="panel-glass mt-6 p-4 sm:p-6" aria-label="Modelos salvos">
-          <p className="label-caps mb-3">Modelos salvos</p>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <p className="label-caps">Modelos salvos</p>
+            <button type="button" className="flex items-center gap-1.5 text-[12.5px] font-semibold text-tan hover:underline" onClick={() => setManagerOpen(true)}>
+              <HiOutlineCog6Tooth className="h-4 w-4" /> Gerenciar modelos
+            </button>
+          </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {[...visibleTemplates, null].map((template) => {
               const active = (template?._id || BLANK) === templateId;
@@ -298,14 +364,45 @@ export default function NewCardPage() {
                   key={template?._id || BLANK}
                   className={`relative rounded-2xl border transition ${active ? "border-transparent bg-pill text-pill-ink shadow-soft" : "border-charcoal/[0.08] bg-charcoal/[0.05] hover:bg-charcoal/[0.08]"}`}
                 >
-                  <button type="button" aria-pressed={active} onClick={() => pick(template)} className={`block w-full rounded-2xl p-4 text-left ${template ? "pr-[72px]" : ""}`}>
+                  {template && renaming?.id === template._id ? (
+                    <div className="p-3 pr-[100px]">
+                      <input
+                        autoFocus
+                        className="input-search !py-1.5 text-[14px]"
+                        aria-label="Novo nome do modelo"
+                        maxLength={120}
+                        onFocus={(event) => event.currentTarget.select()}
+                        value={renaming.name}
+                        onChange={(event) => setRenaming({ id: template._id, name: event.target.value })}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            void saveRename();
+                          }
+                          if (event.key === "Escape") setRenaming(null);
+                        }}
+                        onBlur={() => void saveRename()}
+                      />
+                    </div>
+                  ) : (
+                  <button type="button" aria-pressed={active} onClick={() => pick(template)} className={`block w-full rounded-2xl p-4 text-left ${template ? "pr-[100px]" : ""}`}>
                     <span className={`block text-[14px] font-semibold ${active ? "" : "text-charcoal"}`}>{template ? template.name : "Em branco"}</span>
                     <span className={`mt-0.5 block text-[12px] ${active ? "opacity-70" : "text-charcoal/55"}`}>
                       {template ? template.summary || recurrenceLabel(template.recurrence) : "Sem etapas nem demandas"}
                     </span>
                   </button>
+                  )}
                   {template ? (
                     <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center">
+                      <button
+                        type="button"
+                        aria-label={`Renomear modelo ${template.name}`}
+                        title="Renomear modelo"
+                        onClick={() => setRenaming({ id: template._id, name: template.name })}
+                        className={`flex h-7 w-7 items-center justify-center rounded-full transition ${active ? "opacity-60 hover:opacity-100" : "text-charcoal/45 hover:bg-charcoal/[0.08] hover:text-charcoal"}`}
+                      >
+                        <HiOutlinePencil className="h-4 w-4" />
+                      </button>
                       <button
                         type="button"
                         aria-label={`Ocultar modelo ${template.name}`}
@@ -385,12 +482,18 @@ export default function NewCardPage() {
 
         <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <section className="panel-glass p-4 sm:p-6" aria-label="Dados do cartão">
-            <p className="label-caps mb-4">Dados do cartão</p>
+            <p className="label-caps mb-4">{templateMode ? "Dados do modelo" : "Dados do cartão"}</p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="block">
-                <Label>Nome do cartão</Label>
-                <input className="input-search" value={form.name} placeholder="(sem nome)" onChange={(event) => set("name", event.target.value)} />
+                <Label>{templateMode ? "Nome do modelo" : "Nome do cartão"}</Label>
+                <input
+                  className="input-search"
+                  value={form.name}
+                  placeholder={templateMode ? "Ex.: Pacote mensal 4 Reels" : "(sem nome)"}
+                  onChange={(event) => set("name", event.target.value)}
+                />
               </label>
+              {templateMode ? null : (
               <div>
                 <Label>Cliente</Label>
                 <ClientPicker
@@ -400,6 +503,7 @@ export default function NewCardPage() {
                   onChange={(client) => setForm((current) => ({ ...current, ...client, clientName: client.name }))}
                 />
               </div>
+              )}
               <label className="block">
                 <Label>Tipo de entrega</Label>
                 <input className="input-search" value={form.deliveryType} placeholder="Ex.: Reels" onChange={(event) => set("deliveryType", event.target.value)} />
@@ -410,23 +514,40 @@ export default function NewCardPage() {
               </label>
             </div>
 
-            <div className="mt-5">
-              <ContractFields idPrefix="novo-contrato" value={form} onChange={(patch) => setForm((current) => ({ ...current, ...patch }))} />
-            </div>
+            {templateMode ? (
+              <div className="mt-5">
+                <Label>Recorrência</Label>
+                <RecurrenceChips value={form.recurrence} onChange={(recurrence) => setForm((current) => ({ ...current, recurrence, ...recurrenceShapeFor(recurrence) }))} />
+              </div>
+            ) : (
+              <>
+                <div className="mt-5">
+                  <ContractFields idPrefix="novo-contrato" value={form} onChange={(patch) => setForm((current) => ({ ...current, ...patch }))} />
+                </div>
+
+                <div className="mt-5">
+                  <Label>Equipe</Label>
+                  <TeamChips users={users} value={form.memberIds} onChange={(ids) => set("memberIds", ids)} />
+                </div>
+              </>
+            )}
 
             <div className="mt-5">
-              <Label>Equipe</Label>
-              <TeamChips users={users} value={form.memberIds} onChange={(ids) => set("memberIds", ids)} />
-            </div>
-
-            <div className="mt-5">
-              <Label>Etapas e demandas que vêm do modelo</Label>
+              <Label>{templateMode ? "Etapas e demandas do modelo" : "Etapas e demandas que vêm do modelo"}</Label>
               {!form.phases.length ? <p className="mb-2 text-[12.5px] text-charcoal/50">Cartão em branco: sem etapas nem demandas. Adicione se quiser.</p> : null}
               <TemplatePhasesEditor phases={form.phases} onChange={(phases) => set("phases", phases)} />
             </div>
           </section>
 
           <aside className="space-y-6">
+            {templateMode ? null : selectedTemplate ? (
+            <section className="panel-glass p-4 sm:p-6" aria-label="Modelo em uso">
+              <p className="label-caps mb-2">Modelo em uso</p>
+              <p className="text-[13px] text-charcoal/70">
+                Este cartão usa o modelo <strong className="text-charcoal">{selectedTemplate.name}</strong>. Criar o cartão <strong className="text-charcoal">não</strong> cria outro modelo.
+              </p>
+            </section>
+            ) : (
             <section className="panel-glass p-4 sm:p-6" aria-label="Salvar como modelo">
               <p className="label-caps mb-4">Salvar como modelo</p>
               <div className="flex items-center justify-between gap-3">
@@ -452,26 +573,27 @@ export default function NewCardPage() {
                 </label>
               ) : null}
             </section>
+            )}
 
             <section className="panel-glass p-4 sm:p-6" aria-label="Resumo">
               <p className="label-caps mb-2">Resumo</p>
               <SummaryRow label="Modelo" value={cardSource ? `Cartão: ${cardSource.name}` : selectedTemplate?.name || "Em branco"} />
-              <SummaryRow label="Contrato" value={contractLabel({ ...form, kind: form.recurrence === "none" ? "unico" : "recorrente" })} />
+              {templateMode ? null : <SummaryRow label="Contrato" value={contractLabel({ ...form, kind: form.recurrence === "none" ? "unico" : "recorrente" })} />}
               <SummaryRow label="Recorrência" value={recurrenceLabel(form.recurrence)} />
               <SummaryRow label="Etapas" value={String(form.phases.filter((phase) => phase.name.trim()).length)} />
               <SummaryRow label="Demandas" value={String(demandCount)} />
-              <SummaryRow label="Salvar como modelo" value={saveTemplate ? "Sim" : "Não"} />
+              {templateMode ? null : <SummaryRow label="Salvar como modelo" value={saveTemplate && !selectedTemplate ? "Sim" : "Não"} />}
             </section>
           </aside>
         </div>
 
         {error ? <p className="mt-4 text-sm text-burgundy">{error}</p> : null}
         <div className="mt-6 flex justify-end gap-3">
-          <Link href="/projetos" className="btn-secondary">
+          <Link href={templateMode ? "/projetos?modelos=1" : "/projetos"} className="btn-secondary">
             Cancelar
           </Link>
           <button type="submit" className="btn-primary" disabled={saving}>
-            {saving ? "Criando..." : "Criar cartão"}
+            {saving ? "Criando..." : templateMode ? "Criar modelo" : "Criar cartão"}
           </button>
         </div>
       </form>

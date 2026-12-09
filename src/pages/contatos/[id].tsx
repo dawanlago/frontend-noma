@@ -8,6 +8,7 @@ import ProfileHeader, { InfoList } from "@/components/base/ProfileHeader";
 import PixKey from "@/components/base/PixKey";
 import ProfileHistory from "@/components/base/ProfileHistory";
 import RelationsCard from "@/components/base/RelationsCard";
+import RecordNotes from "@/components/notes/RecordNotes";
 import SendNpsDialog from "@/components/nps/SendNpsDialog";
 import { useCustomFieldDisplay } from "@/components/options/CustomFieldsInputs";
 import { useAuth } from "@/contexts/AuthContext";
@@ -176,7 +177,10 @@ export default function ContactProfilePage() {
           </section>
           <RelationsCard kind="contact" id={contact._id} />
         </aside>
-        <ProfileHistory history={profile} afterSales={<ContactForms contactId={contact._id} contactName={contact.name} />} />
+        <div className="min-w-0 space-y-6">
+          <RecordNotes type="contact" id={contact._id} />
+          <ProfileHistory history={profile} afterSales={<ContactForms contactId={contact._id} contactName={contact.name} />} />
+        </div>
       </div>
 
       <SendNpsDialog open={npsOpen} onClose={() => setNpsOpen(false)} contactId={contact._id} />

@@ -34,6 +34,7 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import { computeLeadMetrics, EMPTY_LEAD_FILTERS, filterLeads, formatPercent, type LeadFilters } from "@/lib/crm/metrics";
 import { formToPayload, type LeadFormState } from "@/lib/crm/model";
+import { useOnCreated } from "@/lib/createdEvents";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
 import type { Lead } from "@/types";
@@ -191,6 +192,9 @@ export default function CrmPage() {
     const timer = window.setTimeout(() => setNotice(""), 4000);
     return () => window.clearTimeout(timer);
   }, [notice]);
+
+  // Criada pelo "Criar" do topo com o CRM aberto: entra no funil sem recarregar.
+  useOnCreated<Lead>("lead", (saved) => setData((current) => (current && !current.some((item) => item._id === saved._id) ? [saved, ...current] : current)));
 
   const replaceLead = (saved: Lead) =>
     setData((current) =>

@@ -5,6 +5,7 @@ import CopyButton from "@/components/tools/CopyButton";
 import { entryTotal } from "@/lib/finance/lateCharge";
 import { resources } from "@/lib/resources";
 import { uploadToCloudinary } from "@/lib/upload";
+import FileLink from "@/components/base/FileLink";
 import type { FinanceEntry } from "@/types";
 import { formatCurrencyBRL, formatDateOnly, todayISO } from "@/utils/format";
 
@@ -154,9 +155,9 @@ export default function LeadPayments({ entries, onChange, onLaunch }: LeadPaymen
                     <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs">
                       {entry.boletoCode ? <CopyButton text={entry.boletoCode} label="Copiar código" className="font-semibold text-tan hover:underline" /> : null}
                       {entry.boletoUrl ? (
-                        <a href={entry.boletoUrl} target="_blank" rel="noreferrer" className="font-semibold text-tan hover:underline">
+                        <FileLink href={entry.boletoUrl} className="font-semibold text-tan hover:underline">
                           Abrir boleto
-                        </a>
+                        </FileLink>
                       ) : null}
                     </span>
                   ) : null}

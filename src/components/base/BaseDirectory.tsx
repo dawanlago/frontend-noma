@@ -8,6 +8,7 @@ import ListHeader from "@/components/ui/ListHeader";
 import Select from "@/components/ui/Select";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useAsyncData } from "@/hooks/useAsyncData";
+import { useOnCreated } from "@/lib/createdEvents";
 import { resources } from "@/lib/resources";
 import type { Company, Contact } from "@/types";
 import AffinityStars from "./AffinityStars";
@@ -69,6 +70,9 @@ export default function BaseDirectory({
   const { optionsOf, labelOf } = useWorkspace();
   const contacts = useAsyncData(() => (initialType === "company" && hideTypeTabs ? Promise.resolve([]) : resources.contacts.list()));
   const companies = useAsyncData(() => resources.companies.list());
+  // Cadastro feito pelo "Criar" do topo com esta lista aberta.
+  useOnCreated("contact", () => void contacts.reload());
+  useOnCreated("company", () => void companies.reload());
   const [type, setType] = useState<EntityType>(initialType);
   const [kind, setKind] = useState("");
   const [niche, setNiche] = useState("");

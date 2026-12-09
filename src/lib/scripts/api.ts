@@ -1,16 +1,95 @@
+import { api } from "@/lib/api";
 import { resources } from "@/lib/resources";
 import type { ToolDocument } from "@/types";
-import type { ScriptData } from "./model";
+import type { ScriptData, ScriptImage } from "./model";
 
 const base = resources.tools.scripts;
+
+/** Vínculos do roteiro já com os nomes atuais (só na listagem). */
+export interface ScriptLinks {
+  client: { kind: "contact" | "company"; id: string; name: string } | null;
+  /** Nome digitado (roteiros antigos ou sem cliente da base). */
+  clientText: string;
+  project: { id: string; name: string; clientName: string } | null;
+  task: { id: string; title: string } | null;
+  /** Link público ativo. */
+  shareActive: boolean;
+}
+
+export type ScriptListItem = Omit<ToolDocument<ScriptData>, "data"> & { links?: ScriptLinks | null };
+
+/** Link público do roteiro (/r/<token>). */
+export interface ScriptShare {
+  link: { token: string; isActive: boolean; hideNotes: boolean; createdAt: string; updatedAt: string } | null;
+}
+
+/** Roteiro como aparece no link público (sem vínculos internos). */
+export interface PublicScriptScene {
+  id: string;
+  description: string;
+  audio: string;
+  duration: string;
+  notes: string;
+  images: ScriptImage[];
+}
+
+export interface PublicScriptResponse {
+  unchanged: boolean;
+  /** Última alteração salva do roteiro ("Atualizado há…"). */
+  updatedAt: string;
+  /** Versão do conteúdo (roteiro + opções do link), enviada de volta em `since`. */
+  version: string;
+  hideNotes?: boolean;
+  script?: { title: string; client: string; format: string; notes: string; scenes: PublicScriptScene[] };
+  brand?: { name: string; logo: string; color: string };
+}
+
+const sharePath = (id: string) => `/tools/script/documents/${id}/share`;
 
 /** `resources.tools.scripts` com o tipo dos dados do roteiro. */
 export const scriptsApi = {
   /** `briefingId` filtra os roteiros de um briefing. */
-  list: (params?: { ownerId?: string; briefingId?: string }) => base.list(params),
+  list: (params?: { ownerId?: string; briefingId?: string }) => base.list(params) as Promise<ScriptListItem[]>,
   get: (id: string) => base.get(id) as Promise<ToolDocument<ScriptData>>,
   create: (payload: { title: string; data: ScriptData }) => base.create(payload) as Promise<ToolDocument<ScriptData>>,
   update: (id: string, payload: { title?: string; data?: ScriptData }) => base.update(id, payload) as Promise<ToolDocument<ScriptData>>,
   duplicate: (id: string) => base.duplicate(id) as Promise<ToolDocument<ScriptData>>,
   remove: base.remove,
+  share: {
+    get: async (id: string) => (await api.get<{ data: ScriptShare }>(sharePath(id))).data.data,
+    /** Cria, reativa ou (com `regenerate`) troca o link. */
+    create: async (id: string, payload: { regenerate?: boolean; hideNotes?: boolean } = {}) =>
+      (await api.post<{ data: ScriptShare }>(sharePath(id), payload)).data.data,
+    setHideNotes: async (id: string, hideNotes: boolean) => (await api.patch<{ data: ScriptShare }>(sharePath(id), { hideNotes })).data.data,
+    disable: async (id: string) => (await api.delete<{ data: ScriptShare }>(sharePath(id))).data.data,
+  },
 };
+
+/** Erro do link público com o status HTTP (404 = link desativado/inexistente, 429 = muitas consultas). */
+export class PublicScriptError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Roteiro aberto pelo link público (sem login). Usa `fetch` puro: a sessão de quem estiver logado
+ * neste navegador não vai junto. `since` = última versão recebida (resposta curta se nada mudou).
+ */
+export async function fetchPublicScript(token: string, since?: string): Promise<PublicScriptResponse> {
+  const query = since ? `?since=${encodeURIComponent(since)}` : "";
+  const response = await fetch(`${api.defaults.baseURL}/public/scripts/${encodeURIComponent(token)}${query}`, {
+    credentials: "omit",
+    cache: "no-store",
+  });
+  const body = (await response.json().catch(() => null)) as { data?: PublicScriptResponse; error?: string } | null;
+  if (!response.ok || !body?.data) throw new PublicScriptError(body?.error || "Não foi possível carregar o roteiro.", response.status);
+  return body.data;
+}
+
+export function scriptLinkUrl(token: string) {
+  return `${window.location.origin}/r/${token}`;
+}

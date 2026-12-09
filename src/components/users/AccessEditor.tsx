@@ -8,7 +8,7 @@ export function roleDefaults(role: UserRole): Access {
   return Object.fromEntries(
     ALL_MODULE_KEYS.map((key) => {
       if (role === "admin") return [key, "all"];
-      const blocked = key === "configuracoes" || (role === "seller" && key === "financeiro");
+      const blocked = key === "configuracoes" || key === "planejamento" || (role === "seller" && key === "financeiro");
       // Módulos sem "dono" de registro são só liberado/bloqueado.
       return [key, blocked ? "none" : SCOPED_MODULES.includes(key) ? "own" : "all"];
     }),

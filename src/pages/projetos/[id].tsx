@@ -17,12 +17,18 @@ import { ContractChip, PipelineChip, ProgressBar, StatusChip } from "@/component
 import DemandImportModal from "@/components/projects/DemandImportModal";
 import SaveTemplateDialog from "@/components/projects/SaveTemplateDialog";
 import SelectedDemand from "@/components/projects/SelectedDemand";
+import FilesPanel from "@/components/projects/FilesPanel";
+import { MemberAccessButton, memberSections, withMemberSections } from "@/components/projects/MemberAccess";
+import CardSortSelect from "@/components/projects/CardSortSelect";
+import InlineTitle from "@/components/projects/InlineTitle";
+import TaskLabels, { TaskLabelFilter, TaskLabelManager } from "@/components/projects/TaskLabels";
+import RecordNotes from "@/components/notes/RecordNotes";
 import { StepsIndicator } from "@/components/tasks/TaskSteps";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiError } from "@/lib/errors";
-import { boardApi, type BoardStage } from "@/lib/projectBoard";
+import { boardApi, readCardSort, saveCardSort, sortCards, type BoardStage, type CardSort } from "@/lib/projectBoard";
 import {
   PROJECT_STATUSES,
   contractLabel,
@@ -51,6 +57,8 @@ function TaskCard({
   onSelect,
   onOpen,
   onRemove,
+  onRename,
+  onLabelsChange,
   onDragStart,
   onDragEnd,
 }: {
@@ -61,6 +69,10 @@ function TaskCard({
   onSelect: () => void;
   onOpen: () => void;
   onRemove: () => void;
+  /** Renomear clicando no nome (Enter salva, Esc cancela). */
+  onRename: (title: string) => Promise<unknown>;
+  /** Etiquetas salvas (atualiza a tela). */
+  onLabelsChange: (labelIds: string[]) => void;
   onDragStart: () => void;
   onDragEnd: () => void;
 }) {
@@ -102,7 +114,9 @@ function TaskCard({
         >
           {task.done ? <HiCheck className="h-3 w-3" /> : null}
         </button>
-        <p className={`min-w-0 flex-1 break-words text-[13px] font-semibold leading-snug ${task.done ? "text-charcoal/40 line-through" : "text-charcoal"}`}>{task.title}</p>
+        <p className={`min-w-0 flex-1 break-words text-[13px] font-semibold leading-snug ${task.done ? "text-charcoal/40 line-through" : "text-charcoal"}`}>
+          <InlineTitle value={task.title} onSave={onRename} onStart={onSelect} inputClassName="w-full text-[13px] font-semibold" />
+        </p>
         <button
           type="button"
           className="-mr-1 -mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-charcoal/35 opacity-0 transition hover:bg-burgundy/[0.08] hover:text-burgundy focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
@@ -125,6 +139,9 @@ function TaskCard({
         ) : null}
       </div>
       {task.steps?.length ? <StepsIndicator steps={task.steps} className="mt-1.5 pl-[28px]" /> : null}
+      {task.projectId ? (
+        <TaskLabels projectId={task.projectId} taskId={task._id} labels={task.labelIds} onChange={onLabelsChange} small className="mt-1.5 pl-[28px]" />
+      ) : null}
     </li>
   );
 }
@@ -142,7 +159,7 @@ interface ColumnAddOptions {
 
 /**
  * "+ Nova demanda" tracejado; vira campo ao clicar (Enter cria, Esc cancela).
- * "Usar modelo": parte de uma demanda salva como modelo (ou de outra deste projeto), copiando
+ * "Usar modelo": parte de uma demanda salva como modelo ("Salvar como modelo" na demanda), copiando
  * descrição, cartão e etapas da demanda; responsáveis só se marcar.
  */
 function ColumnAdd({ onAdd, templates }: { onAdd: (title: string, options: ColumnAddOptions) => Promise<void>; templates: TemplateOption[] }) {
@@ -446,6 +463,11 @@ export default function ProjectDetailPage() {
   const [dropPhase, setDropPhase] = useState<string | null>(null);
   // Pipeline: etapa do projeto no quadro de projetos.
   const [stageName, setStageName] = useState("");
+  // Ordem das demandas nas colunas (lembrada no navegador) e filtro por etiqueta.
+  const [demandSort, setDemandSort] = useState<CardSort>("manual");
+  const [labelFilter, setLabelFilter] = useState("");
+  const [labelsOpen, setLabelsOpen] = useState(false);
+  useEffect(() => setDemandSort(readCardSort("noma:projeto:demandas:ordem")), []);
 
   const projectId = project?._id || "";
   const boardStageId = project?.boardStageId || "";
@@ -579,11 +601,36 @@ export default function ProjectDetailPage() {
     void run(() => projectsApi.removeTask(project!._id, task._id), "Não foi possível excluir a demanda.");
   }
 
-  const orphanTasks = project.tasks.filter((task) => !task.phaseId || !project.phases.some((phase) => phase._id === task.phaseId));
+  /** Demandas que aparecem nas colunas: filtro por etiqueta e a ordem escolhida. */
+  const shownTasks = sortCards(
+    labelFilter ? project.tasks.filter((task) => task.labelIds?.includes(labelFilter)) : project.tasks,
+    demandSort,
+    (task) => ({ name: task.title, createdAt: task.createdAt, dueDate: task.dueDate }),
+  );
+  const usedLabelIds = new Set(project.tasks.flatMap((task) => task.labelIds || []));
+  const orphanTasks = shownTasks.filter((task) => !task.phaseId || !project.phases.some((phase) => phase._id === task.phaseId));
+
+  function patchTaskLocal(taskId: string, patch: Partial<ProjectTask>) {
+    setProject((current) => (current ? { ...current, tasks: current.tasks.map((item) => (item._id === taskId ? { ...item, ...patch } : item)) } : current));
+  }
+
+  /** Renomear a demanda clicando no nome (PATCH só do título). */
+  async function renameTask(task: ProjectTask, title: string) {
+    setNotice("");
+    try {
+      const saved = await projectsApi.updateTask(project!._id, task._id, { title });
+      patchTaskLocal(task._id, { title: saved.title });
+    } catch (err) {
+      setNotice(apiError(err, "Não foi possível renomear a demanda."));
+      throw err;
+    }
+  }
   const defaultOwner = user?._id || project.ownerId;
   const userById = new Map(users.map((item) => [item._id, item]));
   const hasTeamField = Array.isArray(project.memberIds);
   const memberIds = project.memberIds || [];
+  // O que quem está logado vê neste projeto (Equipe → "O que vê"); sem a informação, tudo.
+  const sections = project.access?.sections || ["financeiro", "documentos", "informacoes", "demandas", "atualizacoes"];
 
   const team: TeamPerson[] = [
     { id: project.ownerId, name: project.ownerName || "Responsável", avatar: project.ownerAvatar, role: "responsável" },
@@ -620,12 +667,13 @@ export default function ProjectDetailPage() {
     else setNotice("Este projeto já tem responsável e supervisão. Use “Editar” para ajustar a equipe.");
   }
 
-  // "Usar modelo": demandas salvas como modelo (qualquer projeto visível) e as deste projeto.
-  const templateIds = new Set(demandTemplates.map((item) => item._id));
-  const templateOptions: TemplateOption[] = [
-    ...demandTemplates.map((item) => ({ value: item._id, title: item.title, label: `${item.title} · modelo${item.projectName ? ` (${item.projectName})` : ""}` })),
-    ...project.tasks.filter((task) => !templateIds.has(task._id)).map((task) => ({ value: task._id, title: task.title, label: `${task.title} · deste projeto` })),
-  ];
+  // "Usar modelo": só as demandas salvas como modelo (qualquer projeto visível). As demandas
+  // criadas a partir delas não entram na lista (antes cada demanda nova aparecia como mais um modelo).
+  const templateOptions: TemplateOption[] = demandTemplates.map((item) => ({
+    value: item._id,
+    title: item.title,
+    label: `${item.title} · modelo${item.projectName ? ` (${item.projectName})` : ""}`,
+  }));
 
   function addPhase(name: string, weight: number) {
     return run(
@@ -733,11 +781,23 @@ export default function ProjectDetailPage() {
       </section>
 
       <section aria-label="Etapas do projeto" className="mb-6 border-t border-charcoal/[0.07] pt-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <TaskLabelFilter value={labelFilter} onChange={setLabelFilter} usedIds={usedLabelIds} onManage={() => setLabelsOpen(true)} />
+          <CardSortSelect
+            value={demandSort}
+            onChange={(next) => {
+              setDemandSort(next);
+              saveCardSort("noma:projeto:demandas:ordem", next);
+            }}
+          />
+        </div>
+        {labelFilter && !shownTasks.length ? <p className="mb-3 text-[12.5px] text-charcoal/55">Nenhuma demanda com essa etiqueta.</p> : null}
+        <TaskLabelManager open={labelsOpen} onClose={() => setLabelsOpen(false)} />
         <div className="-mx-3 snap-x snap-mandatory overflow-x-auto px-3 pb-3 sm:-mx-6 sm:snap-none sm:px-6 lg:-mx-7 lg:px-7">
           <div className="flex items-start gap-4">
             {columns.map(({ key, phase, index }) => {
               const item = phase ? project.progress.phases.find((entry) => entry.phaseId === phase._id) : undefined;
-              const tasks = phase ? project.tasks.filter((task) => task.phaseId === phase._id) : orphanTasks;
+              const tasks = phase ? shownTasks.filter((task) => task.phaseId === phase._id) : orphanTasks;
               const dragged = dragId ? project.tasks.find((task) => task._id === dragId) : undefined;
               const canDrop = Boolean(dragged) && (dragged!.phaseId || "") !== key && !(key === "" && !project.phases.some((entry) => entry._id === dragged!.phaseId));
               const over = canDrop && dropPhase === key;
@@ -805,6 +865,8 @@ export default function ProjectDetailPage() {
                         onSelect={() => selectTask(task._id)}
                         onOpen={() => openTask(task._id)}
                         onRemove={() => void removeTask(task)}
+                        onRename={(title) => renameTask(task, title)}
+                        onLabelsChange={(labelIds) => patchTaskLocal(task._id, { labelIds })}
                         onDragStart={() => setDragId(task._id)}
                         onDragEnd={() => {
                           setDragId("");
@@ -850,6 +912,7 @@ export default function ProjectDetailPage() {
         <SelectedDemand
           project={project}
           task={selectedTask}
+          showUpdates={sections.includes("atualizacoes")}
           onStepsChange={(steps) =>
             setProject((current) => (current ? { ...current, tasks: current.tasks.map((item) => (item._id === selectedTask._id ? { ...item, steps } : item)) } : current))
           }
@@ -868,6 +931,13 @@ export default function ProjectDetailPage() {
                 <p className="min-w-0 flex-1 truncate text-[13px] text-charcoal">
                   <span className="font-semibold">{person.name}</span> <span className="text-charcoal/50">· {person.role}</span>
                 </p>
+                {person.role === "equipe" && project.access?.canManage ? (
+                  <MemberAccessButton
+                    name={person.name}
+                    sections={memberSections(project.memberAccess, person.id)}
+                    onSave={(next) => update({ memberAccess: withMemberSections(project.memberAccess, person.id, next) })}
+                  />
+                ) : null}
                 {person.onRemove ? (
                   <button type="button" className="btn-ghost !h-7 !w-7" aria-label={`Remover ${person.name}`} onClick={person.onRemove}>
                     <HiOutlineXMark className="h-3.5 w-3.5" />
@@ -897,6 +967,7 @@ export default function ProjectDetailPage() {
           </p>
         </section>
 
+        {sections.includes("documentos") ? (
         <section className="card space-y-2.5 p-4 sm:p-5">
           <p className="label-caps mb-1">Documentos</p>
           <DocumentLink
@@ -924,7 +995,9 @@ export default function ProjectDetailPage() {
             onLink={(docId) => void update({ scriptId: docId })}
           />
         </section>
+        ) : null}
 
+        {sections.includes("informacoes") ? (
         <section className="card p-4 sm:p-5">
           <p className="label-caps mb-2">Anotações do projeto</p>
           <textarea
@@ -938,6 +1011,24 @@ export default function ProjectDetailPage() {
           />
           <p className="mt-1 text-[11px] text-charcoal/45">Salva ao sair do campo.</p>
         </section>
+        ) : null}
+      </div>
+
+      {sections.includes("documentos") ? (
+        <FilesPanel
+          className="card mt-4 p-4 sm:p-5"
+          files={project.files || []}
+          onChange={(files) => setProject((current) => (current ? { ...current, files } : current))}
+          api={{
+            add: (payload) => projectsApi.addFile(project._id, payload),
+            rename: (fileId, name) => projectsApi.renameFile(project._id, fileId, name),
+            remove: (fileId) => projectsApi.removeFile(project._id, fileId),
+          }}
+        />
+      ) : null}
+
+      <div className="mt-4">
+        <RecordNotes type="project" id={project._id} />
       </div>
 
       <DemandImportModal

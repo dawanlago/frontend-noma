@@ -14,6 +14,7 @@ import {
   HiOutlineArrowsRightLeft,
   HiOutlineChatBubbleLeftEllipsis,
   HiOutlineCheck,
+  HiOutlineChevronDown,
   HiOutlineDocumentDuplicate,
   HiOutlineEye,
   HiOutlineEyeSlash,
@@ -22,6 +23,8 @@ import {
   HiOutlineQueueList,
 } from "react-icons/hi2";
 import DailyUpdates from "@/components/projects/DailyUpdates";
+import InlineTitle from "@/components/projects/InlineTitle";
+import TaskLabels from "@/components/projects/TaskLabels";
 import { ContractChip, PipelineChip, ProgressBar, StatusChip } from "@/components/projects/ProjectBits";
 import SaveTemplateDialog from "@/components/projects/SaveTemplateDialog";
 import SelectedDemand from "@/components/projects/SelectedDemand";
@@ -100,6 +103,22 @@ function DemandsSection({ project, detail, error }: { project: Project; detail: 
 
   const selected = tasks.find((task) => task._id === taskId);
   const { tasksDone, tasksTotal, percent } = project.progress;
+  const [renameError, setRenameError] = useState("");
+
+  function patchTask(id: string, patch: Partial<ProjectDetail["tasks"][number]>) {
+    setTasks((current) => current.map((item) => (item._id === id ? { ...item, ...patch } : item)));
+  }
+
+  async function rename(id: string, title: string) {
+    setRenameError("");
+    try {
+      const saved = await projectsApi.updateTask(project._id, id, { title });
+      patchTask(id, { title: saved.title });
+    } catch (err) {
+      setRenameError(apiError(err, "Não foi possível renomear a demanda."));
+      throw err;
+    }
+  }
 
   return (
     <section aria-label="Demandas">
@@ -132,11 +151,9 @@ function DemandsSection({ project, detail, error }: { project: Project; detail: 
                   const active = task._id === taskId;
                   return (
                     <li key={task._id}>
-                      <button
-                        type="button"
-                        aria-expanded={active}
+                      <div
                         onClick={() => setTaskId(active ? "" : task._id)}
-                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition ${active ? "bg-charcoal/[0.08]" : "hover:bg-charcoal/[0.05]"}`}
+                        className={`flex w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2 text-left transition ${active ? "bg-charcoal/[0.08]" : "hover:bg-charcoal/[0.05]"}`}
                       >
                         <span
                           className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border ${task.done ? "border-sage bg-sage text-on-accent" : "border-charcoal/30"}`}
@@ -144,10 +161,32 @@ function DemandsSection({ project, detail, error }: { project: Project; detail: 
                         >
                           {task.done ? <HiCheck className="h-3 w-3" /> : null}
                         </span>
-                        <span className={`min-w-0 flex-1 truncate text-[13.5px] ${task.done ? "text-charcoal/50 line-through" : "text-charcoal"}`}>{task.title}</span>
+                        <span className={`min-w-0 flex-1 text-[13.5px] ${task.done ? "text-charcoal/50 line-through" : "text-charcoal"}`}>
+                          <InlineTitle value={task.title} onSave={(title) => rename(task._id, title)} className="break-words" inputClassName="w-full text-[13.5px]" />
+                        </span>
                         <StepsIndicator steps={task.steps} />
                         {task.dueDate ? <span className="shrink-0 text-[11.5px] text-charcoal/55">{formatDateOnly(task.dueDate)}</span> : null}
-                      </button>
+                        <button
+                          type="button"
+                          aria-expanded={active}
+                          aria-label={active ? `Fechar detalhes de ${task.title}` : `Ver detalhes de ${task.title}`}
+                          className="btn-ghost !h-6 !w-6 shrink-0"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setTaskId(active ? "" : task._id);
+                          }}
+                        >
+                          <HiOutlineChevronDown className={`h-3.5 w-3.5 transition ${active ? "rotate-180" : ""}`} />
+                        </button>
+                        <TaskLabels
+                          projectId={project._id}
+                          taskId={task._id}
+                          labels={task.labelIds}
+                          onChange={(labelIds) => patchTask(task._id, { labelIds })}
+                          small
+                          className="basis-full pl-[30px]"
+                        />
+                      </div>
                     </li>
                   );
                 })}
@@ -157,6 +196,7 @@ function DemandsSection({ project, detail, error }: { project: Project; detail: 
         </div>
       )}
 
+      {renameError ? <p className="mt-2 text-sm text-burgundy">{renameError}</p> : null}
       {detail && selected ? (
         <div className="mt-4">
           <SelectedDemand
@@ -164,6 +204,7 @@ function DemandsSection({ project, detail, error }: { project: Project; detail: 
             stacked
             project={{ ...detail, tasks }}
             task={selected}
+            showUpdates={detail.access ? detail.access.sections.includes("atualizacoes") : true}
             onStepsChange={(steps) => setTasks((current) => current.map((item) => (item._id === selected._id ? { ...item, steps } : item)))}
           />
         </div>

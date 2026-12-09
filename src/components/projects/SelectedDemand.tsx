@@ -1,4 +1,5 @@
 import Link from "next/link";
+import FileLink from "@/components/base/FileLink";
 import DailyUpdates from "@/components/projects/DailyUpdates";
 import TaskSteps from "@/components/tasks/TaskSteps";
 import TimerWidget from "@/components/time/TimerWidget";
@@ -13,9 +14,9 @@ export function MaybeLink({ value }: { value?: string }) {
   if (!value) return <span className="text-charcoal/35">—</span>;
   if (/^https?:\/\//i.test(value)) {
     return (
-      <a href={value} target="_blank" rel="noopener noreferrer" className="break-all text-tan hover:underline">
+      <FileLink href={value} className="break-all text-tan hover:underline">
         {value.replace(/^https?:\/\//i, "").slice(0, 60)}
-      </a>
+      </FileLink>
     );
   }
   return <span className="break-words">{value}</span>;
@@ -41,6 +42,7 @@ export default function SelectedDemand({
   task,
   onStepsChange,
   stacked = false,
+  showUpdates = true,
 }: {
   project: ProjectDetail;
   task: ProjectTask;
@@ -48,6 +50,8 @@ export default function SelectedDemand({
   stacked?: boolean;
   /** Etapas da demanda alteradas aqui (atualiza o indicador do cartão no quadro). */
   onStepsChange?: (steps: TaskStep[]) => void;
+  /** Seção "Atualizações" liberada para quem está vendo (Equipe → "O que vê"). */
+  showUpdates?: boolean;
 }) {
   const time = useDemandTime(task._id);
   const phase = project.phases.find((item) => item._id === task.phaseId);
@@ -126,10 +130,12 @@ export default function SelectedDemand({
           </Link>
         </div>
 
-        <div className={`min-w-0 ${stacked ? "sm:col-span-2" : ""}`}>
-          <p className="label-caps mb-3">Atualização do dia</p>
-          <DailyUpdates projectId={project._id} taskId={task._id} limit={3} />
-        </div>
+        {showUpdates ? (
+          <div className={`min-w-0 ${stacked ? "sm:col-span-2" : ""}`}>
+            <p className="label-caps mb-3">Atualização do dia</p>
+            <DailyUpdates projectId={project._id} taskId={task._id} limit={3} />
+          </div>
+        ) : null}
       </div>
     </section>
   );

@@ -6,6 +6,14 @@ import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
 import type { NotificationPrefs } from "@/types";
 
+/** Avisos no sino que cada pessoa liga/desliga (sem a chave = ligado). */
+const ACTIVITY: { key: "notesActivity" | "spaceChat" | "mentions" | "demandCompleted"; label: string; hint: string }[] = [
+  { key: "notesActivity", label: "Notas e pareceres dos espaços", hint: "Quando alguém publica uma nota ou parecer num espaço seu." },
+  { key: "spaceChat", label: "Conversa dos espaços", hint: "Novas mensagens na conversa (um aviso por espaço até você abrir)." },
+  { key: "mentions", label: "Menções", hint: "Quando alguém menciona você com @ numa nota ou na conversa." },
+  { key: "demandCompleted", label: "Demandas concluídas", hint: "Nos projetos que você acompanha (responsável, supervisão ou admin)." },
+];
+
 const OPTIONS = [
   { value: "0", label: "Não avisar" },
   { value: "15", label: "15 minutos antes" },
@@ -71,6 +79,16 @@ export default function NotificationPrefsDialog({ open, onClose }: { open: boole
               <span className="block text-xs text-charcoal/55">Além do sino no topo do sistema.</span>
             </span>
           </label>
+          <p className="label-caps -mb-1 mt-1">Avisos no sino</p>
+          {ACTIVITY.map((item) => (
+            <label key={item.key} className="flex items-start gap-2 text-sm text-charcoal">
+              <input type="checkbox" className="mt-0.5" checked={prefs[item.key] !== false} onChange={(e) => setPrefs({ ...prefs, [item.key]: e.target.checked })} />
+              <span>
+                <strong>{item.label}</strong>
+                <span className="block text-xs text-charcoal/55">{item.hint}</span>
+              </span>
+            </label>
+          ))}
           {error ? <p className="text-sm text-burgundy">{error}</p> : null}
         </div>
       ) : (

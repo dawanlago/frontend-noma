@@ -29,6 +29,7 @@ import {
 import { projectsApi } from "@/lib/projects";
 import { resources } from "@/lib/resources";
 import { uploadToCloudinary } from "@/lib/upload";
+import FileLink from "@/components/base/FileLink";
 import type { Note, NoteAttachment, NoteChecklistItem, NoteKind, NoteLeadMention, NoteLinks, NoteMention, NotePermission, NoteSpace } from "@/types";
 import { formatDateTime } from "@/utils/format";
 
@@ -972,9 +973,9 @@ export default function NotePage() {
                     <li key={`${item.name}-${index}`} className="flex items-center gap-2 rounded-xl bg-charcoal/[0.05] px-3 py-2 text-[13px]">
                       <HiOutlinePaperClip className="h-4 w-4 shrink-0 text-charcoal/40" />
                       {item.url ? (
-                        <a href={item.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-charcoal hover:text-tan hover:underline">
+                        <FileLink href={item.url} className="min-w-0 flex-1 truncate text-charcoal hover:text-tan hover:underline">
                           {item.name}
-                        </a>
+                        </FileLink>
                       ) : (
                         <span className="min-w-0 flex-1 truncate text-charcoal">{item.name}</span>
                       )}

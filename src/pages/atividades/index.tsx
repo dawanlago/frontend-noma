@@ -25,6 +25,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import { boardMove, type BoardColumn } from "@/lib/activityBoard";
+import { useOnCreated } from "@/lib/createdEvents";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
 import { tasksApi } from "@/lib/tasks";
@@ -298,6 +299,9 @@ export default function TasksPage() {
     });
   }
 
+  // Criada pelo "Criar" do topo com esta página aberta: entra na lista na hora.
+  useOnCreated<Task>("task", upsert);
+
   /** Quadro: soltar numa coluna conclui, reabre ou muda a data (ver boardMove). */
   async function move(task: Task, target: BoardColumn) {
     const payload = boardMove(task, target, today);
@@ -375,7 +379,6 @@ export default function TasksPage() {
 
       <FilterBar
         search={{ value: query, onChange: setQuery, placeholder: "Buscar atividade, negociação ou projeto" }}
-        count={view === "board" ? `${base.length} atividade${base.length === 1 ? "" : "s"}` : `${visible.length} atividade${visible.length === 1 ? "" : "s"}`}
         chips={chips}
       >
         <div className="seg shrink-0" role="tablist" aria-label="Visualização">

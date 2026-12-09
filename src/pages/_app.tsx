@@ -3,6 +3,7 @@ import type { AppProps } from "next/app";
 import AppLayout from "@/components/layout/AppLayout";
 import AuthGate from "@/components/auth/AuthGate";
 import DialogHost from "@/components/ui/DialogHost";
+import ToastHost from "@/components/ui/Toast";
 import { AppearanceProvider } from "@/contexts/AppearanceContext";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { WorkspaceProvider } from "@/contexts/WorkspaceContext";
@@ -42,6 +43,7 @@ export default function App({ Component, pageProps, router }: AppProps) {
             </WorkspaceModeProvider>
           </WorkspaceProvider>
           <DialogHost />
+          <ToastHost />
         </AuthProvider>
       </div>
     </AppearanceProvider>
