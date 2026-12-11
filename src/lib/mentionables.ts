@@ -47,7 +47,8 @@ function load(kind: MentionKind): Promise<Mentionable[]> {
             ? projectsApi.list()
             : resources.leads.list({ status: "open" })
   )
-    .then((items) => make(items as { _id: string; name?: string }[]))
+    // Pessoas: só usuários ativos do sistema (nunca contatos, clientes ou fornecedores).
+    .then((items) => make((items as { _id: string; name?: string; isActive?: boolean }[]).filter((item) => kind !== "user" || item.isActive !== false)))
     .catch(() => {
       cache.delete(kind);
       return [];

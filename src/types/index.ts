@@ -430,6 +430,15 @@ export interface TaskComment {
   at: string;
 }
 
+/** Registro de atividades da demanda (concluída, reaberta, pedido de alteração, mudança de etapa). */
+export interface TaskHistoryEntry {
+  kind: "done" | "reopened" | "change_request" | "phase";
+  text: string;
+  userId?: string;
+  userName: string;
+  at: string;
+}
+
 /** Etapa (checklist) de uma demanda. Marcar todas não conclui a demanda. */
 export interface TaskStep {
   _id: string;
@@ -500,6 +509,22 @@ export interface Task extends Owned {
   useStandardCard?: boolean;
   /** Etapas da demanda (checklist). */
   steps?: TaskStep[];
+  /** Demanda: entrou na ilha de edição (YYYY-MM-DD) e dificuldade (0 = sem nota, 1 a 5 estrelas). */
+  editStartDate?: string;
+  difficulty?: number;
+  /** Cliente em texto livre (vazio = cliente do projeto). */
+  clientName?: string;
+  /** Links fixos: vídeos para edição, roteiro, briefing e vídeo final. */
+  videosUrl?: string;
+  scriptUrl?: string;
+  briefingUrl?: string;
+  finalUrl?: string;
+  /** Pedido de alteração aberto (sai ao concluir) e registro de atividades da demanda. */
+  changeRequestOpen?: boolean;
+  changeRequestAt?: string;
+  history?: TaskHistoryEntry[];
+  /** Etiquetas (demandas de projeto). */
+  labelIds?: string[];
   /** Arquivos e links da demanda (só no detalhe/projeto). */
   files?: FileEntry[];
   /** Só na agenda: compromisso da pessoa em outra empresa (só leitura). */
@@ -515,7 +540,8 @@ export interface NoteGroup {
   order: number;
 }
 
-export type NoteKind = "nota" | "parecer";
+/** "documento" = página de documento (texto longo e/ou arquivo anexado). */
+export type NoteKind = "nota" | "parecer" | "documento";
 
 export interface NoteChecklistItem {
   _id?: string;
@@ -615,6 +641,26 @@ export interface NoteSpace {
   order: number;
   isMember: boolean;
   canManage: boolean;
+  /** Membros com papel "Só leitura" (os demais membros "Podem editar"). */
+  viewerIds?: string[];
+  /** Pessoas do espaço: administradores (fixos) e membros com o papel. */
+  people?: NoteSpacePerson[];
+  /** Convites por e-mail pendentes ("Convite enviado"). */
+  invites?: { _id: string; email: string; createdAt?: string }[];
+  /** Meu papel no espaço (null = fora dele). */
+  myRole?: NoteSpaceRole | null;
+  /** Posso criar/editar páginas, publicar no mural e escrever na conversa. */
+  canWrite?: boolean;
+}
+
+export type NoteSpaceRole = "admin" | "editor" | "viewer";
+
+export interface NoteSpacePerson {
+  _id: string;
+  name: string;
+  avatarUrl?: string;
+  email?: string;
+  role: NoteSpaceRole;
 }
 
 export interface Note {
@@ -818,6 +864,9 @@ export interface FinanceEntry extends Owned {
   installment?: { number: number; total: number };
   /** Liga as parcelas de uma mesma compra/venda parcelada. */
   installmentGroupId?: string;
+  /** Origem externa (ex.: "contaazul") e id do registro lá. */
+  externalSource?: string;
+  externalId?: string;
   /** Juros do parcelamento/financiamento (R$): somam no total. */
   interest?: number;
   /** Taxa do cartão (MDR/antecipação) em R$: descontada do total. */

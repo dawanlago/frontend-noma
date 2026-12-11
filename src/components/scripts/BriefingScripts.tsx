@@ -6,11 +6,14 @@ import type { BriefingData } from "@/lib/briefing/model";
 import { apiError } from "@/lib/errors";
 import { scriptsApi } from "@/lib/scripts/api";
 import { defaultData, titleOf } from "@/lib/scripts/model";
+import { HiOutlineEye } from "react-icons/hi2";
+import ScriptQuickView from "./ScriptQuickView";
 
 /** Roteiros vinculados a um briefing, com atalho para criar um novo já ligado a ele. */
 export default function BriefingScripts({ briefingId, briefing }: { briefingId: string; briefing: BriefingData }) {
   const router = useRouter();
-  const { data, isLoading } = useAsyncData(() => scriptsApi.list({ briefingId }), [briefingId]);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const { data, isLoading, reload } = useAsyncData(() => scriptsApi.list({ briefingId }), [briefingId]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -47,10 +50,16 @@ export default function BriefingScripts({ briefingId, briefing }: { briefingId: 
       ) : data?.length ? (
         <ul className="mt-2 space-y-1">
           {data.map((doc) => (
-            <li key={doc._id}>
-              <Link href={`/roteiros?id=${doc._id}`} className="block truncate rounded-lg px-2 py-1.5 text-sm text-charcoal/75 hover:bg-beige hover:text-charcoal">
+            <li key={doc._id} className="flex items-center gap-1">
+              <Link
+                href={`/roteiros?id=${doc._id}`}
+                className="min-w-0 flex-1 truncate rounded-lg px-2 py-1.5 text-sm text-charcoal/75 hover:bg-beige hover:text-charcoal"
+              >
                 {doc.title || "Sem título"}
               </Link>
+              <button type="button" className="btn-ghost !h-7 !w-7 shrink-0" aria-label={`Visualizar ${doc.title || "roteiro"}`} onClick={() => setPreviewId(doc._id)}>
+                <HiOutlineEye className="h-4 w-4" />
+              </button>
             </li>
           ))}
         </ul>
@@ -58,6 +67,7 @@ export default function BriefingScripts({ briefingId, briefing }: { briefingId: 
         <p className="mt-2 text-xs text-charcoal/50">Nenhum roteiro ainda.</p>
       )}
       {error ? <p className="mt-2 text-xs text-burgundy">{error}</p> : null}
+      <ScriptQuickView id={previewId} onClose={() => setPreviewId(null)} onSaved={() => void reload()} />
     </section>
   );
 }

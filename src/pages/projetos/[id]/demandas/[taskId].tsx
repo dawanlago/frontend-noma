@@ -5,6 +5,7 @@ import { useRouter } from "next/router";
 import { HiOutlineArrowTopRightOnSquare, HiOutlineChatBubbleLeftRight, HiOutlinePlus, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
 import DemandDocuments from "@/components/projects/DemandDocuments";
+import { DEMAND_TITLE_HINT, DifficultyStars } from "@/components/projects/DemandModal";
 import FilesPanel from "@/components/projects/FilesPanel";
 import TaskLabels from "@/components/projects/TaskLabels";
 import { confirmDialog } from "@/components/ui/DialogHost";
@@ -38,6 +39,13 @@ interface Draft {
   done: boolean;
   notes: string;
   useStandardCard: boolean;
+  clientName: string;
+  editStartDate: string;
+  difficulty: number;
+  videosUrl: string;
+  scriptUrl: string;
+  briefingUrl: string;
+  finalUrl: string;
 }
 
 function draftFrom(task: Task): Draft {
@@ -56,6 +64,13 @@ function draftFrom(task: Task): Draft {
     done: task.done,
     notes: task.notes || "",
     useStandardCard: task.useStandardCard !== false,
+    clientName: task.clientName || "",
+    editStartDate: task.editStartDate || "",
+    difficulty: task.difficulty || 0,
+    videosUrl: task.videosUrl || "",
+    scriptUrl: task.scriptUrl || "",
+    briefingUrl: task.briefingUrl || "",
+    finalUrl: task.finalUrl || "",
   };
 }
 
@@ -91,7 +106,9 @@ export default function DemandPage() {
   const router = useRouter();
   const projectId = typeof router.query.id === "string" ? router.query.id : "";
   const taskId = typeof router.query.taskId === "string" ? router.query.taskId : "";
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, seesAll } = useAuth();
+  // Data de criação: só para gestão e administração.
+  const manager = isAdmin || seesAll("projetos");
   const [project, setProject] = useState<ProjectWithTeam | null>(null);
   const [task, setTask] = useState<Task | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -301,12 +318,13 @@ export default function DemandPage() {
 
             <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Título">
-                <input className="input-search" value={draft.title} onChange={(event) => set("title", event.target.value)} />
+                <input className="input-search" value={draft.title} placeholder="PX.MÊS - Vídeo N - Cliente" onChange={(event) => set("title", event.target.value)} />
+                <span className="mt-1 block text-[11px] text-charcoal/40">{DEMAND_TITLE_HINT}</span>
               </Field>
               {draft.useStandardCard ? (
                 <>
                   <Field label="Cliente">
-                    <input className="input-search opacity-80" value={project.clientName || "Sem cliente"} readOnly title="Cliente do projeto (altere em Editar projeto)" />
+                    <input className="input-search" placeholder={project.clientName || "Cliente"} value={draft.clientName} onChange={(event) => set("clientName", event.target.value)} />
                   </Field>
                   <Field label="Tipo de entrega">
                     <input className="input-search" placeholder="Reels, vídeo institucional, carrossel…" value={draft.deliveryType} onChange={(event) => set("deliveryType", event.target.value)} />
@@ -314,15 +332,31 @@ export default function DemandPage() {
                   <Field label="Formato e duração">
                     <input className="input-search" placeholder="9:16 · 30s" value={draft.format} onChange={(event) => set("format", event.target.value)} />
                   </Field>
+                  <Field label="Entrou na ilha de edição">
+                    <DateInput className="input-search" value={draft.editStartDate} onChange={(value) => set("editStartDate", value)} />
+                  </Field>
                   <Field label="Prazo de entrega">
                     <DateInput className="input-search" value={draft.dueDate} onChange={(value) => set("dueDate", value)} />
                   </Field>
-                  <Field label="Materiais (link)">
-                    <input className="input-search" placeholder="Link do Drive" value={draft.materialsUrl} onChange={(event) => set("materialsUrl", event.target.value)} />
+                  <Field label="Vídeos para edição (link)">
+                    <input className="input-search" placeholder="Link do Drive" value={draft.videosUrl} onChange={(event) => set("videosUrl", event.target.value)} />
                   </Field>
-                  <Field label="Link">
+                  <Field label="Roteiro (link)">
+                    <input className="input-search" placeholder="Link do roteiro" value={draft.scriptUrl} onChange={(event) => set("scriptUrl", event.target.value)} />
+                  </Field>
+                  <Field label="Briefing (link)">
+                    <input className="input-search" placeholder="Link do briefing" value={draft.briefingUrl} onChange={(event) => set("briefingUrl", event.target.value)} />
+                  </Field>
+                  <Field label="Vídeo final (link)">
+                    <input className="input-search" placeholder="Link da entrega final" value={draft.finalUrl} onChange={(event) => set("finalUrl", event.target.value)} />
+                  </Field>
+                  <Field label="Referências (link)">
                     <input className="input-search" placeholder="Referências" value={draft.referenceUrl} onChange={(event) => set("referenceUrl", event.target.value)} />
                   </Field>
+                  <div>
+                    <span className="mb-1.5 block text-[12px] text-charcoal/55">Dificuldade</span>
+                    <DifficultyStars value={draft.difficulty} onChange={(value) => set("difficulty", value)} />
+                  </div>
                 </>
               ) : (
                 <Field label="Prazo de entrega">
@@ -541,10 +575,12 @@ export default function DemandPage() {
                   ) : null}
                 </li>
               ))}
-              <li className="text-xs text-charcoal/45">
-                Criada em {formatDateTime(task.createdAt)}
-                {task.done && task.doneAt ? ` · concluída em ${formatDateTime(task.doneAt)}` : ""}
-              </li>
+              {manager || (task.done && task.doneAt) ? (
+                <li className="text-xs text-charcoal/45">
+                  {manager ? `Criada em ${formatDateTime(task.createdAt)}` : ""}
+                  {task.done && task.doneAt ? `${manager ? " · c" : "C"}oncluída em ${formatDateTime(task.doneAt)}` : ""}
+                </li>
+              ) : null}
             </ul>
           </section>
         </div>

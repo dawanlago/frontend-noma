@@ -300,6 +300,8 @@ export default function NewCardPage() {
       memberIds: form.memberIds,
       phases,
       ...(leadId ? { leadId } : {}),
+      // "Adicionar cartão" numa coluna do quadro: o cartão nasce nessa etapa.
+      ...(typeof router.query.etapa === "string" && router.query.etapa ? { stageId: router.query.etapa } : {}),
       // Só quando pedido (e nunca ao usar um modelo salvo).
       ...(saveTemplate && !selectedTemplate ? { saveAsTemplate: { name: templateName.trim() || form.name.trim() } } : {}),
     };

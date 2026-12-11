@@ -1,7 +1,7 @@
 import Head from "next/head";
 import Link from "next/link";
 import { useState } from "react";
-import { HiOutlineSquares2X2, HiOutlineUser } from "react-icons/hi2";
+import { HiOutlineBanknotes, HiOutlineFlag, HiOutlineSquares2X2, HiOutlineUser } from "react-icons/hi2";
 import DailyNotesWidget from "@/components/notes/DailyNotesWidget";
 import TimerWidget from "@/components/time/TimerWidget";
 import { FinanceCard, PipelineCard } from "@/components/hub/CommercialCards";
@@ -23,12 +23,14 @@ import { resources } from "@/lib/resources";
 
 const isCommercialEvent = (event: ActivityEvent) => event.module === "CRM";
 const isProductionEvent = (event: ActivityEvent) => event.module !== "CRM";
+const isAnyEvent = () => true;
 
 /*
  * Painel (hub). Três colunas no computador que terminam juntas (o último bloco flexível de cada coluna
  * estica); no celular uma coluna na ordem timer → atalhos → linha do tempo → atividade da equipe → notas → vendas
  * (as colunas viram `display: contents` e cada bloco recebe `order`).
- * Produção | Comercial é o modo global do topo (useWorkspaceMode); no celular o mesmo seletor aparece aqui.
+ * Comercial | Operacional | Gestão é o modo global do topo (useWorkspaceMode); no celular o mesmo seletor aparece aqui.
+ * Gestão reaproveita os cartões do Comercial (financeiro e funil) e atalhos para Financeiro e Planejamento.
  */
 const COLUMN = "contents xl:flex xl:min-w-0 xl:flex-col xl:gap-4";
 /** Bloco que estica até o fim da coluna no computador. */
@@ -54,6 +56,9 @@ export default function HomePage() {
   const openLeads = data?.crm?.openCount ?? 0;
   const activeProjects = projects?.length ?? 0;
   const commercial = tab === "comercial";
+  const management = tab === "gestao";
+  const canFinance = can("financeiro");
+  const canPlanning = can("planejamento");
 
   const crmTile = canCrm ? (
     <EntryTile rowOnDesktop href="/crm" icon={<HiOutlineUser className="h-5 w-5" />} title="Entrada no CRM" hint={`${openLeads} ${openLeads === 1 ? "lead ativo" : "leads ativos"}`} />
@@ -95,18 +100,18 @@ export default function HomePage() {
         <title>Início | Noma</title>
       </Head>
 
-      {/* Produção | Comercial fica só no topo no computador; no celular o mesmo seletor aparece aqui. */}
+      {/* Comercial | Operacional | Gestão fica só no topo no computador; no celular o mesmo seletor aparece aqui. */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         {personal ? (
           <h1 className="text-[24px] font-semibold tracking-tight text-charcoal sm:text-[28px]">Início</h1>
         ) : (
           <>
-            <h1 className="sr-only">{tab === "comercial" ? "Início: Comercial" : "Início: Produção"}</h1>
+            <h1 className="sr-only">{`Início: ${commercial ? "Comercial" : management ? "Gestão" : "Operacional"}`}</h1>
             <WorkspaceSwitch className="md:hidden" />
           </>
         )}
         <div className="ml-auto flex min-w-0 items-center gap-2 max-sm:w-full">
-          {commercial ? <HideValuesToggle /> : null}
+          {commercial || management ? <HideValuesToggle /> : null}
           <OwnerFilter value={ownerId} onChange={setOwnerId} />
         </div>
       </div>
@@ -127,7 +132,26 @@ export default function HomePage() {
 
         {/* Centro */}
         <div className={COLUMN}>
-          {commercial ? (
+          {management ? (
+            <>
+              {data?.finance ? (
+                <div className="max-xl:order-1">
+                  <FinanceCard finance={data.finance} />
+                </div>
+              ) : null}
+              {canFinance || canPlanning ? (
+                <div className={`grid gap-4 max-xl:order-2 xl:gap-3 ${canFinance && canPlanning ? "grid-cols-2" : "grid-cols-1"}`}>
+                  {canFinance ? (
+                    <EntryTile href="/financeiro" icon={<HiOutlineBanknotes className="h-5 w-5" />} title="Financeiro" hint="Entradas, despesas e fluxo de caixa" />
+                  ) : null}
+                  {canPlanning ? (
+                    <EntryTile href="/planejamento" accent icon={<HiOutlineFlag className="h-5 w-5" />} title="Planejamento" hint="Metas e resumo do ano" />
+                  ) : null}
+                </div>
+              ) : null}
+              {canCrm ? <SalesCard series={data?.salesSeries} fill className="max-xl:order-6 xl:flex-1" /> : null}
+            </>
+          ) : commercial ? (
             <>
               {canCrm ? <SalesCard series={data?.salesSeries} fill className="max-xl:order-1 xl:flex-1" /> : null}
               {canCrm ? (
@@ -154,7 +178,7 @@ export default function HomePage() {
         {/* Coluna da direita: equipe e notas */}
         <div className={COLUMN}>
           <div className="max-xl:order-4">
-            <TeamActivityCard key={tab} filter={commercial ? isCommercialEvent : isProductionEvent} />
+            <TeamActivityCard key={tab} filter={commercial ? isCommercialEvent : management ? isAnyEvent : isProductionEvent} />
           </div>
           {notes}
         </div>

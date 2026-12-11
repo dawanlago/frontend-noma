@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { HiOutlinePaperAirplane, HiOutlineTrash } from "react-icons/hi2";
+import { LuBold, LuCode, LuHeading, LuItalic, LuLink, LuList, LuListOrdered } from "react-icons/lu";
 import EntityAvatar from "@/components/base/Avatar";
-import MentionText from "@/components/notes/MentionText";
+import ChatMarkdown from "@/components/spaces/ChatMarkdown";
 import MentionTextarea from "@/components/notes/MentionTextarea";
 import { apiError } from "@/lib/errors";
-import { withMentionLinks, type Mentionable } from "@/lib/mentionables";
+import { playNotificationSound } from "@/lib/notificationSound";
+import { withMentionLinks, type MentionKind, type Mentionable } from "@/lib/mentionables";
 import { resources } from "@/lib/resources";
 import type { SpaceMessage } from "@/types";
 
@@ -17,6 +19,54 @@ import type { SpaceMessage } from "@/types";
  */
 
 const POLL_MS = 10_000;
+
+/** Na conversa, "@" sugere só usuários do sistema (nunca clientes ou fornecedores). */
+const CHAT_MENTION_KINDS: MentionKind[] = ["user"];
+
+type Format = "bold" | "italic" | "code" | "heading" | "list" | "ordered" | "link";
+
+/** Aplica um estilo Markdown na seleção do campo (ou insere o marcador no cursor). */
+export function applyFormat(value: string, start: number, end: number, format: Format): { value: string; start: number; end: number } {
+  const selected = value.slice(start, end);
+  const wrap = (left: string, right = left, placeholder = "texto") => {
+    const inner = selected || placeholder;
+    const next = value.slice(0, start) + left + inner + right + value.slice(end);
+    return { value: next, start: start + left.length, end: start + left.length + inner.length };
+  };
+  if (format === "bold") return wrap("**");
+  if (format === "italic") return wrap("_");
+  if (format === "code") return wrap("`", "`", "código");
+  if (format === "link") {
+    const inner = selected || "texto";
+    const next = `${value.slice(0, start)}[${inner}](https://)${value.slice(end)}`;
+    const urlStart = start + inner.length + 3;
+    return { value: next, start: urlStart, end: urlStart + 8 };
+  }
+  // Marcadores de linha: em cada linha da seleção.
+  const lineStart = value.lastIndexOf("\n", start - 1) + 1;
+  const lineEndIndex = value.indexOf("\n", end);
+  const lineEnd = lineEndIndex === -1 ? value.length : lineEndIndex;
+  const lines = value.slice(lineStart, lineEnd).split("\n");
+  const strip = (line: string) => line.replace(/^(#{1,3}\s+|\s*[-*]\s+|\s*\d+[.)]\s+)/, "");
+  const marked = lines.map((line, index) => {
+    const bare = strip(line);
+    if (format === "heading") return line.startsWith("# ") ? bare : `# ${bare}`;
+    if (format === "list") return /^\s*[-*]\s+/.test(line) ? bare : `- ${bare}`;
+    return /^\s*\d+[.)]\s+/.test(line) ? bare : `${index + 1}. ${bare}`;
+  });
+  const block = marked.join("\n");
+  return { value: value.slice(0, lineStart) + block + value.slice(lineEnd), start: lineStart + block.length, end: lineStart + block.length };
+}
+
+const FORMAT_BUTTONS: { format: Format; label: string; icon: JSX.Element; shortcut?: string }[] = [
+  { format: "bold", label: "Negrito", icon: <LuBold />, shortcut: "B" },
+  { format: "italic", label: "Itálico", icon: <LuItalic />, shortcut: "I" },
+  { format: "heading", label: "Título", icon: <LuHeading /> },
+  { format: "list", label: "Lista", icon: <LuList /> },
+  { format: "ordered", label: "Lista numerada", icon: <LuListOrdered /> },
+  { format: "code", label: "Código", icon: <LuCode />, shortcut: "E" },
+  { format: "link", label: "Link", icon: <LuLink />, shortcut: "K" },
+];
 
 function timeLabel(iso: string) {
   const date = new Date(iso);
@@ -33,9 +83,12 @@ interface Props {
   isAdmin?: boolean;
   /** Altura cheia do contêiner (drawer); sem isso, altura fixa confortável. */
   fill?: boolean;
+  /** "Só leitura" no espaço: lê a conversa, mas não escreve. */
+  readOnly?: boolean;
 }
 
-export default function SpaceChat({ spaceId, spaceName, currentUserId, isAdmin, fill }: Props) {
+export default function SpaceChat({ spaceId, spaceName, currentUserId, isAdmin, fill, readOnly }: Props) {
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [messages, setMessages] = useState<SpaceMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasOlder, setHasOlder] = useState(false);
@@ -92,12 +145,14 @@ export default function SpaceChat({ spaceId, spaceName, currentUserId, isAdmin, 
             return after ? [...current, ...fresh] : fresh;
           });
           latest.current = list[list.length - 1].createdAt;
+          // Mensagem nova de outra pessoa (depois da carga inicial): toca o aviso.
+          if (after && list.some((item) => item.kind === "message" && item.authorId !== currentUserId)) playNotificationSound();
           if (stickToBottom.current) scrollToEnd();
         })
         .catch(() => undefined);
     }, POLL_MS);
     return () => window.clearInterval(timer);
-  }, [spaceId, scrollToEnd]);
+  }, [spaceId, scrollToEnd, currentUserId]);
 
   async function loadOlder() {
     const first = messages[0];
@@ -130,6 +185,19 @@ export default function SpaceChat({ spaceId, spaceName, currentUserId, isAdmin, 
     } finally {
       setSending(false);
     }
+  }
+
+  function format(kind: Format) {
+    const el = inputRef.current;
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? text.length;
+    const next = applyFormat(text, start, end, kind);
+    setText(next.value);
+    window.requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(next.start, next.end);
+    });
   }
 
   async function removeMessage(message: SpaceMessage) {
@@ -196,7 +264,7 @@ export default function SpaceChat({ spaceId, spaceName, currentUserId, isAdmin, 
                 ) : null}
                 <div className={`min-w-0 max-w-[82%] rounded-2xl px-3 py-2 text-[13.5px] leading-snug ${mine ? "rounded-br-md bg-tan/15 text-charcoal" : "rounded-bl-md bg-charcoal/[0.05] text-charcoal"}`}>
                   {!mine && !grouped ? <p className="mb-0.5 text-[11.5px] font-semibold text-charcoal/60">{message.authorName || "—"}</p> : null}
-                  <MentionText text={message.text} />
+                  <ChatMarkdown text={message.text} />
                   <p className="mt-0.5 text-right text-[10.5px] text-charcoal/40">{timeLabel(message.createdAt)}</p>
                 </div>
                 {mine || isAdmin ? (
@@ -215,27 +283,58 @@ export default function SpaceChat({ spaceId, spaceName, currentUserId, isAdmin, 
         )}
       </div>
       {error ? <p className="mt-2 text-[12px] text-burgundy">{error}</p> : null}
-      <div className="mt-3 flex items-end gap-2">
-        <div className="min-w-0 flex-1">
-          <MentionTextarea
-            value={text}
-            onChange={setText}
-            picked={picked}
-            onPick={setPicked}
-            enterToSubmit
-            dropUp
-            onSubmit={() => void send()}
-            rows={1}
-            className="input-search max-h-32 min-h-[42px] resize-none rounded-2xl py-2.5"
-            placeholder="Mensagem · @ menciona"
-            aria-label="Mensagem da conversa"
-          />
-        </div>
-        <button type="button" className="btn-primary h-[42px] w-[42px] shrink-0 justify-center rounded-full !p-0" aria-label="Enviar mensagem" disabled={!text.trim() || sending} onClick={() => void send()}>
-          <HiOutlinePaperAirplane className="h-4 w-4" />
-        </button>
-      </div>
-      <p className="mt-1 text-[11px] text-charcoal/40">Enter envia · Shift+Enter quebra linha</p>
+      {readOnly ? (
+        <p className="mt-3 rounded-2xl bg-charcoal/[0.04] px-4 py-3 text-center text-[12.5px] text-charcoal/55">Você tem acesso só de leitura neste espaço: pode ler a conversa, mas não escrever.</p>
+      ) : (
+        <>
+          <div className="mt-3 flex items-center gap-0.5 overflow-x-auto" role="toolbar" aria-label="Formatação da mensagem">
+            {FORMAT_BUTTONS.map((item) => (
+              <button
+                key={item.format}
+                type="button"
+                className="shrink-0 rounded-md p-1.5 text-[14px] text-charcoal/45 transition hover:bg-charcoal/[0.06] hover:text-charcoal"
+                aria-label={item.label}
+                title={item.shortcut ? `${item.label} (Ctrl/⌘+${item.shortcut})` : item.label}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => format(item.format)}
+              >
+                {item.icon}
+              </button>
+            ))}
+          </div>
+          <div className="mt-1 flex items-end gap-2">
+            <div className="min-w-0 flex-1">
+              <MentionTextarea
+                ref={inputRef}
+                value={text}
+                onChange={setText}
+                picked={picked}
+                onPick={setPicked}
+                kinds={CHAT_MENTION_KINDS}
+                enterToSubmit
+                dropUp
+                onSubmit={() => void send()}
+                onKeyDown={(event) => {
+                  if (!(event.metaKey || event.ctrlKey)) return;
+                  const shortcut = FORMAT_BUTTONS.find((item) => item.shortcut && item.shortcut.toLowerCase() === event.key.toLowerCase());
+                  if (shortcut) {
+                    event.preventDefault();
+                    format(shortcut.format);
+                  }
+                }}
+                rows={1}
+                className="input-search max-h-40 min-h-[42px] resize-none rounded-2xl py-2.5"
+                placeholder="Mensagem · @ menciona alguém da equipe"
+                aria-label="Mensagem da conversa"
+              />
+            </div>
+            <button type="button" className="btn-primary h-[42px] w-[42px] shrink-0 justify-center rounded-full !p-0" aria-label="Enviar mensagem" disabled={!text.trim() || sending} onClick={() => void send()}>
+              <HiOutlinePaperAirplane className="h-4 w-4" />
+            </button>
+          </div>
+          <p className="mt-1 text-[11px] text-charcoal/40">Enter envia · Shift+Enter quebra linha · # título, **negrito**, _itálico_, - lista, 1. lista, `código`</p>
+        </>
+      )}
     </div>
   );
 }

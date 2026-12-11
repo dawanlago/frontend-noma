@@ -1,6 +1,15 @@
 import { useMemo, useState } from "react";
 import Head from "next/head";
-import { HiOutlineBuildingOffice2, HiOutlineFolder, HiOutlineLink, HiOutlineRectangleStack, HiOutlineUser } from "react-icons/hi2";
+import {
+  HiOutlineAdjustmentsHorizontal,
+  HiOutlineBuildingOffice2,
+  HiOutlineEye,
+  HiOutlineFolder,
+  HiOutlineLink,
+  HiOutlineMagnifyingGlass,
+  HiOutlineRectangleStack,
+  HiOutlineUser,
+} from "react-icons/hi2";
 import OwnerFilter from "@/components/tools/OwnerFilter";
 import PageHeader from "@/components/ui/PageHeader";
 import Select from "@/components/ui/Select";
@@ -12,6 +21,7 @@ import { scriptsApi, type ScriptListItem } from "@/lib/scripts/api";
 import { defaultData, titleOf } from "@/lib/scripts/model";
 import { formatDateTime } from "@/utils/format";
 import BulkExportScriptsModal from "./BulkExportScriptsModal";
+import ScriptQuickView from "./ScriptQuickView";
 
 const NONE = "__none__";
 
@@ -43,6 +53,8 @@ export default function ScriptList({ onOpen }: { onOpen: (id: string) => void })
   const [projectFilter, setProjectFilter] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [exportOpen, setExportOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [actionError, setActionError] = useState("");
   const { data, isLoading, error, reload } = useAsyncData(() => scriptsApi.list({ ownerId }), [ownerId]);
@@ -89,6 +101,7 @@ export default function ScriptList({ onOpen }: { onOpen: (id: string) => void })
   const allSelected = visible.length > 0 && selectedVisible.length === visible.length;
   const someSelected = selectedVisible.length > 0 && !allSelected;
   const filtered = Boolean(search || clientFilter || projectFilter);
+  const activeFilters = [clientFilter, projectFilter, ownerId].filter(Boolean).length;
 
   function toggle(id: string) {
     setSelected((current) => {
@@ -163,18 +176,60 @@ export default function ScriptList({ onOpen }: { onOpen: (id: string) => void })
         }
       />
 
-      <div className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
-        <input
-          className="input-search"
-          type="search"
-          value={search}
-          placeholder="Buscar por título, cliente, projeto…"
-          aria-label="Buscar roteiros"
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <Select value={clientFilter} onChange={setClientFilter} options={clientOptions} placeholder="Todos os clientes" />
-        <Select value={projectFilter} onChange={setProjectFilter} options={projectOptions} placeholder="Todos os projetos" />
-        <OwnerFilter value={ownerId} onChange={setOwnerId} />
+      {/*
+        Busca cresce e ocupa a sobra; filtros com largura fixa à direita (desktop), lado a lado (tablet)
+        ou recolhidos em "Filtros" (celular). Mesma largura do cartão da lista.
+      */}
+      <div className="mb-4 flex flex-col gap-2 lg:flex-row lg:items-center">
+        <div className="flex min-w-0 gap-2 lg:flex-1">
+          <div className="relative min-w-0 flex-1">
+            <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal/40" aria-hidden />
+            <input
+              className="input-search !pl-9"
+              type="search"
+              value={search}
+              placeholder="Buscar por título, cliente, projeto…"
+              aria-label="Buscar roteiros"
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </div>
+          <button
+            type="button"
+            className="btn-secondary relative shrink-0 !px-3 sm:hidden"
+            aria-expanded={filtersOpen}
+            aria-controls="roteiros-filtros"
+            onClick={() => setFiltersOpen((value) => !value)}
+          >
+            <HiOutlineAdjustmentsHorizontal className="h-4 w-4" />
+            Filtros
+            {activeFilters ? <span className="chip !px-1.5 !py-0 bg-tan text-on-accent">{activeFilters}</span> : null}
+          </button>
+        </div>
+        <div
+          id="roteiros-filtros"
+          className={`${filtersOpen ? "flex" : "hidden"} flex-col gap-2 sm:flex sm:flex-row sm:[&>*]:min-w-0 sm:[&>*]:flex-1 lg:[&>*]:w-52 lg:[&>*]:flex-none`}
+        >
+          <div>
+            <Select value={clientFilter} onChange={setClientFilter} options={clientOptions} placeholder="Todos os clientes" />
+          </div>
+          <div>
+            <Select value={projectFilter} onChange={setProjectFilter} options={projectOptions} placeholder="Todos os projetos" />
+          </div>
+          <OwnerFilter value={ownerId} onChange={setOwnerId} />
+        </div>
+        {activeFilters ? (
+          <button
+            type="button"
+            className="self-start text-xs font-semibold text-charcoal/55 hover:text-charcoal lg:self-center"
+            onClick={() => {
+              setClientFilter("");
+              setProjectFilter("");
+              setOwnerId("");
+            }}
+          >
+            Limpar filtros
+          </button>
+        ) : null}
       </div>
       {error || actionError ? <p className="mb-4 text-sm text-burgundy">{actionError || error}</p> : null}
 
@@ -231,7 +286,12 @@ export default function ScriptList({ onOpen }: { onOpen: (id: string) => void })
                   />
                   <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <button type="button" className="max-w-full truncate text-left font-medium text-charcoal hover:text-tan" onClick={() => onOpen(doc._id)}>
+                      <button
+                        type="button"
+                        className="max-w-full truncate text-left font-medium text-charcoal hover:text-tan"
+                        title="Visualização rápida"
+                        onClick={() => setPreviewId(doc._id)}
+                      >
                         {doc.title || "Sem título"}
                       </button>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -286,6 +346,10 @@ export default function ScriptList({ onOpen }: { onOpen: (id: string) => void })
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                      <button type="button" className="btn-secondary !py-1.5" onClick={() => setPreviewId(doc._id)} aria-label={`Visualizar ${doc.title || "roteiro"}`}>
+                        <HiOutlineEye className="h-4 w-4" />
+                        Visualizar
+                      </button>
                       <button type="button" className="btn-secondary !py-1.5" onClick={() => onOpen(doc._id)}>
                         Continuar editando
                       </button>
@@ -304,6 +368,7 @@ export default function ScriptList({ onOpen }: { onOpen: (id: string) => void })
         )}
       </section>
       <BulkExportScriptsModal open={exportOpen} items={selectedVisible} onClose={() => setExportOpen(false)} />
+      <ScriptQuickView id={previewId} onClose={() => setPreviewId(null)} onOpenFull={onOpen} onSaved={() => void reload()} />
     </>
   );
 }

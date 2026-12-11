@@ -87,8 +87,71 @@ export type CardPayload = Omit<ProjectPayload, "phases"> & {
   deliveryType?: string;
   format?: string;
   leadId?: string;
+  /** Etapa (coluna) onde o cartão nasce; sem ela, a primeira. */
+  stageId?: string;
   saveAsTemplate?: { name: string; summary?: string };
 };
+
+/** Último projeto aberto (localStorage): "Página do projeto" na barra do quadro leva até ele. */
+export const LAST_PROJECT_KEY = "noma:projetos:ultimo";
+
+/** Resposta do servidor ao mover um cartão. */
+export interface MovedCard {
+  _id: string;
+  boardStageId: string;
+  status: ProjectStatus;
+  position?: number;
+  deliveredAt?: string;
+  completedAt?: string;
+  archivedAt?: string;
+}
+
+export type OverviewColumn = "prazo" | "andamento" | "alteracao" | "entregues";
+
+/** Demanda na visão geral (GET /projects/demands/overview). */
+export interface OverviewDemand {
+  _id: string;
+  title: string;
+  projectId: string;
+  projectName: string;
+  clientName: string;
+  phaseName: string;
+  ownerId: string;
+  ownerName: string;
+  ownerAvatar: string;
+  assignees: { _id: string; name: string; avatarUrl: string }[];
+  dueDate: string;
+  done: boolean;
+  doneAt?: string;
+  labelIds: string[];
+  stars: number;
+  rounds: number;
+  late: boolean;
+  column: OverviewColumn;
+}
+
+export interface OverviewMeta {
+  today: string;
+  weekEnd: string;
+  labels: { _id: string; name: string; color: string }[];
+}
+
+/** "2026-12": mês de entrega do cartão (agrupa a etapa final). */
+export function deliveryMonth(project: Pick<Project, "deliveredAt" | "completedAt" | "updatedAt">) {
+  const value = project.deliveredAt || project.completedAt || project.updatedAt;
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit" }).format(date).slice(0, 7);
+}
+
+/** "Dezembro 2026". */
+export function monthLabel(month: string) {
+  const match = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!match) return "Sem data";
+  const name = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 15)).toLocaleDateString("pt-BR", { month: "long", timeZone: "UTC" });
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${match[1]}`;
+}
 
 /** Status depois de mover (o servidor decide; usado para atualizar a tela na hora). */
 export function statusAfterMove(status: ProjectStatus, target: BoardStage, stages: BoardStage[]): ProjectStatus {
@@ -103,8 +166,18 @@ export const boardApi = {
   saveStages: async (stages: Partial<BoardStage>[]) =>
     (await api.put<{ data: { stages: BoardStage[] } }>("/projects/board", { stages })).data.data.stages,
   stats: async () => (await api.get<{ data: BoardStats }>("/projects/board/stats")).data.data,
-  move: async (projectId: string, stageId: string) =>
-    (await api.post<{ data: { _id: string; boardStageId: string; status: ProjectStatus } }>(`/projects/${projectId}/move`, { stageId })).data.data,
+  /** Muda de etapa (atômico no servidor); `orderedIds` = ordem manual da coluna de destino. */
+  move: async (projectId: string, stageId: string, orderedIds?: string[]) =>
+    (await api.post<{ data: MovedCard }>(`/projects/${projectId}/move`, { stageId, orderedIds })).data.data,
+  /** Ordem manual dos cartões de uma coluna (posição = índice). */
+  order: async (ids: string[]) => {
+    await api.post("/projects/board/order", { ids });
+  },
+  /** Arquiva (ou desarquiva) cartões da etapa final. */
+  archive: async (ids: string[], archived = true) =>
+    (await api.post<{ data: { ids: string[]; archived: boolean } }>("/projects/board/archive", { ids, archived })).data.data,
+  /** Visão geral: demandas de todos os projetos. */
+  overview: async () => (await api.get<{ data: OverviewDemand[]; meta: OverviewMeta }>("/projects/demands/overview")).data,
   createCard: async (payload: CardPayload) =>
     (await api.post<{ data: ProjectDetail; template: CardTemplate | null }>("/projects/cards", payload)).data,
   templates: async () => (await api.get<{ data: CardTemplate[] }>("/project-card-templates")).data.data,
@@ -132,7 +205,7 @@ export const boardApi = {
 export type CardSort = "manual" | "created" | "deadline" | "alpha";
 
 export const CARD_SORTS: { value: CardSort; label: string }[] = [
-  { value: "manual", label: "Padrão" },
+  { value: "manual", label: "Manual" },
   { value: "created", label: "Data de criação" },
   { value: "deadline", label: "Prazo de entrega" },
   { value: "alpha", label: "Ordem alfabética" },
@@ -146,12 +219,17 @@ export function isCardSort(value: unknown): value is CardSort {
  * Ordena sem mudar a ordem original nos empates. "manual" mantém a ordem que veio do servidor;
  * criação = mais recentes primeiro; prazo = mais perto primeiro (sem prazo no fim); alfabética A→Z.
  */
-export function sortCards<T>(items: T[], sort: CardSort, get: (item: T) => { name: string; createdAt?: string; dueDate?: string }): T[] {
-  if (sort === "manual") return items;
+export function sortCards<T>(items: T[], sort: CardSort, get: (item: T) => { name: string; createdAt?: string; dueDate?: string; position?: number }): T[] {
   const indexed = items.map((item, index) => ({ item, index, key: get(item) }));
+  // Manual: ordem arrastada pelo usuário (posição gravada); sem posição, ficam depois na ordem do servidor.
+  if (sort === "manual" && !indexed.some((entry) => typeof entry.key.position === "number")) return items;
   indexed.sort((a, b) => {
     let diff = 0;
-    if (sort === "created") diff = (b.key.createdAt || "").localeCompare(a.key.createdAt || "");
+    if (sort === "manual") {
+      const pa = typeof a.key.position === "number" ? a.key.position : Number.MAX_SAFE_INTEGER;
+      const pb = typeof b.key.position === "number" ? b.key.position : Number.MAX_SAFE_INTEGER;
+      diff = pa - pb;
+    } else if (sort === "created") diff = (b.key.createdAt || "").localeCompare(a.key.createdAt || "");
     else if (sort === "deadline") {
       const da = a.key.dueDate || "";
       const db = b.key.dueDate || "";

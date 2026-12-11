@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import {
   HiCheck,
+  HiOutlineArrowPath,
   HiOutlineArrowTopRightOnSquare,
   HiOutlineArrowUpTray,
   HiOutlineDocumentDuplicate,
@@ -16,7 +17,7 @@ import EntityAvatar from "@/components/base/Avatar";
 import { ContractChip, PipelineChip, ProgressBar, StatusChip } from "@/components/projects/ProjectBits";
 import DemandImportModal from "@/components/projects/DemandImportModal";
 import SaveTemplateDialog from "@/components/projects/SaveTemplateDialog";
-import SelectedDemand from "@/components/projects/SelectedDemand";
+import DemandModal, { DifficultyStars } from "@/components/projects/DemandModal";
 import FilesPanel from "@/components/projects/FilesPanel";
 import { MemberAccessButton, memberSections, withMemberSections } from "@/components/projects/MemberAccess";
 import CardSortSelect from "@/components/projects/CardSortSelect";
@@ -28,7 +29,8 @@ import { confirmDialog } from "@/components/ui/DialogHost";
 import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiError } from "@/lib/errors";
-import { boardApi, readCardSort, saveCardSort, sortCards, type BoardStage, type CardSort } from "@/lib/projectBoard";
+import ComplexityStars from "@/components/projects/ComplexityStars";
+import { LAST_PROJECT_KEY, boardApi, readCardSort, saveCardSort, sortCards, type BoardStage, type CardSort } from "@/lib/projectBoard";
 import {
   PROJECT_STATUSES,
   contractLabel,
@@ -43,6 +45,7 @@ import {
   type ProjectTask,
 } from "@/lib/projects";
 import { resources } from "@/lib/resources";
+import { roundsText } from "@/lib/demandFlow";
 import type { User } from "@/types";
 import { formatDateOnly, todayISO } from "@/utils/format";
 
@@ -88,15 +91,14 @@ function TaskCard({
         onDragStart();
       }}
       onDragEnd={onDragEnd}
-      onClick={onSelect}
-      onDoubleClick={onOpen}
+      onClick={onOpen}
       onKeyDown={(event) => {
-        if (event.key === "Enter" && event.target === event.currentTarget) onSelect();
+        if (event.key === "Enter" && event.target === event.currentTarget) onOpen();
       }}
       tabIndex={0}
-      aria-label={`Selecionar demanda ${task.title}`}
+      aria-label={`Abrir demanda ${task.title}`}
       aria-current={selected ? "true" : undefined}
-      title="Clique para ver abaixo · duplo clique abre as informações completas"
+      title="Clique para abrir a demanda"
       className={`group cursor-pointer rounded-2xl border bg-surface p-3 transition active:cursor-grabbing ${
         selected ? "border-tan ring-1 ring-tan/40" : "border-charcoal/[0.08] hover:border-tan/40"
       } ${dragging ? "opacity-40" : ""}`}
@@ -139,6 +141,17 @@ function TaskCard({
         ) : null}
       </div>
       {task.steps?.length ? <StepsIndicator steps={task.steps} className="mt-1.5 pl-[28px]" /> : null}
+      {task.difficulty || task.adjustmentRounds || task.changeRequestOpen ? (
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 pl-[28px] text-[11px]">
+          <DifficultyStars value={task.difficulty} size="sm" />
+          {task.adjustmentRounds ? (
+            <span className={`inline-flex items-center gap-1 font-semibold tabular-nums ${task.changeRequestOpen && !task.done ? "text-burgundy" : "text-charcoal/55"}`} title={roundsText(task.adjustmentRounds)}>
+              <HiOutlineArrowPath className="h-3 w-3" />
+              {task.adjustmentRounds} {task.adjustmentRounds === 1 ? "rodada" : "rodadas"}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {task.projectId ? (
         <TaskLabels projectId={task.projectId} taskId={task._id} labels={task.labelIds} onChange={onLabelsChange} small className="mt-1.5 pl-[28px]" />
       ) : null}
@@ -444,7 +457,7 @@ export default function ProjectDetailPage() {
   const router = useRouter();
   const id = typeof router.query.id === "string" ? router.query.id : "";
   const queryDemand = typeof router.query.demanda === "string" ? router.query.demanda : "";
-  const { user, can } = useAuth();
+  const { user, can, seesAll } = useAuth();
   const [project, setProject] = useState<ProjectWithTeam | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -472,6 +485,15 @@ export default function ProjectDetailPage() {
   const projectId = project?._id || "";
   const boardStageId = project?.boardStageId || "";
   const projectDone = project?.status === "concluido";
+  // "Página do projeto" na barra do quadro volta para este projeto.
+  useEffect(() => {
+    if (!projectId) return;
+    try {
+      localStorage.setItem(LAST_PROJECT_KEY, projectId);
+    } catch {
+      /* sem armazenamento local */
+    }
+  }, [projectId]);
   useEffect(() => {
     if (!projectId) return;
     let alive = true;
@@ -505,6 +527,27 @@ export default function ProjectDetailPage() {
     void reload();
   }, [reload]);
 
+  // Outras pessoas mexendo nas demandas: atualiza ao voltar para a aba e a cada 30s (sem mexer nas anotações em edição).
+  const dragging = Boolean(dragId);
+  useEffect(() => {
+    if (!id) return;
+    const refresh = () => {
+      if (document.visibilityState !== "visible" || dragging) return;
+      projectsApi
+        .get(id)
+        .then((data) => setProject(data))
+        .catch(() => undefined);
+    };
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [id, dragging]);
+
   useEffect(() => {
     resources.users
       .list()
@@ -534,17 +577,24 @@ export default function ProjectDetailPage() {
     [project?.leadId],
   );
 
-  /** Demanda selecionada: a do link (?demanda=) ou a primeira pendente. */
-  const selectedTask = useMemo(() => {
-    if (!project) return null;
-    const fromUrl = queryDemand ? project.tasks.find((task) => task._id === queryDemand) : undefined;
-    if (fromUrl) return fromUrl;
-    const phaseOrder = new Map(project.phases.map((phase, index) => [phase._id, index]));
-    const pending = project.tasks
-      .filter((task) => !task.done)
-      .sort((a, b) => (phaseOrder.get(a.phaseId || "") ?? 999) - (phaseOrder.get(b.phaseId || "") ?? 999));
-    return pending[0] || project.tasks[0] || null;
-  }, [project, queryDemand]);
+  // Demanda aberta na janela (?demanda=): abrir empurra no histórico, então "voltar" fecha.
+  const openedHere = useRef(false);
+  const closeDemand = useCallback(() => {
+    if (openedHere.current) {
+      openedHere.current = false;
+      router.back();
+      return;
+    }
+    const rest = { ...router.query };
+    delete rest.demanda;
+    void router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true, scroll: false });
+  }, [router]);
+  useEffect(() => {
+    if (!queryDemand) openedHere.current = false;
+  }, [queryDemand]);
+  const onDemandChanged = useCallback((saved: ProjectTask) => {
+    setProject((current) => (current ? { ...current, tasks: current.tasks.map((item) => (item._id === saved._id ? { ...item, ...saved } : item)) } : current));
+  }, []);
 
   if (error) {
     return (
@@ -558,12 +608,13 @@ export default function ProjectDetailPage() {
   }
   if (!project) return <div className="skeleton h-96" />;
 
+  /** Abre a demanda por cima do quadro (?demanda=<id>). */
   function selectTask(taskId: string) {
-    void router.replace({ pathname: router.pathname, query: { id, demanda: taskId } }, undefined, { shallow: true, scroll: false });
-  }
-
-  function openTask(taskId: string) {
-    void router.push(`/projetos/${id}/demandas/${taskId}`);
+    if (queryDemand === taskId) return;
+    openedHere.current = !queryDemand;
+    const query = { ...router.query, id, demanda: taskId };
+    if (queryDemand) void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true, scroll: false });
+    else void router.push({ pathname: router.pathname, query }, undefined, { shallow: true, scroll: false });
   }
 
   async function run(action: () => Promise<unknown>, fallback: string) {
@@ -693,11 +744,26 @@ export default function ProjectDetailPage() {
         <title>{`${project.name} | Projetos | Noma`}</title>
       </Head>
 
+      {/* Barra de navegação dos projetos, fixa no topo ao rolar (como no CRM). */}
+      <div className="sticky top-0 z-20 -mx-3 mb-4 flex flex-wrap items-center gap-2 border-b border-charcoal/[0.08] bg-canvas/95 px-3 py-2.5 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-7 lg:px-7">
+        <nav className="seg max-w-full overflow-x-auto" aria-label="Projetos">
+          <Link href="/projetos" className="seg-item" role="tab" aria-selected="false">
+            CRM de projetos
+          </Link>
+          <span className="seg-item" role="tab" aria-selected="true" aria-current="page">
+            Página do projeto
+          </span>
+          {seesAll("projetos") ? (
+            <Link href="/projetos/visao-geral" className="seg-item" role="tab" aria-selected="false">
+              Visão geral
+            </Link>
+          ) : null}
+        </nav>
+        <span className="min-w-0 truncate text-[13px] font-semibold text-charcoal/70">{project.name}</span>
+      </div>
+
       <div className="mb-6">
-        <Link href="/projetos" className="text-sm font-semibold text-tan hover:underline">
-          ← Projetos
-        </Link>
-        <div className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
             <h1 className="break-words text-3xl font-semibold tracking-tight text-charcoal sm:text-4xl">{project.name}</h1>
             <p className="mt-1 text-sm">
@@ -726,6 +792,10 @@ export default function ProjectDetailPage() {
               {project.late ? <span className="chip bg-burgundy/[0.08] text-burgundy">Atrasado</span> : null}
               <PipelineChip stageName={stageName} />
               <ContractChip project={project} />
+              <span className="flex items-center gap-1.5 text-[12px] text-charcoal/55">
+                Complexidade
+                <ComplexityStars value={project.complexity || 0} onChange={(complexity) => void update({ complexity })} />
+              </span>
               {project.hiddenFromBoard ? (
                 <button
                   type="button"
@@ -859,11 +929,11 @@ export default function ProjectDetailPage() {
                       <TaskCard
                         key={task._id}
                         task={task}
-                        selected={selectedTask?._id === task._id}
+                        selected={queryDemand === task._id}
                         dragging={dragId === task._id}
                         onToggle={() => updateTask(task, { done: !task.done })}
-                        onSelect={() => selectTask(task._id)}
-                        onOpen={() => openTask(task._id)}
+                        onSelect={() => undefined}
+                        onOpen={() => selectTask(task._id)}
                         onRemove={() => void removeTask(task)}
                         onRename={(title) => renameTask(task, title)}
                         onLabelsChange={(labelIds) => patchTaskLocal(task._id, { labelIds })}
@@ -905,21 +975,19 @@ export default function ProjectDetailPage() {
             <AddPhaseColumn onAdd={addPhase} />
           </div>
         </div>
-        <p className="mt-1 hidden text-[11.5px] text-charcoal/40 md:block">Arraste as demandas entre as etapas · clique para ver os detalhes abaixo · duplo clique abre a demanda.</p>
+        <p className="mt-1 hidden text-[11.5px] text-charcoal/40 md:block">Arraste as demandas entre as etapas · clique para abrir a demanda.</p>
       </section>
 
-      {selectedTask ? (
-        <SelectedDemand
+      {queryDemand ? (
+        <DemandModal
+          projectId={project._id}
+          taskId={queryDemand}
           project={project}
-          task={selectedTask}
-          showUpdates={sections.includes("atualizacoes")}
-          onStepsChange={(steps) =>
-            setProject((current) => (current ? { ...current, tasks: current.tasks.map((item) => (item._id === selectedTask._id ? { ...item, steps } : item)) } : current))
-          }
+          onClose={closeDemand}
+          onChanged={onDemandChanged}
+          onDeleted={() => void reload()}
         />
-      ) : (
-        <section className="card mb-5 p-5 text-sm text-charcoal/55 sm:p-6">Crie uma demanda numa etapa para acompanhar tempo e atualizações aqui.</section>
-      )}
+      ) : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <section className="card p-4 sm:p-5">

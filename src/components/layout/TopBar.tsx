@@ -89,41 +89,44 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
   }
 
   return (
-    <header className="relative z-[1100] grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 px-2 sm:gap-2 sm:h-[72px] sm:px-5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-8">
-      <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
+    // Sempre numa linha: as laterais dividem o espaço (o seletor fica no centro quando cabe); a da direita
+    // nunca encolhe abaixo do conteúdo e a da esquerda corta o nome da empresa. Nas telas médias a busca vira
+    // lupa e o "Criar" fica só com o "+".
+    <header className="relative z-[1100] flex h-14 shrink-0 flex-nowrap items-center gap-1.5 px-2 sm:h-[72px] sm:gap-2 sm:px-5 lg:px-8">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-3">
         <IconButton onClick={onMenuClick} sx={{ display: { lg: "none" }, p: { xs: 0.75, sm: 1 } }} aria-label="Abrir menu">
           <MenuRounded />
         </IconButton>
         {/* No celular a logo fica menor para sobrar espaço para o seletor de empresa. */}
         <Link href="/" aria-label="Início" className="hidden shrink-0 items-center min-[340px]:flex">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={LOGO_DARK_THEME} alt="noma" className="noma-only-dark h-[12px] w-auto sm:h-5" />
+          <img src={LOGO_DARK_THEME} alt="noma" className="noma-only-dark h-[12px] w-auto sm:h-5 md:max-lg:h-4" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={LOGO_RED} alt="noma" className="noma-only-light h-[12px] w-auto sm:h-5" />
+          <img src={LOGO_RED} alt="noma" className="noma-only-light h-[12px] w-auto sm:h-5 md:max-lg:h-4" />
         </Link>
         {/* No celular o seletor de empresa fica centralizado entre a logo e o "+" (mesma folga dos dois lados). */}
-        <div className="flex min-w-0 flex-1 justify-center md:flex-none md:justify-start">
+        <div className="flex min-w-0 flex-1 justify-center md:flex-initial md:justify-start">
           <OrgSwitcher />
         </div>
       </div>
 
-      <WorkspaceSwitch className="hidden md:inline-flex" />
+      <WorkspaceSwitch className="hidden shrink-0 md:inline-flex" />
 
-      <div className="flex min-w-0 items-center justify-end gap-0.5 sm:gap-2">
+      <div className="flex shrink-0 items-center justify-end gap-0.5 sm:gap-1.5 md:min-w-max md:flex-1 md:basis-0 xl:gap-2">
         <RunningTimerPill />
         <NavSearch />
 
         {createItems.length ? (
           <button
             type="button"
-            className="btn-primary h-9 w-9 shrink-0 gap-1 px-0 sm:h-10 sm:w-auto sm:px-5"
+            className="btn-primary h-9 w-9 shrink-0 gap-1 px-0 sm:h-10 sm:w-10 xl:w-auto xl:px-5"
             aria-haspopup="menu"
             aria-expanded={Boolean(createAnchor)}
             aria-label="Criar"
             onClick={(event) => setCreateAnchor(event.currentTarget)}
           >
             <AddRounded sx={{ fontSize: 18 }} />
-            <span className="hidden sm:inline">Criar</span>
+            <span className="hidden xl:inline">Criar</span>
           </button>
         ) : null}
 

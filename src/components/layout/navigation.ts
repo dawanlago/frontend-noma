@@ -31,13 +31,35 @@ import AccountTreeOutlined from "@mui/icons-material/AccountTreeOutlined";
 import TimerOutlined from "@mui/icons-material/TimerOutlined";
 import SpaceDashboardOutlined from "@mui/icons-material/SpaceDashboardOutlined";
 import FlagOutlined from "@mui/icons-material/FlagOutlined";
+import ViewTimelineOutlined from "@mui/icons-material/ViewTimelineOutlined";
+import AdminPanelSettingsOutlined from "@mui/icons-material/AdminPanelSettingsOutlined";
+import PrecisionManufacturingOutlined from "@mui/icons-material/PrecisionManufacturingOutlined";
+import ContactPageOutlined from "@mui/icons-material/ContactPageOutlined";
 
-/** Espaço de trabalho escolhido no topo (Comercial | Produção): define o que aparece no menu. */
-export type WorkspaceMode = "comercial" | "producao";
+/**
+ * Espaço de trabalho escolhido no topo (Comercial | Operacional | Gestão): define o que aparece no menu.
+ * "producao" é o nome antigo de "operacional" (ainda salvo em alguns navegadores): veja `toWorkspaceMode`.
+ */
+export type WorkspaceMode = "comercial" | "operacional" | "gestao";
 export const WORKSPACE_MODES: { value: WorkspaceMode; label: string }[] = [
   { value: "comercial", label: "Comercial" },
-  { value: "producao", label: "Produção" },
+  { value: "operacional", label: "Operacional" },
+  { value: "gestao", label: "Gestão" },
 ];
+
+/** Aceita o valor salvo antigo ("producao") e devolve o espaço atual (null se não reconhecer). */
+export function toWorkspaceMode(value: unknown): WorkspaceMode | null {
+  if (value === "producao") return "operacional";
+  return value === "comercial" || value === "operacional" || value === "gestao" ? value : null;
+}
+
+/**
+ * Espaço de notas que corresponde ao espaço do topo (os espaços de notas ainda usam "producao" | "comercial"):
+ * Operacional → "producao"; Comercial e Gestão → "comercial".
+ */
+export function noteSpaceMode(mode: WorkspaceMode): "producao" | "comercial" {
+  return mode === "operacional" ? "producao" : "comercial";
+}
 
 /** Menu do sistema: usado pelo menu lateral, pela busca do topo e pelo cabeçalho das páginas. */
 export interface NavItem {
@@ -46,8 +68,10 @@ export interface NavItem {
   icon: typeof HomeOutlined;
   module?: ModuleKey;
   adminOnly?: boolean;
-  /** Espaços em que o item aparece no menu (sem isso: nos dois). */
+  /** Espaços em que o item aparece no menu (sem isso: em todos). */
   modes?: WorkspaceMode[];
+  /** Outros nomes que a busca "Ir para..." também encontra (ex.: o nome antigo). */
+  keywords?: string[];
 }
 
 export interface NavGroup {
@@ -66,6 +90,10 @@ export const topItems: NavItem[] = [
   { href: "/assistente", label: "Assistente", icon: AutoAwesomeOutlined },
 ];
 
+/*
+ * Uma página pode aparecer em mais de um espaço (ex.: Orçamento em Comercial e Gestão): cada entrada
+ * repetida tem o mesmo href e o seu próprio `modes`. A busca e a conta pessoal mostram cada página uma vez.
+ */
 export const groups: NavGroup[] = [
   {
     label: "Rotina",
@@ -73,8 +101,38 @@ export const groups: NavGroup[] = [
     items: [
       { href: "/atividades", label: "Atividades", icon: TaskAltOutlined, module: "atividades" },
       { href: "/agenda", label: "Agenda", icon: CalendarMonthOutlined, module: "agenda" },
-      { href: "/anotacoes", label: "Anotações", icon: StickyNote2Outlined, module: "anotacoes" },
-      { href: "/registro-de-tempo", label: "Registro de tempo", icon: TimerOutlined, modes: ["producao"] },
+      {
+        href: "/anotacoes",
+        label: "Espaços",
+        icon: StickyNote2Outlined,
+        module: "anotacoes",
+        keywords: ["Anotações", "Notas e pareceres", "Mural", "Conversa"],
+      },
+    ],
+  },
+  {
+    label: "Operacional",
+    icon: PrecisionManufacturingOutlined,
+    modes: ["operacional"],
+    items: [
+      { href: "/projetos", label: "Projetos", icon: AccountTreeOutlined, module: "projetos" },
+      { href: "/roteiros", label: "Roteiros", icon: MovieCreationOutlined, module: "briefing" },
+      { href: "/briefing", label: "Briefing", icon: AssignmentOutlined, module: "briefing" },
+      { href: "/registro-de-tempo", label: "Registro de tempo", icon: TimerOutlined },
+      {
+        href: "/projetos/visao-geral",
+        label: "Visão geral",
+        icon: ViewTimelineOutlined,
+        module: "projetos",
+        keywords: ["Demandas", "Visão geral das demandas"],
+      },
+      {
+        href: "/area-do-cliente",
+        label: "Área do cliente",
+        icon: ContactPageOutlined,
+        module: "projetos",
+        keywords: ["Portal do cliente", "Link do cliente", "Aprovações", "Gravações", "Entregas"],
+      },
     ],
   },
   {
@@ -91,33 +149,43 @@ export const groups: NavGroup[] = [
   {
     label: "Ferramentas",
     icon: HandymanOutlined,
+    modes: ["comercial"],
     items: [
-      { href: "/propostas", label: "Propostas", icon: DescriptionOutlined, module: "propostas", modes: ["comercial"] },
-      { href: "/prospeccao", label: "Prospecção", icon: TravelExploreOutlined, module: "prospeccao", modes: ["comercial"] },
-      { href: "/follow-up", label: "Follow-up", icon: ReplayOutlined, module: "followup", modes: ["comercial"] },
-      { href: "/orcamento", label: "Orçamento", icon: CalculateOutlined, module: "orcamento", modes: ["comercial"] },
-      { href: "/contratos", label: "Contratos", icon: GavelOutlined, module: "contratos", modes: ["comercial"] },
-      { href: "/briefing", label: "Briefing", icon: AssignmentOutlined, module: "briefing", modes: ["producao"] },
-      { href: "/roteiros", label: "Roteiros", icon: MovieCreationOutlined, module: "briefing", modes: ["producao"] },
+      { href: "/propostas", label: "Propostas", icon: DescriptionOutlined, module: "propostas" },
+      { href: "/prospeccao", label: "Prospecção", icon: TravelExploreOutlined, module: "prospeccao" },
+      { href: "/follow-up", label: "Follow-up", icon: ReplayOutlined, module: "followup" },
+      { href: "/orcamento", label: "Orçamento", icon: CalculateOutlined, module: "orcamento" },
+      { href: "/contratos", label: "Contratos", icon: GavelOutlined, module: "contratos" },
+    ],
+  },
+  {
+    label: "Gestão",
+    icon: InsightsOutlined,
+    modes: ["gestao"],
+    items: [
+      { href: "/financeiro", label: "Financeiro", icon: AccountBalanceWalletOutlined, module: "financeiro" },
+      { href: "/planejamento", label: "Planejamento", icon: FlagOutlined, module: "planejamento" },
+      { href: "/orcamento", label: "Orçamento", icon: CalculateOutlined, module: "orcamento" },
+      { href: "/contratos", label: "Contratos", icon: GavelOutlined, module: "contratos" },
     ],
   },
   {
     label: "Base de dados",
     icon: StorageOutlined,
     items: [
-      { href: "/contatos", label: "Base geral", icon: PeopleOutlined, module: "base", modes: ["comercial"] },
-      { href: "/empresas", label: "Empresas", icon: BusinessOutlined, module: "base", modes: ["comercial"] },
-      { href: "/fornecedores", label: "Fornecedores e parceiros", icon: HandshakeOutlined, module: "base", modes: ["producao"] },
+      { href: "/contatos", label: "Base geral", icon: PeopleOutlined, module: "base", modes: ["comercial", "gestao"] },
+      { href: "/empresas", label: "Empresas", icon: BusinessOutlined, module: "base", modes: ["comercial", "gestao"] },
+      { href: "/fornecedores", label: "Fornecedores e parceiros", icon: HandshakeOutlined, module: "base", modes: ["operacional", "gestao"] },
     ],
   },
   {
-    label: "Gestão",
-    icon: InsightsOutlined,
+    label: "Administração",
+    icon: AdminPanelSettingsOutlined,
+    modes: ["gestao"],
     items: [
-      { href: "/projetos", label: "Projetos", icon: AccountTreeOutlined, module: "projetos", modes: ["producao"] },
-      { href: "/financeiro", label: "Financeiro", icon: AccountBalanceWalletOutlined, module: "financeiro", modes: ["comercial"] },
-      { href: "/planejamento", label: "Planejamento", icon: FlagOutlined, module: "planejamento" },
-      { href: "/produtos", label: "Produtos", icon: Inventory2Outlined, module: "produtos", modes: ["producao"] },
+      { href: "/produtos", label: "Produtos", icon: Inventory2Outlined, module: "produtos" },
+      { href: "/usuarios", label: "Usuários e acessos", icon: GroupOutlined, adminOnly: true },
+      { href: "/configuracoes", label: "Configurações", icon: SettingsOutlined, module: "configuracoes" },
     ],
   },
 ];
@@ -125,8 +193,9 @@ export const groups: NavGroup[] = [
 /** Atalhos do rodapé (ícones ao lado do usuário): ferramentas secundárias, fora dos grupos do menu. */
 export const footerItems: NavItem[] = [
   { href: "/extensao-whatsapp", label: "Extensão WhatsApp", icon: WhatsApp, module: "crm", modes: ["comercial"] },
-  { href: "/usuarios", label: "Usuários e acessos", icon: GroupOutlined, adminOnly: true },
-  { href: "/configuracoes", label: "Configurações", icon: SettingsOutlined, module: "configuracoes" },
+  // Em Gestão estes dois ficam no grupo Administração.
+  { href: "/usuarios", label: "Usuários e acessos", icon: GroupOutlined, adminOnly: true, modes: ["comercial", "operacional"] },
+  { href: "/configuracoes", label: "Configurações", icon: SettingsOutlined, module: "configuracoes", modes: ["comercial", "operacional"] },
 ];
 
 export function isActivePath(pathname: string, href: string): boolean {
@@ -141,15 +210,29 @@ export function normalize(value: string) {
     .toLowerCase();
 }
 
-/** Todas as páginas do menu, na ordem em que aparecem. */
-export const allNavItems: NavItem[] = [...topItems, ...groups.flatMap((group) => group.items), ...footerItems];
+/** Todas as páginas do menu, na ordem em que aparecem (cada página uma vez). */
+export const allNavItems: NavItem[] = (() => {
+  const seen = new Set<string>();
+  return [...topItems, ...groups.flatMap((group) => group.items), ...footerItems].filter((item) => {
+    if (seen.has(item.href)) return false;
+    seen.add(item.href);
+    return true;
+  });
+})();
+
+/** A página bate com o termo da busca (nome ou outros nomes)? `term` já normalizado. */
+export function matchesNavSearch(item: NavItem, term: string): boolean {
+  return [item.label, ...(item.keywords || [])].some((value) => normalize(value).includes(term));
+}
 
 /** Item do menu (e o grupo dele) que corresponde à página aberta; o caminho mais específico vence. */
-export function findNavContext(pathname: string): { item: NavItem; group?: NavGroup } | null {
+export function findNavContext(pathname: string, mode?: WorkspaceMode): { item: NavItem; group?: NavGroup } | null {
   let best: { item: NavItem; group?: NavGroup } | null = null;
   const consider = (item: NavItem, group?: NavGroup) => {
     if (!isActivePath(pathname, item.href)) return;
     if (!best || item.href.length > best.item.href.length) best = { item, group };
+    // Mesma página em dois espaços: fica a entrada do espaço escolhido (ex.: o grupo certo no cabeçalho).
+    else if (mode && item.href === best.item.href && !inWorkspace(best.item, mode, best.group) && inWorkspace(item, mode, group)) best = { item, group };
   };
   topItems.forEach((item) => consider(item));
   groups.forEach((group) => group.items.forEach((item) => consider(item, group)));
@@ -163,9 +246,20 @@ export function inWorkspace(item: NavItem, mode: WorkspaceMode, group?: NavGroup
   return !modes || modes.includes(mode);
 }
 
-/** Espaços a que a página aberta pertence (null: página fora do menu, vale para os dois). */
+const ALL_MODES: WorkspaceMode[] = WORKSPACE_MODES.map((item) => item.value);
+
+/** Espaços a que a página aberta pertence (null: página fora do menu, vale para todos). */
 export function workspacesForPath(pathname: string): WorkspaceMode[] | null {
   const context = findNavContext(pathname);
   if (!context) return null;
-  return context.item.modes || context.group?.modes || ["comercial", "producao"];
+  const href = context.item.href;
+  const modes = new Set<WorkspaceMode>();
+  const add = (item: NavItem, group?: NavGroup) => {
+    if (item.href !== href) return;
+    (item.modes || group?.modes || ALL_MODES).forEach((mode) => modes.add(mode));
+  };
+  topItems.forEach((item) => add(item));
+  groups.forEach((group) => group.items.forEach((item) => add(item, group)));
+  footerItems.forEach((item) => add(item));
+  return ALL_MODES.filter((mode) => modes.has(mode));
 }

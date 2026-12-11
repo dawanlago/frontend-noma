@@ -1,6 +1,7 @@
 import Link from "next/link";
 import FileLink from "@/components/base/FileLink";
 import DailyUpdates from "@/components/projects/DailyUpdates";
+import { DifficultyStars } from "@/components/projects/DemandModal";
 import TaskSteps from "@/components/tasks/TaskSteps";
 import TimerWidget from "@/components/time/TimerWidget";
 import { useDemandTime } from "@/lib/demandTime";
@@ -86,19 +87,31 @@ export default function SelectedDemand({
             </Link>
           </div>
           <dl>
-            <InfoRow label="Cliente">{project.clientName || <span className="text-charcoal/35">—</span>}</InfoRow>
+            <InfoRow label="Cliente">{task.clientName || project.clientName || <span className="text-charcoal/35">—</span>}</InfoRow>
             <InfoRow label="Responsável">
               {[task.ownerName, ...(task.assignees || []).map((person) => person.name)].filter(Boolean).join(", ") || "—"}
             </InfoRow>
             <InfoRow label="Tipo de entrega">{task.deliveryType || <span className="text-charcoal/35">—</span>}</InfoRow>
             <InfoRow label="Formato">{task.format || <span className="text-charcoal/35">—</span>}</InfoRow>
             <InfoRow label="Prazo">{task.dueDate ? formatDateOnly(task.dueDate) : <span className="text-charcoal/35">—</span>}</InfoRow>
-            <InfoRow label="Materiais">
-              <MaybeLink value={task.materialsUrl} />
+            <InfoRow label="Vídeos p/ edição">
+              <MaybeLink value={task.videosUrl || task.materialsUrl} />
             </InfoRow>
-            <InfoRow label="Link">
-              <MaybeLink value={task.referenceUrl} />
+            <InfoRow label="Roteiro">
+              <MaybeLink value={task.scriptUrl} />
             </InfoRow>
+            <InfoRow label="Briefing">
+              <MaybeLink value={task.briefingUrl} />
+            </InfoRow>
+            <InfoRow label="Vídeo final">
+              <MaybeLink value={task.finalUrl} />
+            </InfoRow>
+            {task.referenceUrl ? (
+              <InfoRow label="Referências">
+                <MaybeLink value={task.referenceUrl} />
+              </InfoRow>
+            ) : null}
+            <InfoRow label="Dificuldade">{task.difficulty ? <DifficultyStars value={task.difficulty} size="sm" /> : <span className="text-charcoal/35">—</span>}</InfoRow>
             <InfoRow label="Ajustes">{roundsLabel(task.adjustmentRounds) || <span className="text-charcoal/35">—</span>}</InfoRow>
             {(task.customFields || []).map((field, index) => (
               <InfoRow key={`${field.label}-${index}`} label={field.label}>

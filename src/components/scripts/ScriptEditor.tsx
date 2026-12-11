@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
-import { HiOutlineArrowDown, HiOutlineArrowUp, HiOutlineLink, HiOutlineTrash } from "react-icons/hi2";
+import { HiOutlineLink } from "react-icons/hi2";
 import Field from "@/components/tools/Field";
 import SaveStatus from "@/components/tools/SaveStatus";
 import ToolSection from "@/components/tools/ToolSection";
@@ -13,22 +13,16 @@ import { useToolDocument } from "@/hooks/useToolDocument";
 import { briefingsApi } from "@/lib/briefing/api";
 import { scriptsApi } from "@/lib/scripts/api";
 import ExportScriptModal from "./ExportScriptModal";
-import SceneImages from "./SceneImages";
+import SceneListEditor, { Area } from "./SceneListEditor";
 import ScriptLinkFields from "./ScriptLinkFields";
 import ShareScriptModal from "./ShareScriptModal";
-import { newScene, normalize, titleOf, totalDuration, type ScriptData, type ScriptImage, type ScriptScene } from "@/lib/scripts/model";
+import { normalize, titleOf, totalDuration, type ScriptData } from "@/lib/scripts/model";
 
 interface ScriptEditorProps {
   id: string;
   onBack: () => void;
   onDuplicate: () => Promise<void>;
   onDelete: () => Promise<void>;
-}
-
-function Area({ value, onChange, placeholder, rows = 3 }: { value: string; onChange: (value: string) => void; placeholder?: string; rows?: number }) {
-  return (
-    <textarea className="input-search resize-y" rows={rows} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
-  );
 }
 
 /** Editor de roteiro: dados gerais, briefing vinculado e a lista de cenas. */
@@ -77,21 +71,6 @@ export default function ScriptEditor({ id, onBack, onDuplicate, onDelete }: Scri
   if (data.briefingId && briefings && !briefing) briefingOptions.push({ value: data.briefingId, label: "Briefing indisponível" });
 
   const patch = (value: Partial<ScriptData>) => setData((current) => ({ ...current, ...value }));
-  const setScene = (sceneId: string, value: Partial<ScriptScene>) =>
-    setData((current) => ({ ...current, scenes: current.scenes.map((scene) => (scene.id === sceneId ? { ...scene, ...value } : scene)) }));
-  const updateImages = (sceneId: string, update: (images: ScriptImage[]) => ScriptImage[]) =>
-    setData((current) => ({
-      ...current,
-      scenes: current.scenes.map((scene) => (scene.id === sceneId ? { ...scene, images: update(scene.images) } : scene)),
-    }));
-  const moveScene = (index: number, to: number) =>
-    setData((current) => {
-      if (to < 0 || to >= current.scenes.length) return current;
-      const scenes = current.scenes.slice();
-      const [item] = scenes.splice(index, 1);
-      scenes.splice(to, 0, item);
-      return { ...current, scenes };
-    });
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -161,64 +140,7 @@ export default function ScriptEditor({ id, onBack, onDuplicate, onDelete }: Scri
             title="Cenas"
             description="Uma linha por cena: o que aparece, o que se ouve, quanto tempo dura e as fotos de referência."
           >
-            <ol className="space-y-4">
-              {data.scenes.map((scene, index) => (
-                <li key={scene.id} className="rounded-xl border border-charcoal/10 p-3 sm:p-4">
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-tan">Cena {index + 1}</span>
-                    <div className="flex items-center gap-1">
-                      <button type="button" className="btn-ghost !h-8 !w-8" aria-label="Subir cena" disabled={index === 0} onClick={() => moveScene(index, index - 1)}>
-                        <HiOutlineArrowUp className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-ghost !h-8 !w-8"
-                        aria-label="Descer cena"
-                        disabled={index === data.scenes.length - 1}
-                        onClick={() => moveScene(index, index + 1)}
-                      >
-                        <HiOutlineArrowDown className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-ghost !h-8 !w-8 text-burgundy"
-                        aria-label="Remover cena"
-                        onClick={() => setData((current) => ({ ...current, scenes: current.scenes.filter((item) => item.id !== scene.id) }))}
-                      >
-                        <HiOutlineTrash className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Descrição / ação">
-                      <Area value={scene.description} onChange={(description) => setScene(scene.id, { description })} placeholder="O que aparece em quadro" />
-                    </Field>
-                    <Field label="Áudio / fala">
-                      <Area value={scene.audio} onChange={(audio) => setScene(scene.id, { audio })} placeholder="Locução, fala ou trilha" />
-                    </Field>
-                    <Field label="Duração">
-                      <input
-                        className="input-search"
-                        value={scene.duration}
-                        placeholder="Ex.: 15s ou 0:15"
-                        onChange={(e) => setScene(scene.id, { duration: e.target.value })}
-                      />
-                    </Field>
-                    <Field label="Observações">
-                      <input className="input-search" value={scene.notes} placeholder="Enquadramento, objeto de cena…" onChange={(e) => setScene(scene.id, { notes: e.target.value })} />
-                    </Field>
-                  </div>
-                  <SceneImages sceneLabel={`Cena ${index + 1}`} images={scene.images} onChange={(update) => updateImages(scene.id, update)} />
-                </li>
-              ))}
-            </ol>
-            <button
-              type="button"
-              className="btn-secondary mt-4"
-              onClick={() => setData((current) => ({ ...current, scenes: [...current.scenes, newScene()] }))}
-            >
-              + Adicionar cena
-            </button>
+            <SceneListEditor scenes={data.scenes} setData={setData} />
           </ToolSection>
 
           <ToolSection step={3} title="Observações gerais">

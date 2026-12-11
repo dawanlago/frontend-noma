@@ -7,18 +7,21 @@ import type { Note, NoteKind, NoteSpace, User } from "@/types";
 
 /* Peças comuns das telas de notas: selo Nota/Parecer, interruptor de compartilhar, resumo do texto e o modal de espaço. */
 
-export const KIND_LABEL: Record<NoteKind, string> = { nota: "Nota", parecer: "Parecer" };
+export const KIND_LABEL: Record<NoteKind, string> = { nota: "Nota", parecer: "Parecer", documento: "Documento" };
 
-/** Selo quadrado do tipo: "Nota" discreto, "Parecer" dourado. */
+/** Letra do tipo na árvore dos Espaços (N, P, D). */
+export const KIND_LETTER: Record<NoteKind, string> = { nota: "N", parecer: "P", documento: "D" };
+
+/** Selo quadrado do tipo: "Nota" discreto, "Parecer" dourado, "Doc" contornado. */
 export function KindBadge({ kind, size = "md" }: { kind: NoteKind; size?: "sm" | "md" }) {
   const box = size === "sm" ? "h-9 w-9 text-[9px]" : "h-11 w-11 text-[10px]";
   return (
     <span
       className={`flex shrink-0 items-center justify-center rounded-xl font-semibold tracking-tight ${box} ${
-        kind === "parecer" ? "bg-tan text-surface" : "bg-charcoal/[0.08] text-charcoal/70"
+        kind === "parecer" ? "bg-tan text-surface" : kind === "documento" ? "border border-tan/40 text-tan" : "bg-charcoal/[0.08] text-charcoal/70"
       }`}
     >
-      {size === "sm" && kind === "parecer" ? "Parec." : KIND_LABEL[kind]}
+      {kind === "documento" ? "Doc" : size === "sm" && kind === "parecer" ? "Parec." : KIND_LABEL[kind] || "Nota"}
     </span>
   );
 }

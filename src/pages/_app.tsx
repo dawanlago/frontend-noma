@@ -3,6 +3,7 @@ import type { AppProps } from "next/app";
 import AppLayout from "@/components/layout/AppLayout";
 import AuthGate from "@/components/auth/AuthGate";
 import DialogHost from "@/components/ui/DialogHost";
+import OfflineIndicator from "@/components/offline/OfflineIndicator";
 import ToastHost from "@/components/ui/Toast";
 import { AppearanceProvider } from "@/contexts/AppearanceContext";
 import { AuthProvider } from "@/contexts/AuthContext";
@@ -25,8 +26,8 @@ export default function App({ Component, pageProps, router }: AppProps) {
   }, []);
 
   return (
-    // Formulário, NPS e proposta públicos são vistos pelo cliente: sempre no tema claro.
-    <AppearanceProvider forceLight={isPublic && !isAuthRoute(router.pathname)}>
+    // Formulário, NPS e proposta públicos são vistos pelo cliente: sempre no tema claro (a Área do cliente segue o tema escuro padrão).
+    <AppearanceProvider forceLight={isPublic && !isAuthRoute(router.pathname) && router.pathname !== "/cliente/[token]"}>
       <div className={`${inter.className} ${inter.variable} h-full`}>
         <AuthProvider>
           <WorkspaceProvider>
@@ -44,6 +45,7 @@ export default function App({ Component, pageProps, router }: AppProps) {
           </WorkspaceProvider>
           <DialogHost />
           <ToastHost />
+          <OfflineIndicator />
         </AuthProvider>
       </div>
     </AppearanceProvider>

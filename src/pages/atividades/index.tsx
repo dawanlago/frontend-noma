@@ -8,6 +8,7 @@ import {
   HiOutlineCalendarDays,
   HiOutlineCheckCircle,
   HiOutlineClipboardDocumentList,
+  HiOutlineArrowPath,
   HiOutlineExclamationTriangle,
   HiOutlinePlus,
   HiOutlineSun,
@@ -24,7 +25,9 @@ import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useAsyncData } from "@/hooks/useAsyncData";
-import { boardMove, type BoardColumn } from "@/lib/activityBoard";
+import { boardColumnOf, boardMove, inChanges, type BoardColumn } from "@/lib/activityBoard";
+import { foldName } from "@/lib/demandFlow";
+import { useTaskLabels } from "@/lib/taskLabels";
 import { useOnCreated } from "@/lib/createdEvents";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
@@ -32,7 +35,7 @@ import { tasksApi } from "@/lib/tasks";
 import type { Task } from "@/types";
 import { formatDateOnly, todayISO } from "@/utils/format";
 
-type StatusFilter = "pending" | "overdue" | "today" | "done" | "all";
+type StatusFilter = "pending" | "overdue" | "today" | "changes" | "done" | "all";
 type GroupKey = "overdue" | "today" | "tomorrow" | "upcoming" | "nodate" | "done";
 
 type View = "list" | "board";
@@ -42,6 +45,7 @@ const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: "overdue", label: "Atrasadas" },
   { value: "pending", label: "Pendentes" },
   { value: "today", label: "Para hoje" },
+  { value: "changes", label: "Alterações" },
   { value: "done", label: "Concluídas" },
   { value: "all", label: "Todas" },
 ];
@@ -69,8 +73,10 @@ function groupOf(task: Task, today: string, tomorrow: string): GroupKey {
   return "upcoming";
 }
 
-function matchesStatus(task: Task, status: StatusFilter, today: string) {
+function matchesStatus(task: Task, status: StatusFilter, today: string, changeLabelId?: string) {
   switch (status) {
+    case "changes":
+      return inChanges(task, changeLabelId);
     case "pending":
       return !task.done;
     case "overdue":
@@ -182,6 +188,11 @@ function TaskRow({ task, today, onOpen, onToggle }: { task: Task; today: string;
             </Link>
           ) : null}
           <TaskIndicators task={task} />
+          {task.adjustmentRounds ? (
+            <span className={`text-[11.5px] font-semibold tabular-nums ${task.changeRequestOpen && !task.done ? "text-burgundy" : "text-charcoal/55"}`} title="Rodadas de ajuste">
+              {task.adjustmentRounds} {task.adjustmentRounds === 1 ? "rodada" : "rodadas"}
+            </span>
+          ) : null}
         </p>
       </div>
       <div className="hidden shrink-0 items-center gap-2 sm:flex">
@@ -211,6 +222,28 @@ export default function TasksPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [view, setView] = useState<View>("list");
   const boardRef = useRef<ActivityBoardHandle>(null);
+  // Etiqueta "Alteração" dos projetos: as demandas com ela (ou com pedido de alteração aberto) vão para "Alterações".
+  const taskLabels = useTaskLabels();
+  const changeLabelId = taskLabels.find((label) => foldName(label.name) === "alteracao")?._id;
+
+  // Concluídas/alteradas por outras pessoas: atualiza ao voltar para a aba e a cada 30s.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      resources.tasks
+        .list()
+        .then((list) => setData(list))
+        .catch(() => undefined);
+    };
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [setData]);
 
   // Lista ou quadro: lembra a última escolha neste navegador.
   useEffect(() => {
@@ -255,9 +288,11 @@ export default function TasksPage() {
   }, [tasks, person, type, query]);
 
   const counts = useMemo(() => {
-    const result = { pending: 0, overdue: 0, today: 0, week: 0, done: 0 };
+    const result = { pending: 0, overdue: 0, today: 0, week: 0, done: 0, changes: 0, boardPending: 0 };
     const week = addDays(today, 7);
     for (const task of base) {
+      if (inChanges(task, changeLabelId)) result.changes += 1;
+      if (boardColumnOf(task, today, changeLabelId) === "pending") result.boardPending += 1;
       if (task.done) result.done += 1;
       else {
         result.pending += 1;
@@ -267,9 +302,9 @@ export default function TasksPage() {
       }
     }
     return result;
-  }, [base, today]);
+  }, [base, today, changeLabelId]);
 
-  const visible = useMemo(() => base.filter((task) => matchesStatus(task, status, today)), [base, status, today]);
+  const visible = useMemo(() => base.filter((task) => matchesStatus(task, status, today, changeLabelId)), [base, status, today, changeLabelId]);
 
   const groups = useMemo(() => {
     const map = new Map<GroupKey, Task[]>();
@@ -304,7 +339,7 @@ export default function TasksPage() {
 
   /** Quadro: soltar numa coluna conclui, reabre ou muda a data (ver boardMove). */
   async function move(task: Task, target: BoardColumn) {
-    const payload = boardMove(task, target, today);
+    const payload = boardMove(task, target, today, changeLabelId);
     if (!payload) return;
     setNotice("");
     upsert({ ...task, ...payload, ...(payload.done !== undefined ? { doneAt: payload.done ? new Date().toISOString() : undefined } : {}) });
@@ -362,18 +397,26 @@ export default function TasksPage() {
         }
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
         <StatTile icon={HiOutlineExclamationTriangle} label="Atrasadas" value={counts.overdue} tone="text-burgundy" active={view === "list" && status === "overdue"} onClick={() => pickStatus("overdue")} />
         <StatTile
           icon={HiOutlineClipboardDocumentList}
           label="Pendentes"
           hint={`${counts.week} nos próximos 7 dias`}
-          value={view === "board" ? counts.pending - counts.overdue - counts.today : counts.pending}
+          value={view === "board" ? counts.boardPending : counts.pending}
           tone="text-tan"
           active={view === "list" && status === "pending"}
           onClick={() => pickStatus("pending")}
         />
         <StatTile icon={HiOutlineSun} label="Para hoje" value={counts.today} tone="text-gold" active={view === "list" && status === "today"} onClick={() => pickStatus("today")} />
+        <StatTile
+          icon={HiOutlineArrowPath}
+          label="Alterações"
+          value={counts.changes}
+          tone="text-burgundy"
+          active={view === "list" && status === "changes"}
+          onClick={() => pickStatus("changes")}
+        />
         <StatTile icon={HiOutlineCheckCircle} label="Concluídas" value={counts.done} tone="text-sage" active={view === "list" && status === "done"} onClick={() => pickStatus("done")} />
       </div>
 
@@ -399,7 +442,7 @@ export default function TasksPage() {
             onChange={(value) => setStatus(value as StatusFilter)}
             options={STATUS_FILTERS.map((item) => ({
               value: item.value,
-              label: `${item.label} (${base.filter((task) => matchesStatus(task, item.value, today)).length})`,
+              label: `${item.label} (${base.filter((task) => matchesStatus(task, item.value, today, changeLabelId)).length})`,
             }))}
           />
         ) : null}
@@ -417,7 +460,7 @@ export default function TasksPage() {
             ))}
           </div>
         ) : (
-          <ActivityBoard ref={boardRef} tasks={base} today={today} onOpen={(task) => setOpenId(task._id)} onMove={(task, target) => void move(task, target)} />
+          <ActivityBoard ref={boardRef} tasks={base} today={today} changeLabelId={changeLabelId} onOpen={(task) => setOpenId(task._id)} onMove={(task, target) => void move(task, target)} />
         )
       ) : (
       <section className="card p-3 sm:p-5">

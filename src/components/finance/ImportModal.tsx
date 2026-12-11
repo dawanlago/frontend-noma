@@ -26,6 +26,14 @@ import {
   type ImportSummary,
 } from "@/lib/finance/importSheet";
 import { resources } from "@/lib/resources";
+import {
+  convertContaAzulSheet,
+  looksLikeContaAzul,
+  normalizeSpreadsheetCells,
+  readHtmlTable,
+  readXlsx,
+  type ContaAzulSheetKind,
+} from "@/lib/finance/contaAzul";
 import { downloadFile } from "@/utils/document";
 import { formatCurrencyBRL, formatDateOnly, formatDateTime } from "@/utils/format";
 
@@ -54,13 +62,21 @@ interface ImportModalProps {
   open: boolean;
   /** Caixa aberto na página: vale para as linhas sem a coluna "Caixa". */
   cashbox?: string;
+  /** "contaazul": assistente da exportação da Conta Azul (contas a receber/pagar ou extrato). */
+  source?: "generic" | "contaazul";
   onClose: () => void;
   /** Lançamentos criados ou removidos: a página recarrega. */
   onChanged: () => void;
 }
 
 /** Assistente de importação de planilha (CSV): modelo, arquivo, colunas, revisão e resultado (com desfazer). */
-export default function ImportModal({ open, cashbox = "", onClose, onChanged }: ImportModalProps) {
+const CA_KIND_LABELS: Record<"receber" | "pagar" | "extrato", string> = {
+  receber: "contas a receber",
+  pagar: "contas a pagar",
+  extrato: "extrato de movimentações",
+};
+
+export default function ImportModal({ open, cashbox = "", source = "generic", onClose, onChanged }: ImportModalProps) {
   const { labelOf, reload } = useWorkspace();
   const fileInput = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<Step>("upload");
@@ -79,6 +95,10 @@ export default function ImportModal({ open, cashbox = "", onClose, onChanged }: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
+  /** Exportação da Conta Azul: de que relatório veio (auto = descobre pelas colunas). */
+  const [caKind, setCaKind] = useState<ContaAzulSheetKind>("auto");
+  /** A planilha foi reconhecida como exportação da Conta Azul (e de qual relatório). */
+  const [caDetected, setCaDetected] = useState("");
 
   useEffect(() => {
     if (!open) return;
@@ -92,6 +112,7 @@ export default function ImportModal({ open, cashbox = "", onClose, onChanged }: 
     setUndone(0);
     setError("");
     setOnlyProblems(false);
+    setCaDetected("");
     resources.finance
       .imports()
       .then(setBatches)
@@ -100,20 +121,51 @@ export default function ImportModal({ open, cashbox = "", onClose, onChanged }: 
 
   async function readFile(file: File) {
     setError("");
-    if (/\.(xlsx|xls|ods|numbers)$/i.test(file.name)) {
-      setError("Envie o arquivo em CSV: no Excel ou no Google Planilhas, use Arquivo › Salvar como (ou Fazer download) › CSV.");
+    setCaDetected("");
+    if (/\.(ods|numbers)$/i.test(file.name)) {
+      setError("Envie o arquivo em .xlsx ou CSV: no programa de planilhas, use Arquivo › Salvar como (ou Fazer download) › Excel (.xlsx) ou CSV.");
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
       setError("Arquivo muito grande (máximo 5 MB).");
       return;
     }
-    const table = parseCsv(decodeFile(await file.arrayBuffer()));
+    const buffer = await file.arrayBuffer();
+    const signature = new Uint8Array(buffer.slice(0, 4));
+    const isZip = signature[0] === 0x50 && signature[1] === 0x4b;
+    const isOldExcel = signature[0] === 0xd0 && signature[1] === 0xcf;
+    let table: ParsedRow[];
+    let spreadsheet = false;
+    try {
+      if (isZip) {
+        table = await readXlsx(buffer);
+        spreadsheet = true;
+      } else if (isOldExcel) {
+        setError("Esse arquivo está no formato antigo do Excel (.xls). Abra no Excel ou no Google Planilhas e salve como .xlsx ou CSV.");
+        return;
+      } else {
+        const text = decodeFile(buffer);
+        table = /^\s*<(!doctype|html|table|\?xml)/i.test(text) && /<table/i.test(text) ? readHtmlTable(text) : parseCsv(text);
+      }
+    } catch {
+      setError("Não conseguimos ler esse arquivo. Salve como .xlsx ou CSV e tente de novo.");
+      return;
+    }
     // Cabeçalho: a primeira das 10 primeiras linhas em que reconhecemos ao menos duas colunas.
-    let headerIndex = table.slice(0, 10).findIndex((row) => Object.values(detectMapping(row.cells)).filter((index) => index >= 0).length >= 2);
+    let headerIndex = table.slice(0, 10).findIndex(
+      (row) => looksLikeContaAzul(row.cells) || Object.values(detectMapping(row.cells)).filter((index) => index >= 0).length >= 2,
+    );
     if (headerIndex < 0) headerIndex = 0;
-    const head = table[headerIndex]?.cells || [];
-    const body = table.slice(headerIndex + 1);
+    let head = table[headerIndex]?.cells || [];
+    let body = table.slice(headerIndex + 1);
+    if (spreadsheet) body = normalizeSpreadsheetCells(head, body);
+    // Exportação da Conta Azul: converte as colunas dela para as do Noma (situação pelo valor em aberto).
+    if (source === "contaazul" || looksLikeContaAzul(head)) {
+      const converted = convertContaAzulSheet(head, body, caKind);
+      head = converted.head;
+      body = converted.body;
+      setCaDetected(CA_KIND_LABELS[converted.kind]);
+    }
     if (!head.length || !body.length) {
       setError("Não encontramos linhas nesse arquivo. Confira se é um CSV com cabeçalho na primeira linha.");
       return;
@@ -283,8 +335,12 @@ export default function ImportModal({ open, cashbox = "", onClose, onChanged }: 
       open={open}
       onClose={busy ? () => undefined : onClose}
       size="xl"
-      title="Importar planilha"
-      description="Traga lançamentos de uma planilha (CSV) para o financeiro."
+      title={source === "contaazul" ? "Importar planilha da Conta Azul" : "Importar planilha"}
+      description={
+        source === "contaazul"
+          ? "Traga contas a receber/pagar exportadas da Conta Azul (.xlsx ou CSV) para o financeiro."
+          : "Traga lançamentos de uma planilha (CSV ou .xlsx) para o financeiro."
+      }
       footer={footer}
     >
       <ol className="mb-5 flex flex-wrap items-center gap-2 text-[12px] font-semibold" aria-label="Etapas">
@@ -307,9 +363,38 @@ export default function ImportModal({ open, cashbox = "", onClose, onChanged }: 
         <div className="mb-4 rounded-lg border border-burgundy/20 bg-burgundy/[0.06] px-4 py-3 text-sm font-medium text-burgundy">{error}</div>
       ) : null}
 
+      {step === "upload" && source === "contaazul" ? (
+        <div className="card-muted mb-4 grid gap-3 p-4 text-[13px] text-charcoal/70">
+          <div>
+            <p className="font-semibold text-charcoal">Como exportar da Conta Azul</p>
+            <ol className="mt-1 list-decimal space-y-0.5 pl-5">
+              <li>Na Conta Azul, abra Financeiro › Contas a receber (ou Contas a pagar).</li>
+              <li>Filtre o período e clique em Exportar (Excel).</li>
+              <li>Envie o arquivo aqui. Se ele não abrir, salve como .xlsx ou CSV antes.</li>
+            </ol>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-charcoal">Relatório:</span>
+            <div className="seg" role="radiogroup" aria-label="Relatório da Conta Azul">
+              {(
+                [
+                  { value: "auto", label: "Detectar" },
+                  { value: "receber", label: "A receber" },
+                  { value: "pagar", label: "A pagar" },
+                ] as { value: ContaAzulSheetKind; label: string }[]
+              ).map((item) => (
+                <button key={item.value} type="button" role="radio" aria-checked={caKind === item.value} className="seg-item px-3" onClick={() => setCaKind(item.value)}>
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {step === "upload" ? (
         <div className="grid gap-4">
-          <div className="card-muted flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className={`card-muted flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between ${source === "contaazul" ? "hidden" : ""}`}>
             <div className="text-[13px] text-charcoal/70">
               <p className="font-semibold text-charcoal">Comece pelo modelo</p>
               <p className="mt-0.5">
@@ -342,9 +427,9 @@ export default function ImportModal({ open, cashbox = "", onClose, onChanged }: 
             }`}
           >
             <HiOutlineDocumentArrowUp className="h-8 w-8 text-tan" />
-            <span className="text-sm font-semibold text-charcoal">Escolha ou arraste o arquivo .csv</span>
+            <span className="text-sm font-semibold text-charcoal">Escolha ou arraste o arquivo .xlsx ou .csv</span>
             <span className="text-[12.5px] text-charcoal/55">
-              Separado por ponto e vírgula, vírgula ou tabulação · até {IMPORT_MAX_ROWS} linhas. Arquivo do Excel (.xlsx)? Salve como CSV antes.
+              Excel (.xlsx) ou CSV separado por ponto e vírgula, vírgula ou tabulação · até {IMPORT_MAX_ROWS} linhas.
             </span>
             <input
               ref={fileInput}
@@ -388,6 +473,12 @@ export default function ImportModal({ open, cashbox = "", onClose, onChanged }: 
             <span className="font-semibold text-charcoal">{fileName}</span> · {rows.length} linha(s). Confira qual coluna da planilha corresponde a cada campo — já
             sugerimos pelos nomes do cabeçalho.
           </p>
+          {caDetected ? (
+            <p className="rounded-lg border border-tan/30 bg-tan/[0.06] px-4 py-2.5 text-[13px] text-charcoal/75" data-testid="contaazul-detected">
+              Exportação da Conta Azul reconhecida (<strong className="text-charcoal">{caDetected}</strong>). Situação calculada pelo valor em aberto de cada parcela;
+              lançamentos iguais já existentes (mesma data, descrição e valor) aparecem como duplicados.
+            </p>
+          ) : null}
           <div className="grid gap-x-5 gap-y-3 md:grid-cols-2">
             {IMPORT_COLUMNS.map((column) => (
               <div key={column.field} className="grid gap-1">

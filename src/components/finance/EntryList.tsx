@@ -4,6 +4,7 @@ import {
   HiOutlineArrowUpRight,
   HiOutlineCheck,
   HiOutlineChartPie,
+  HiOutlineDocumentDuplicate,
   HiOutlinePencilSquare,
   HiOutlineTrash,
 } from "react-icons/hi2";
@@ -35,6 +36,8 @@ interface EntryListProps {
   onSettle: (entry: FinanceEntry) => void;
   onEdit: (entry: FinanceEntry) => void;
   onDelete: (entry: FinanceEntry) => void;
+  /** Criar um lançamento novo copiando este. */
+  onDuplicate?: (entry: FinanceEntry) => void;
   /** Distribuir uma entrada recebida nas caixas de distribuição. */
   onDistribute?: (entry: FinanceEntry) => void;
 }
@@ -52,6 +55,7 @@ export default function EntryList({
   onSettle,
   onEdit,
   onDelete,
+  onDuplicate,
   onDistribute,
 }: EntryListProps) {
   return (
@@ -232,6 +236,11 @@ export default function EntryList({
                         onClick={() => onDistribute(entry)}
                       >
                         <HiOutlineChartPie className="h-4 w-4" />
+                      </button>
+                    ) : null}
+                    {onDuplicate ? (
+                      <button type="button" className="btn-ghost h-8 w-8" aria-label="Duplicar" title="Duplicar lançamento" onClick={() => onDuplicate(entry)}>
+                        <HiOutlineDocumentDuplicate className="h-4 w-4" />
                       </button>
                     ) : null}
                     <button type="button" className="btn-ghost h-8 w-8" aria-label="Editar" title="Editar" onClick={() => onEdit(entry)}>

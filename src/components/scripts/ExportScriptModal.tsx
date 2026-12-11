@@ -1,11 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import CopyButton from "@/components/tools/CopyButton";
+import Field from "@/components/tools/Field";
 import Modal from "@/components/ui/Modal";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useBrandLogo } from "@/hooks/useBrandLogo";
-import { SCRIPT_LAYOUTS, scriptDocument, scriptToText, type ScriptLayout } from "@/lib/scripts/format";
+import { SCRIPT_LAYOUTS, safeFileName, scriptDocument, scriptToText, wordDocument, type ScriptLayout } from "@/lib/scripts/format";
 import { titleOf, type ScriptData } from "@/lib/scripts/model";
-import { downloadFile, printHtml, slugify } from "@/utils/document";
+import { printScriptHtml } from "@/lib/scripts/print";
+import { downloadFile } from "@/utils/document";
 
 const PREFS_KEY = "noma:roteiro-export";
 
@@ -63,7 +65,7 @@ export function ExportOptionsPanel({ prefs, update, imageCount }: { prefs: Expor
           <label className="flex cursor-pointer items-center gap-2">
             <input
               type="checkbox"
-              className="h-4 w-4 accent-[hsl(210,98%,48%)]"
+              className="h-4 w-4 accent-[hsl(var(--c-tan))]"
               checked={prefs.includeNotes}
               onChange={(event) => update({ includeNotes: event.target.checked })}
             />
@@ -72,7 +74,7 @@ export function ExportOptionsPanel({ prefs, update, imageCount }: { prefs: Expor
           <label className="flex cursor-pointer items-center gap-2">
             <input
               type="checkbox"
-              className="h-4 w-4 accent-[hsl(210,98%,48%)]"
+              className="h-4 w-4 accent-[hsl(var(--c-tan))]"
               checked={prefs.includeApproval}
               onChange={(event) => update({ includeApproval: event.target.checked })}
             />
@@ -82,7 +84,7 @@ export function ExportOptionsPanel({ prefs, update, imageCount }: { prefs: Expor
             <label className="flex cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
-                className="h-4 w-4 accent-[hsl(210,98%,48%)]"
+                className="h-4 w-4 accent-[hsl(var(--c-tan))]"
                 checked={prefs.includeImages}
                 onChange={(event) => update({ includeImages: event.target.checked })}
               />
@@ -111,10 +113,24 @@ export default function ExportScriptModal({ open, data, briefingTitle, onClose }
   const settings = useWorkspace().settings;
   const logo = useBrandLogo();
   const [prefs, update] = useExportPrefs();
+  const [fileName, setFileName] = useState("");
+  const [printError, setPrintError] = useState("");
+  const defaultName = `Roteiro - ${titleOf(data)}`;
+  const baseName = safeFileName(fileName || defaultName, "Roteiro");
+
+  // Ao abrir: nome padrão com o título atual.
+  useEffect(() => {
+    if (open) {
+      setFileName(safeFileName(defaultName, "Roteiro"));
+      setPrintError("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const html = useMemo(
     () =>
       scriptDocument(data, {
+        docTitle: baseName,
         layout: prefs.layout,
         briefingTitle,
         includeNotes: prefs.includeNotes,
@@ -122,10 +138,18 @@ export default function ExportScriptModal({ open, data, briefingTitle, onClose }
         includeImages: prefs.includeImages,
         brand: { name: settings?.companyName || "", logo, color: settings?.brand?.defaultColor },
       }),
-    [data, briefingTitle, prefs, settings, logo],
+    [data, briefingTitle, prefs, settings, logo, baseName],
   );
   const imageCount = data.scenes.reduce((total, scene) => total + scene.images.length, 0);
-  const fileBase = `roteiro-${slugify(titleOf(data), "roteiro")}`;
+
+  async function print() {
+    setPrintError("");
+    try {
+      await printScriptHtml(html);
+    } catch (err) {
+      setPrintError(err instanceof Error ? err.message : "Não foi possível abrir a impressão.");
+    }
+  }
 
   return (
     <Modal
@@ -138,17 +162,33 @@ export default function ExportScriptModal({ open, data, briefingTitle, onClose }
         <div className="flex w-full flex-wrap items-center justify-end gap-2">
           <CopyButton text={() => scriptToText(data, briefingTitle, true)} label="Copiar para WhatsApp" className="btn-secondary" />
           <CopyButton text={() => scriptToText(data, briefingTitle)} label="Copiar texto" className="btn-secondary" />
-          <button type="button" className="btn-secondary" onClick={() => downloadFile(`${fileBase}.doc`, html, "application/msword;charset=utf-8")}>
+          <button type="button" className="btn-secondary" onClick={() => downloadFile(`${baseName}.doc`, wordDocument(html), "application/msword;charset=utf-8")}>
             Baixar Word (.doc)
           </button>
-          <button type="button" className="btn-primary" onClick={() => printHtml(html)}>
+          <button type="button" className="btn-primary" onClick={() => void print()}>
             Imprimir / salvar PDF
           </button>
         </div>
       }
     >
-      <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <ExportOptionsPanel prefs={prefs} update={update} imageCount={imageCount} />
+      <div className="grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-4">
+          <ExportOptionsPanel prefs={prefs} update={update} imageCount={imageCount} />
+          <Field label="Nome do arquivo">
+            <input
+              className="input-search"
+              value={fileName}
+              maxLength={120}
+              placeholder={defaultName}
+              onChange={(event) => setFileName(event.target.value)}
+              aria-label="Nome do arquivo"
+            />
+          </Field>
+          <p className="-mt-2 text-xs leading-5 text-charcoal/50">
+            Word: <span className="font-medium text-charcoal/70">{baseName}.doc</span>. No PDF, vira o nome sugerido ao salvar.
+          </p>
+          {printError ? <p className="text-xs text-burgundy">{printError}</p> : null}
+        </div>
         <div className="overflow-hidden rounded-xl border border-charcoal/10 bg-white">
           <iframe title="Prévia do roteiro" srcDoc={html} className="h-[60vh] min-h-[360px] w-full border-0" sandbox="" />
         </div>

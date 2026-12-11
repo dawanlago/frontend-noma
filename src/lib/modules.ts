@@ -13,7 +13,7 @@ export const MODULES: ModuleInfo[] = [
   { key: "crm", label: "CRM Comercial", description: "Funis e negociações.", paths: ["/crm", "/whatsapp", "/extensao-whatsapp"] },
   { key: "atividades", label: "Atividades", description: "Checklist de atividades.", paths: ["/atividades"] },
   { key: "agenda", label: "Agenda", description: "Calendário de compromissos.", paths: ["/agenda"] },
-  { key: "anotacoes", label: "Anotações", description: "Quadro pessoal de anotações.", paths: ["/anotacoes"] },
+  { key: "anotacoes", label: "Espaços", description: "Páginas, mural e conversa de cada equipe (antigo Anotações).", paths: ["/anotacoes", "/espacos"] },
   { key: "formularios", label: "Formulários", description: "Formulários com link para clientes.", paths: ["/formularios"] },
   { key: "nps", label: "NPS", description: "Pesquisas de satisfação e respostas.", paths: ["/nps"] },
   { key: "prospeccao", label: "Gerador de Prospecção", description: "Mensagens de primeira abordagem.", paths: ["/prospeccao"] },
@@ -22,7 +22,7 @@ export const MODULES: ModuleInfo[] = [
   { key: "orcamento", label: "Calculadora de Orçamento", description: "Precificação de projetos.", paths: ["/orcamento"] },
   { key: "contratos", label: "Contratos", description: "Gerador e contratos importados.", paths: ["/contratos"] },
   { key: "briefing", label: "Gerador de Briefing", description: "Briefings de produção e roteiros.", paths: ["/briefing", "/roteiros"] },
-  { key: "projetos", label: "Projetos", description: "Projetos dos clientes, etapas, demandas e progresso.", paths: ["/projetos"] },
+  { key: "projetos", label: "Projetos", description: "Projetos dos clientes, etapas, demandas e progresso.", paths: ["/projetos", "/area-do-cliente"] },
   { key: "financeiro", label: "Financeiro", description: "Entradas, despesas, metas e planilha.", paths: ["/financeiro"] },
   {
     key: "planejamento",

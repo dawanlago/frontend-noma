@@ -31,6 +31,8 @@ interface Props {
   loading?: boolean;
   onPublish: (content: string, spaceId: string) => Promise<void>;
   limit?: number;
+  /** Painel direito dos Espaços: sem o seletor de espaço (o espaço vem da árvore) e sem moldura de cartão. */
+  embedded?: boolean;
 }
 
 export function SpaceSelector({ spaces, value, onChange, label = "Espaço" }: { spaces: NoteSpace[]; value: string; onChange: (id: string) => void; label?: string }) {
@@ -57,7 +59,7 @@ export function SpaceSelector({ spaces, value, onChange, label = "Espaço" }: { 
   );
 }
 
-export default function NotesMural({ notes, spaces, currentUserId, isAdmin, spaceId, onSpaceChange, tab, onTabChange, hideTabs, loading, onPublish, limit = 30 }: Props) {
+export default function NotesMural({ notes, spaces, currentUserId, isAdmin, spaceId, onSpaceChange, tab, onTabChange, hideTabs, loading, onPublish, limit = 30, embedded }: Props) {
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<Mentionable[]>([]);
   const [publishing, setPublishing] = useState(false);
@@ -72,7 +74,9 @@ export default function NotesMural({ notes, spaces, currentUserId, isAdmin, spac
 
   const memberSpaces = spaces.filter((space) => space.isMember || space.canManage);
   const space = spaces.find((item) => item._id === spaceId);
-  const canPost = memberSpaces.some((item) => item._id === spaceId);
+  // Só leitura no espaço: vê o mural e a conversa, mas não publica.
+  const readOnly = space?.canWrite === false;
+  const canPost = memberSpaces.some((item) => item._id === spaceId) && !readOnly;
   const feed = notes
     .filter((note) => note.shared && note.spaceId === spaceId)
     .sort((a, b) => (b.createdAt || b.updatedAt).localeCompare(a.createdAt || a.updatedAt))
@@ -92,7 +96,7 @@ export default function NotesMural({ notes, spaces, currentUserId, isAdmin, spac
   }
 
   return (
-    <section className="card flex min-h-0 flex-1 flex-col rounded-3xl p-4 sm:p-5">
+    <section className={embedded ? "flex min-h-0 flex-1 flex-col" : "card flex min-h-0 flex-1 flex-col rounded-3xl p-4 sm:p-5"}>
       <header className="mb-3 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
@@ -105,7 +109,7 @@ export default function NotesMural({ notes, spaces, currentUserId, isAdmin, spac
             </button>
           ) : null}
         </div>
-        <SpaceSelector spaces={spaces} value={spaceId} onChange={onSpaceChange} />
+        {embedded ? null : <SpaceSelector spaces={spaces} value={spaceId} onChange={onSpaceChange} />}
         {!hideTabs ? (
           <div className="seg hidden w-full lg:flex" role="tablist" aria-label="Mural ou conversa">
             {(
@@ -123,7 +127,7 @@ export default function NotesMural({ notes, spaces, currentUserId, isAdmin, spac
       </header>
 
       {tab === "conversa" && spaceId ? (
-        <SpaceChat key={spaceId} spaceId={spaceId} spaceName={space ? spaceLabel(space) : ""} currentUserId={currentUserId} isAdmin={isAdmin} />
+        <SpaceChat key={spaceId} spaceId={spaceId} spaceName={space ? spaceLabel(space) : ""} currentUserId={currentUserId} isAdmin={isAdmin} readOnly={readOnly} fill={embedded} />
       ) : (
         <>
           {canPost ? (
@@ -145,6 +149,8 @@ export default function NotesMural({ notes, spaces, currentUserId, isAdmin, spac
                 </button>
               </div>
             </div>
+          ) : readOnly ? (
+            <p className="rounded-2xl bg-charcoal/[0.04] px-4 py-3 text-center text-[12.5px] text-charcoal/55">Você tem acesso só de leitura neste espaço: pode ver o mural, mas não publicar.</p>
           ) : null}
 
           <div className="mt-4 min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-0.5">

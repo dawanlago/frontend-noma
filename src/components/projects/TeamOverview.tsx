@@ -18,10 +18,12 @@ function StatusLabel({ row }: { row: TeamRow }) {
       </span>
     );
   }
+  // Sem timer (antes "Livre"): não mostra status.
+  if (row.status !== "pausa") return null;
   return (
     <span className="flex items-center gap-2 text-[13px] font-medium text-charcoal/75">
-      <span className={`h-2 w-2 shrink-0 rounded-full ${row.status === "pausa" ? "bg-charcoal/25" : "bg-charcoal/60"}`} aria-hidden />
-      {row.status === "pausa" ? "Pausa" : "Livre"}
+      <span className="h-2 w-2 shrink-0 rounded-full bg-charcoal/25" aria-hidden />
+      Pausa
     </span>
   );
 }
@@ -111,7 +113,8 @@ export default function TeamOverview() {
                     <p className="truncate text-[11.5px] text-charcoal/55">{row.roleName || row.role || "—"}</p>
                   </div>
                 </div>
-                <div className="col-span-2 min-w-0 lg:col-span-1">
+                {/* Sem status (ninguém no timer): no celular a linha some; no computador a coluna fica vazia. */}
+                <div className={`col-span-2 min-w-0 lg:col-span-1 ${row.status === "ativo" || row.status === "pausa" ? "" : "max-lg:hidden"}`}>
                   <StatusLabel row={row} />
                 </div>
                 <Metric label="Em andamento" value={String(row.openTasks || 0)} />

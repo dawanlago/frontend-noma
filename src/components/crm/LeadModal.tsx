@@ -29,7 +29,7 @@ interface LeadModalProps {
   /** Funil pré-selecionado ao criar. */
   funnelId?: string;
   /** Contato/empresa pré-selecionados ao criar (ex.: "Nova negociação" no perfil). */
-  preset?: { contactId?: string; companyId?: string };
+  preset?: { contactId?: string; companyId?: string; stageId?: string };
   onClose: () => void;
   onSave: (form: LeadFormState) => Promise<void>;
   onDelete?: (lead: Lead) => Promise<void>;

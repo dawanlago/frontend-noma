@@ -8,10 +8,12 @@ import {
   HiOutlineChevronRight,
   HiOutlineClock,
   HiOutlineDocumentArrowUp,
+  HiOutlineLink,
   HiOutlinePlus,
   HiOutlineScale,
 } from "react-icons/hi2";
 import ClientRankingCard from "@/components/finance/ClientRankingCard";
+import ContaAzulModal from "@/components/finance/ContaAzulModal";
 import DeleteEntryModal from "@/components/finance/DeleteEntryModal";
 import DistributionView from "@/components/finance/DistributionView";
 import EntryList from "@/components/finance/EntryList";
@@ -39,7 +41,7 @@ import {
   percentOf,
   type EntryFilter,
 } from "@/lib/finance/metrics";
-import { entryFromLead, formToEntryPayload, monthLabel, shiftMonth, type EntryForm } from "@/lib/finance/model";
+import { duplicateEntryForm, entryFromLead, formToEntryPayload, monthLabel, shiftMonth, type EntryForm } from "@/lib/finance/model";
 import { resources } from "@/lib/resources";
 import type { FinanceEntry, TransactionType } from "@/types";
 import { currentMonthISO, formatCurrencyBRL, todayISO } from "@/utils/format";
@@ -73,6 +75,7 @@ export default function FinancePage() {
     type: TransactionType;
     entry: FinanceEntry | null;
     preset?: EntryForm | null;
+    duplicateOf?: FinanceEntry | null;
   }>({
     open: false,
     type: "income",
@@ -83,6 +86,9 @@ export default function FinancePage() {
   const [distributing, setDistributing] = useState<FinanceEntry | null>(null);
   const [goalOpen, setGoalOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  /** Importador aberto no modo "planilha da Conta Azul". */
+  const [importSource, setImportSource] = useState<"generic" | "contaazul">("generic");
+  const [contaAzulOpen, setContaAzulOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const today = todayISO();
@@ -156,8 +162,38 @@ export default function FinancePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router.isReady, router.query.negociacao]);
 
+  // Volta da autorização da Conta Azul: /financeiro?contaazul=conectado|erro|cancelado.
+  useEffect(() => {
+    if (!router.isReady) return;
+    const result = router.query.contaazul;
+    if (typeof result !== "string") return;
+    setNotice(
+      result === "conectado"
+        ? "Conta Azul conectada. A primeira sincronização já foi feita."
+        : result === "cancelado"
+          ? "Conexão com a Conta Azul cancelada."
+          : "Não foi possível conectar a Conta Azul. Tente de novo.",
+    );
+    setContaAzulOpen(true);
+    if (result === "conectado") void monthData.reload();
+    void router.replace({ pathname: router.pathname }, undefined, { shallow: true });
+    // Só reage à chegada do parâmetro.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.isReady, router.query.contaazul]);
+
+  function openImport(source: "generic" | "contaazul" = "generic") {
+    setImportSource(source);
+    setContaAzulOpen(false);
+    setImportOpen(true);
+  }
+
   function openEdit(entry: FinanceEntry) {
     setEntryModal({ open: true, type: entry.type, entry });
+  }
+
+  /** Duplicar: abre um lançamento novo, pré-preenchido com os dados deste (editável antes de salvar). */
+  function openDuplicate(entry: FinanceEntry) {
+    setEntryModal({ open: true, type: entry.type, entry: null, preset: duplicateEntryForm(entry), duplicateOf: entry });
   }
 
   function closeEntryModal() {
@@ -176,8 +212,10 @@ export default function FinancePage() {
     if (payload.cardPlan?.receive === "anticipation") {
       setNotice(`Venda antecipada lançada em ${monthLabel(savedMonth)} (cliente em ${payload.cardPlan.installments}x).`);
     } else if (payload.installments && payload.installments > 1) {
-      const last = shiftMonth(savedMonth, payload.installments - 1);
+      const last = payload.schedule?.length ? payload.schedule[payload.schedule.length - 1].date.slice(0, 7) : shiftMonth(savedMonth, payload.installments - 1);
       setNotice(`${payload.installments} parcelas lançadas, de ${monthLabel(savedMonth)} a ${monthLabel(last)}.`);
+    } else if (entryModal.duplicateOf) {
+      setNotice(`Lançamento duplicado${savedMonth !== month ? ` em ${monthLabel(savedMonth)}` : ""}.`);
     } else if (view === "month" && savedMonth !== month) {
       setNotice(`Movimentação salva em ${monthLabel(savedMonth)}.`);
     }
@@ -264,9 +302,14 @@ export default function FinancePage() {
         description="O que entrou, o que saiu e o que ainda falta receber."
         mobile={{
           actions: (
-            <button type="button" className="btn-ghost" aria-label="Importar planilha" title="Importar planilha" onClick={() => setImportOpen(true)}>
-              <HiOutlineDocumentArrowUp className="h-5 w-5" />
-            </button>
+            <>
+              <button type="button" className="btn-ghost" aria-label="Conta Azul" title="Conta Azul" onClick={() => setContaAzulOpen(true)}>
+                <HiOutlineLink className="h-5 w-5" />
+              </button>
+              <button type="button" className="btn-ghost" aria-label="Importar planilha" title="Importar planilha" onClick={() => openImport()}>
+                <HiOutlineDocumentArrowUp className="h-5 w-5" />
+              </button>
+            </>
           ),
           below: (
             <div className="flex gap-2">
@@ -281,7 +324,10 @@ export default function FinancePage() {
         }}
         actions={
           <>
-            <button type="button" className="btn-secondary" onClick={() => setImportOpen(true)}>
+            <button type="button" className="btn-secondary" onClick={() => setContaAzulOpen(true)}>
+              <HiOutlineLink className="h-4 w-4" /> Conta Azul
+            </button>
+            <button type="button" className="btn-secondary" onClick={() => openImport()}>
               <HiOutlineDocumentArrowUp className="h-4 w-4" /> Importar planilha
             </button>
             <button type="button" className="btn-secondary" onClick={() => openNew("expense")}>
@@ -391,7 +437,7 @@ export default function FinancePage() {
           cashbox={cashbox}
           version={sheetVersion}
           onEdit={openEdit}
-          onImport={() => setImportOpen(true)}
+          onImport={() => openImport()}
         />
       ) : view === "year" ? (
         <YearView
@@ -477,6 +523,7 @@ export default function FinancePage() {
               busyId={busyId}
               onSettle={handleSettle}
               onEdit={openEdit}
+              onDuplicate={openDuplicate}
               onDelete={setDeleting}
               onDistribute={(entry) => {
                 setYear(entry.date.slice(0, 4));
@@ -500,12 +547,25 @@ export default function FinancePage() {
         entry={entryModal.entry}
         preset={entryModal.preset}
         cashbox={cashbox}
+        duplicateOf={entryModal.duplicateOf}
         onClose={closeEntryModal}
         onSave={handleSaveEntry}
+        onDuplicate={openDuplicate}
+      />
+      <ContaAzulModal
+        open={contaAzulOpen}
+        onClose={() => setContaAzulOpen(false)}
+        onImportSheet={() => openImport("contaazul")}
+        onSynced={() => {
+          setSheetVersion((current) => current + 1);
+          if (view === "month") void monthData.reload();
+          if (view === "year") void yearData.reload();
+        }}
       />
       <ImportModal
         open={importOpen}
         cashbox={cashbox}
+        source={importSource}
         onClose={() => setImportOpen(false)}
         onChanged={() => {
           setSheetVersion((current) => current + 1);

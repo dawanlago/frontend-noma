@@ -185,6 +185,8 @@ export type FinanceEntryPayload = Partial<FinanceEntry> & {
   recurring?: boolean;
   /** Só na criação: divide o valor (e os juros) em N parcelas mensais. */
   installments?: number;
+  /** Só na criação: vencimento e valor bruto de cada parcela (editados no formulário). */
+  schedule?: { date: string; value: number }[];
 };
 
 export interface InstallmentsPayload {
@@ -345,6 +347,15 @@ export const resources = {
     /** Notas criadas hoje que a pessoa vê (para o painel). */
     today: (spaceId?: string) => listData<Note>("/notes/today", spaceId ? { spaceId } : undefined),
     spaces: crud<NoteSpace & { resetMembers?: boolean }>("/note-spaces"),
+    /** Pessoas do espaço: adicionar, trocar o papel (Pode editar / Só leitura), remover e convidar por e-mail. */
+    spaceMembers: {
+      add: (spaceId: string, userId: string, role: "editor" | "viewer" = "editor") => create<NoteSpace>(`/note-spaces/${spaceId}/members`, { userId, role }),
+      setRole: (spaceId: string, userId: string, role: "editor" | "viewer") => update<NoteSpace>(`/note-spaces/${spaceId}/members/${userId}`, { role }),
+      remove: async (spaceId: string, userId: string) => (await api.delete<ApiItemResponse<NoteSpace>>(`/note-spaces/${spaceId}/members/${userId}`)).data.data,
+      invite: async (spaceId: string, email: string) =>
+        (await api.post<ApiItemResponse<NoteSpace> & { meta?: { added: boolean; emailSent: boolean } }>(`/note-spaces/${spaceId}/invites`, { email })).data,
+      cancelInvite: async (spaceId: string, inviteId: string) => (await api.delete<ApiItemResponse<NoteSpace>>(`/note-spaces/${spaceId}/invites/${inviteId}`)).data.data,
+    },
     /** Conversa do espaço: ?after= traz só as novas (polling), ?before= as anteriores. */
     messages: {
       list: (spaceId: string, params?: { after?: string; before?: string }) => listData<SpaceMessage>(`/note-spaces/${spaceId}/messages`, params),
@@ -477,6 +488,8 @@ export const resources = {
     yearEntries: (year: string, params?: ListParams) => listData<FinanceEntry>("/finance/entries", { ...params, year }),
     /** Lançamentos (parcelas) ligados a uma negociação. */
     leadEntries: (leadId: string) => listData<FinanceEntry>("/finance/entries", { leadId }),
+    /** Parcelas de uma mesma compra/venda parcelada. */
+    groupEntries: (groupId: string) => listData<FinanceEntry>("/finance/entries", { groupId }),
     createInstallments: (payload: InstallmentsPayload) => create<FinanceEntry[]>("/finance/installments", payload),
     /** Últimas taxas de cartão usadas (para pré-preencher). */
     cardFees: () => listData<CardFeeMemory>("/finance/card-fees"),

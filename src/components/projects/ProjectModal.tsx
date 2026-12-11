@@ -18,11 +18,14 @@ import {
   HiOutlineDocumentDuplicate,
   HiOutlineEye,
   HiOutlineEyeSlash,
+  HiOutlineCheckBadge,
   HiOutlineInformationCircle,
   HiOutlinePencilSquare,
   HiOutlineQueueList,
 } from "react-icons/hi2";
+import ComplexityStars from "@/components/projects/ComplexityStars";
 import DailyUpdates from "@/components/projects/DailyUpdates";
+import FilesPanel from "@/components/projects/FilesPanel";
 import InlineTitle from "@/components/projects/InlineTitle";
 import TaskLabels from "@/components/projects/TaskLabels";
 import { ContractChip, PipelineChip, ProgressBar, StatusChip } from "@/components/projects/ProjectBits";
@@ -33,6 +36,7 @@ import TimerWidget from "@/components/time/TimerWidget";
 import { apiError } from "@/lib/errors";
 import { recurrenceLabel, recurrenceOf, type BoardStage } from "@/lib/projectBoard";
 import { contractLabel, projectsApi, type Project, type ProjectDetail } from "@/lib/projects";
+import { labelHex, useTaskLabels } from "@/lib/taskLabels";
 import { formatDuration } from "@/lib/time";
 import { formatDateOnly } from "@/utils/format";
 
@@ -65,11 +69,66 @@ function SectionTitle({ icon: Icon, children, aside }: { icon: React.ComponentTy
 }
 
 /** Informações do projeto (as mesmas do antigo painel "Projeto selecionado"). */
-function ProjectInfoList({ project, stage }: { project: Project; stage?: BoardStage }) {
+function ProjectInfoList({
+  project,
+  detail,
+  stage,
+  totalSec,
+  onComplexityChange,
+}: {
+  project: Project;
+  detail: ProjectDetail | null;
+  stage?: BoardStage;
+  totalSec: number;
+  onComplexityChange?: (value: number) => void;
+}) {
+  const allLabels = useTaskLabels();
+  // Etiquetas do projeto = as usadas nas demandas dele.
+  const labels = useMemo(() => {
+    const used = new Set((detail?.tasks || []).flatMap((task) => task.labelIds || []));
+    return allLabels.filter((label) => used.has(label._id));
+  }, [allLabels, detail]);
   return (
     <dl>
       <InfoRow label="Cliente">{project.clientName || EMPTY}</InfoRow>
       <InfoRow label="Responsável">{project.ownerName || EMPTY}</InfoRow>
+      <InfoRow label="Complexidade">
+        {onComplexityChange ? <ComplexityStars value={project.complexity || 0} onChange={onComplexityChange} size="md" /> : <ComplexityStars value={project.complexity} />}
+        {!onComplexityChange && !project.complexity ? EMPTY : null}
+      </InfoRow>
+      <InfoRow label="Tempo acumulado">{formatDuration(totalSec)}</InfoRow>
+      <InfoRow label="Etiquetas">
+        {labels.length ? (
+          <span className="flex flex-wrap gap-1">
+            {labels.map((label) => (
+              <span key={label._id} className="chip !py-0.5 text-on-accent" style={{ backgroundColor: labelHex(label.color) }}>
+                {label.name}
+              </span>
+            ))}
+          </span>
+        ) : (
+          EMPTY
+        )}
+      </InfoRow>
+      <InfoRow label="Etapas">
+        {project.phases.length ? (
+          <span className="flex flex-wrap gap-1">
+            {project.phases.map((phase) => {
+              const percent = project.progress.phases.find((item) => item.phaseId === phase._id)?.percent || 0;
+              return (
+                <span
+                  key={phase._id}
+                  className={`chip !px-2 !py-0.5 !font-medium ${percent >= 100 ? "bg-sage/[0.12] text-sage" : percent > 0 ? "bg-tan/10 text-tan" : "bg-charcoal/[0.05] text-charcoal/60"}`}
+                >
+                  {phase.name} {percent}%
+                </span>
+              );
+            })}
+          </span>
+        ) : (
+          EMPTY
+        )}
+      </InfoRow>
       <InfoRow label="Tipo de entrega">{project.deliveryType || EMPTY}</InfoRow>
       <InfoRow label="Formato">{project.format || EMPTY}</InfoRow>
       <InfoRow label="Pipeline">{stage?.name || EMPTY}</InfoRow>
@@ -260,6 +319,8 @@ interface ProjectModalProps {
   onMove: (project: Project, stageId: string) => void;
   /** Ocultar/mostrar o cartão no quadro. */
   onHiddenChange?: (project: Project, hidden: boolean) => void;
+  /** Complexidade (estrelas) editável na janela. */
+  onComplexityChange?: (project: Project, value: number) => void;
 }
 
 /**
@@ -267,7 +328,7 @@ interface ProjectModalProps {
  * Coluna principal com informações, demandas e atualizações; lateral com ações e tempo.
  * No celular vira uma folha em tela cheia.
  */
-export default function ProjectModal({ projectId, project, stages, stageId, totalSec, onClose, onMove, onHiddenChange }: ProjectModalProps) {
+export default function ProjectModal({ projectId, project, stages, stageId, totalSec, onClose, onMove, onHiddenChange, onComplexityChange }: ProjectModalProps) {
   const isPhone = useMediaQuery("(max-width:639.95px)");
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
   const [error, setError] = useState("");
@@ -295,6 +356,8 @@ export default function ProjectModal({ projectId, project, stages, stageId, tota
   const open = Boolean(projectId);
   const stage = stages.find((item) => item._id === stageId);
   const href = current ? `/projetos/${current._id}` : "";
+  const doneStage = stages.find((item) => item.done);
+  const delivered = Boolean(doneStage && stageId === doneStage._id);
 
   return (
     <Dialog
@@ -372,13 +435,36 @@ export default function ProjectModal({ projectId, project, stages, stageId, tota
                 >
                   Informações do projeto
                 </SectionTitle>
-                <ProjectInfoList project={current} stage={stage} />
+                <ProjectInfoList
+                  project={current}
+                  detail={detail}
+                  stage={stage}
+                  totalSec={totalSec}
+                  onComplexityChange={onComplexityChange ? (value) => onComplexityChange(current, value) : undefined}
+                />
               </section>
 
               <DemandsSection key={current._id} project={current} detail={detail} error={error} />
 
-              <section aria-label="Atualização do dia">
-                <SectionTitle icon={HiOutlineChatBubbleLeftEllipsis}>Atualização do dia</SectionTitle>
+              {detail?.files ? (
+                <div>
+                  <FilesPanel
+                    key={current._id}
+                    title="Arquivos e links"
+                    className=""
+                    files={detail.files}
+                    onChange={(files) => setDetail((value) => (value ? { ...value, files } : value))}
+                    api={{
+                      add: (payload) => projectsApi.addFile(current._id, payload),
+                      rename: (fileId, name) => projectsApi.renameFile(current._id, fileId, name),
+                      remove: (fileId) => projectsApi.removeFile(current._id, fileId),
+                    }}
+                  />
+                </div>
+              ) : null}
+
+              <section aria-label="Comentários">
+                <SectionTitle icon={HiOutlineChatBubbleLeftEllipsis}>Comentários</SectionTitle>
                 <DailyUpdates key={current._id} projectId={current._id} limit={5} />
               </section>
             </div>
@@ -387,6 +473,17 @@ export default function ProjectModal({ projectId, project, stages, stageId, tota
               <div>
                 <p className="label-caps mb-2">Ações</p>
                 <div className="grid grid-cols-2 gap-2 md:grid-cols-1">
+                  {doneStage ? (
+                    delivered ? (
+                      <p className="col-span-2 flex items-center gap-2 rounded-xl bg-sage/[0.12] px-3 py-2 text-[13px] font-semibold text-sage md:col-span-1">
+                        <HiOutlineCheckBadge className="h-4 w-4" /> Entregue
+                      </p>
+                    ) : (
+                      <button type="button" className="btn-primary col-span-2 w-full !justify-start md:col-span-1" onClick={() => onMove(current, doneStage._id)}>
+                        <HiOutlineCheckBadge className="h-4 w-4" /> Marcar como entregue
+                      </button>
+                    )
+                  ) : null}
                   {stages.length ? <MoveButton stages={stages} currentStage={stageId} onMove={(next) => onMove(current, next)} /> : null}
                   <Link href={`${href}/editar`} className="btn-secondary w-full !justify-start">
                     <HiOutlinePencilSquare className="h-4 w-4" /> Editar
@@ -400,7 +497,7 @@ export default function ProjectModal({ projectId, project, stages, stageId, tota
                       {current.hiddenFromBoard ? "Mostrar no quadro" : "Ocultar do quadro"}
                     </button>
                   ) : null}
-                  <Link href={href} className="btn-primary col-span-2 w-full !justify-start md:col-span-1">
+                  <Link href={href} className="btn-secondary col-span-2 w-full !justify-start md:col-span-1">
                     <HiOutlineArrowTopRightOnSquare className="h-4 w-4" /> Abrir página do projeto
                   </Link>
                 </div>

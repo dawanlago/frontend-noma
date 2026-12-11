@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { HiOutlineCalendarDays } from "react-icons/hi2";
+import ComplexityStars from "@/components/projects/ComplexityStars";
 import { ContractChip, PeopleAvatars, ProgressBar, StatusChip } from "@/components/projects/ProjectBits";
 import FilterBar, { type FilterChip } from "@/components/ui/FilterBar";
 import Select from "@/components/ui/Select";
@@ -36,8 +37,9 @@ function ProjectCard({ project, onOpen }: { project: Project; onOpen?: (project:
         </div>
         <StatusChip status={project.status} />
       </div>
-      <div className="-mt-1 flex flex-wrap gap-1">
+      <div className="-mt-1 flex flex-wrap items-center gap-1.5">
         <ContractChip project={project} />
+        <ComplexityStars value={project.complexity} size="xs" />
       </div>
       <ProgressBar percent={progress.percent} late={project.late} />
       <div className="flex flex-wrap gap-1">

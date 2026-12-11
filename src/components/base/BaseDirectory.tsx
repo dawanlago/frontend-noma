@@ -2,6 +2,10 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
+import AddRounded from "@mui/icons-material/AddRounded";
+import MoreHorizRounded from "@mui/icons-material/MoreHorizRounded";
 import OptionSelect from "@/components/options/OptionSelect";
 import FilterBar, { type FilterChip } from "@/components/ui/FilterBar";
 import ListHeader from "@/components/ui/ListHeader";
@@ -46,6 +50,8 @@ interface BaseDirectoryProps {
   hideTypeTabs?: boolean;
   /** Botões extras no topo (ex.: "Possíveis duplicados"). */
   extraActions?: ReactNode;
+  /** Ações secundárias: botões no computador; no celular entram no menu "⋯" do cabeçalho. */
+  moreActions?: { label: string; onClick: () => void }[];
 }
 
 function normalize(value: string) {
@@ -65,6 +71,7 @@ export default function BaseDirectory({
   showCategory,
   hideTypeTabs,
   extraActions,
+  moreActions = [],
 }: BaseDirectoryProps) {
   const router = useRouter();
   const { optionsOf, labelOf } = useWorkspace();
@@ -79,6 +86,9 @@ export default function BaseDirectory({
   const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
   const [form, setForm] = useState<"contact" | "company" | null>(null);
+  // Celular: menus do "+" (criar) e do "⋯" (ações secundárias).
+  const [createAnchor, setCreateAnchor] = useState<HTMLElement | null>(null);
+  const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
 
   // Botão "Criar" do topo: ?novo=contato ou ?novo=empresa abre o cadastro.
   useEffect(() => {
@@ -161,9 +171,42 @@ export default function BaseDirectory({
       <ListHeader
         title={title}
         description={description}
+        mobile={{
+          // Celular: título e, na mesma linha, "⋯" (ações secundárias) e "+" (criar contato/empresa).
+          below: <p className="text-[13px] leading-snug text-charcoal/60">{description}</p>,
+          actions: (
+            <>
+              {moreActions.length ? (
+                <button
+                  type="button"
+                  className="btn-secondary h-10 w-10 px-0"
+                  aria-label="Mais ações"
+                  aria-haspopup="menu"
+                  onClick={(event) => setMoreAnchor(event.currentTarget)}
+                >
+                  <MoreHorizRounded sx={{ fontSize: 20 }} />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="btn-primary h-10 gap-1 px-4"
+                aria-haspopup="menu"
+                onClick={(event) => setCreateAnchor(event.currentTarget)}
+              >
+                <AddRounded sx={{ fontSize: 18 }} />
+                Criar
+              </button>
+            </>
+          ),
+        }}
         actions={
           <>
             {extraActions}
+            {moreActions.map((action) => (
+              <button key={action.label} type="button" className="btn-secondary" onClick={action.onClick}>
+                {action.label}
+              </button>
+            ))}
             {initialType !== "company" ? (
               <button type="button" className="btn-primary" onClick={() => setForm("contact")}>
                 Criar contato
@@ -176,7 +219,54 @@ export default function BaseDirectory({
         }
       />
 
+      <Menu
+        anchorEl={createAnchor}
+        open={Boolean(createAnchor)}
+        onClose={() => setCreateAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+      >
+        {initialType !== "company" ? (
+          <MenuItem
+            onClick={() => {
+              setCreateAnchor(null);
+              setForm("contact");
+            }}
+          >
+            Criar contato
+          </MenuItem>
+        ) : null}
+        <MenuItem
+          onClick={() => {
+            setCreateAnchor(null);
+            setForm("company");
+          }}
+        >
+          Criar empresa
+        </MenuItem>
+      </Menu>
+      <Menu
+        anchorEl={moreAnchor}
+        open={Boolean(moreAnchor)}
+        onClose={() => setMoreAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+      >
+        {moreActions.map((action) => (
+          <MenuItem
+            key={action.label}
+            onClick={() => {
+              setMoreAnchor(null);
+              action.onClick();
+            }}
+          >
+            {action.label}
+          </MenuItem>
+        ))}
+      </Menu>
+
       <FilterBar
+        mobileSheet
         search={{ value: search, onChange: setSearch, placeholder: "Buscar por nome, telefone, e-mail ou empresa" }}
         count={`${filtered.length} registro${filtered.length === 1 ? "" : "s"}`}
         chips={chips}
@@ -201,7 +291,58 @@ export default function BaseDirectory({
         {showCategory ? <OptionSelect list="supplierCategory" noAdd value={category} onChange={setCategory} emptyLabel="Todas as categorias" /> : null}
       </FilterBar>
 
-      <div className="card overflow-hidden">
+      {/* Celular: lista em cartões (nome, relação e contato), sem rolagem lateral. */}
+      <ul className="card divide-y divide-charcoal/[0.06] overflow-hidden sm:hidden">
+        {isLoading ? (
+          Array.from({ length: 4 }).map((_, index) => (
+            <li key={index} className="p-3">
+              <div className="skeleton h-10" />
+            </li>
+          ))
+        ) : filtered.length === 0 ? (
+          <li className="px-4 py-10 text-center text-sm text-charcoal/50">Nenhum registro encontrado.</li>
+        ) : (
+          filtered.map((row) => {
+            const segment = showCategory
+              ? row.supplierCategory
+                ? labelOf("supplierCategory", row.supplierCategory)
+                : ""
+              : row.niche
+                ? labelOf("niche", row.niche)
+                : "";
+            return (
+              <li key={`${row.type}-${row.id}`}>
+                <Link
+                  href={row.type === "contact" ? `/contatos/${row.id}` : `/empresas/${row.id}`}
+                  className="flex min-w-0 items-center gap-3 px-3.5 py-3 transition active:bg-charcoal/[0.04]"
+                >
+                  <EntityAvatar name={row.name} image={row.image} square={row.type === "company"} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[14px] font-semibold text-charcoal">{row.name}</p>
+                    <p className="truncate text-xs text-charcoal/55">
+                      {[row.type === "contact" ? "Pessoa" : "Empresa", row.extra, segment].filter(Boolean).join(" · ")}
+                    </p>
+                    {row.kinds.length || row.reach ? (
+                      <div className="mt-1 flex min-w-0 items-center gap-1.5">
+                        {row.kinds.slice(0, 2).map((item) => (
+                          <span key={item} className="chip shrink-0 bg-tan/10 text-tan">
+                            {labelOf("relationship", item)}
+                          </span>
+                        ))}
+                        {row.kinds.length > 2 ? <span className="shrink-0 text-[11px] text-charcoal/50">+{row.kinds.length - 2}</span> : null}
+                        {row.reach ? <span className="min-w-0 truncate text-xs text-charcoal/55">{row.reach}</span> : null}
+                      </div>
+                    ) : null}
+                  </div>
+                  {row.affinity ? <AffinityStars value={row.affinity} size="sm" /> : null}
+                </Link>
+              </li>
+            );
+          })
+        )}
+      </ul>
+
+      <div className="card hidden overflow-hidden sm:block">
         <div className="-mx-0 overflow-x-auto [scrollbar-width:thin]">
           <table className="data-table min-w-[640px] text-sm sm:min-w-[820px]">
             <thead>

@@ -3,6 +3,7 @@ import Field from "@/components/tools/Field";
 import Modal from "@/components/ui/Modal";
 import Select from "@/components/ui/Select";
 import { apiError } from "@/lib/errors";
+import { isNotificationSoundOn, playNotificationSound, setNotificationSoundOn } from "@/lib/notificationSound";
 import { resources } from "@/lib/resources";
 import type { NotificationPrefs } from "@/types";
 
@@ -28,10 +29,13 @@ export default function NotificationPrefsDialog({ open, onClose }: { open: boole
   const [prefs, setPrefs] = useState<NotificationPrefs | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Som dos avisos: preferência deste navegador (fica fora do que vai para o servidor).
+  const [sound, setSound] = useState(true);
 
   useEffect(() => {
     if (!open) return;
     setError("");
+    setSound(isNotificationSoundOn());
     resources.notifications.prefs().then(setPrefs).catch(() => setPrefs({ reminderMinutes: 60, emailReminders: true, dailyDigest: true }));
   }, [open]);
 
@@ -40,6 +44,7 @@ export default function NotificationPrefsDialog({ open, onClose }: { open: boole
     setBusy(true);
     try {
       await resources.notifications.updatePrefs(prefs);
+      setNotificationSoundOn(sound);
       onClose();
     } catch (err) {
       setError(apiError(err, "Não foi possível salvar."));
@@ -79,6 +84,16 @@ export default function NotificationPrefsDialog({ open, onClose }: { open: boole
               <span className="block text-xs text-charcoal/55">Além do sino no topo do sistema.</span>
             </span>
           </label>
+          <div className="flex items-start gap-2 text-sm text-charcoal">
+            <input id="noma-notification-sound" type="checkbox" className="mt-0.5" checked={sound} onChange={(e) => setSound(e.target.checked)} />
+            <label htmlFor="noma-notification-sound" className="min-w-0 flex-1">
+              <strong>Som das notificações</strong>
+              <span className="block text-xs text-charcoal/55">Um toque curto quando chega um aviso novo (com o sistema aberto, neste navegador).</span>
+            </label>
+            <button type="button" className="btn-ghost h-7 shrink-0 px-2.5 text-xs" onClick={() => playNotificationSound({ force: true })}>
+              Ouvir
+            </button>
+          </div>
           <p className="label-caps -mb-1 mt-1">Avisos no sino</p>
           {ACTIVITY.map((item) => (
             <label key={item.key} className="flex items-start gap-2 text-sm text-charcoal">

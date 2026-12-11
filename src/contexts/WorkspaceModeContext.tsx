@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/router";
-import { workspacesForPath, type WorkspaceMode } from "@/components/layout/navigation";
+import { noteSpaceMode, toWorkspaceMode, workspacesForPath, type WorkspaceMode } from "@/components/layout/navigation";
 
 export type { WorkspaceMode } from "@/components/layout/navigation";
 
@@ -9,6 +9,8 @@ export const WORKSPACE_KEY = "noma:workspace";
 interface WorkspaceModeValue {
   /** Espaço escolhido no topo: muda o menu lateral e o foco do Início. */
   mode: WorkspaceMode;
+  /** Espaço de notas equivalente ("producao" | "comercial"), para quem compara com `NoteSpace.mode`. */
+  spaceMode: "producao" | "comercial";
   setMode: (mode: WorkspaceMode) => void;
 }
 
@@ -16,8 +18,8 @@ const WorkspaceModeContext = createContext<WorkspaceModeValue | undefined>(undef
 
 function readMode(): WorkspaceMode | null {
   try {
-    const saved = window.localStorage.getItem(WORKSPACE_KEY);
-    return saved === "comercial" || saved === "producao" ? saved : null;
+    // "producao" (nome antigo) vira "operacional".
+    return toWorkspaceMode(window.localStorage.getItem(WORKSPACE_KEY));
   } catch {
     return null;
   }
@@ -32,9 +34,9 @@ function saveMode(mode: WorkspaceMode) {
 }
 
 /**
- * Comercial | Produção (fica salvo neste navegador). Trocar de espaço numa página que não é do novo
- * espaço volta para o Início; abrir uma página que só existe no outro espaço (link, busca) troca o
- * espaço junto, para o menu mostrar onde a pessoa está.
+ * Comercial | Operacional | Gestão (fica salvo neste navegador). Trocar de espaço numa página que não é do
+ * novo espaço volta para o Início; abrir uma página que não existe no espaço escolhido (link, busca) troca
+ * o espaço junto (para o primeiro em que ela aparece), para o menu mostrar onde a pessoa está.
  */
 export function WorkspaceModeProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -42,18 +44,20 @@ export function WorkspaceModeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const saved = readMode();
-    if (saved) setModeState(saved);
+    if (saved) {
+      setModeState(saved);
+      saveMode(saved);
+    }
   }, []);
 
-  // Página só do outro espaço: acompanha.
+  // Página que não está no espaço escolhido: acompanha.
   useEffect(() => {
     const modes = workspacesForPath(router.pathname);
-    if (!modes || modes.length !== 1) return;
-    const only = modes[0];
+    if (!modes || !modes.length) return;
     setModeState((current) => {
-      if (current === only) return current;
-      saveMode(only);
-      return only;
+      if (modes.includes(current)) return current;
+      saveMode(modes[0]);
+      return modes[0];
     });
   }, [router.pathname]);
 
@@ -67,7 +71,7 @@ export function WorkspaceModeProvider({ children }: { children: ReactNode }) {
     [router],
   );
 
-  const value = useMemo(() => ({ mode, setMode }), [mode, setMode]);
+  const value = useMemo(() => ({ mode, spaceMode: noteSpaceMode(mode), setMode }), [mode, setMode]);
   return <WorkspaceModeContext.Provider value={value}>{children}</WorkspaceModeContext.Provider>;
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { HiOutlineArrowTopRightOnSquare, HiOutlineDocumentDuplicate, HiOutlineXMark } from "react-icons/hi2";
+import { HiOutlineArrowTopRightOnSquare, HiOutlineDocumentDuplicate, HiOutlineEye, HiOutlineXMark } from "react-icons/hi2";
+import ScriptQuickView from "@/components/scripts/ScriptQuickView";
 import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiError } from "@/lib/errors";
@@ -18,6 +19,7 @@ export default function DemandDocuments({ project, taskId }: { project: ProjectD
   const [scripts, setScripts] = useState<LinkableDoc[] | null>(null);
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState("");
+  const [previewId, setPreviewId] = useState<string | null>(null);
 
   // Outra demanda na mesma página (navegação sem remontar): o estado acompanha a demanda certa.
   // Sem isso o interruptor "Salvar como modelo" mostrava o valor da demanda anterior.
@@ -74,6 +76,11 @@ export default function DemandDocuments({ project, taskId }: { project: ProjectD
               <p className="text-[11px] text-charcoal/50">Roteiro</p>
               <p className="truncate text-[13px] font-medium text-charcoal">{script.title}</p>
             </div>
+            {canOpenScripts ? (
+              <button type="button" className="btn-ghost !h-7 !w-7" aria-label="Visualizar roteiro" title="Visualização rápida" onClick={() => setPreviewId(script._id)}>
+                <HiOutlineEye className="h-4 w-4" />
+              </button>
+            ) : null}
             {canOpenScripts ? (
               <Link href={`/roteiros?id=${script._id}`} className="btn-ghost !h-7 !w-7" aria-label="Abrir roteiro">
                 <HiOutlineArrowTopRightOnSquare className="h-4 w-4" />
@@ -152,6 +159,7 @@ export default function DemandDocuments({ project, taskId }: { project: ProjectD
         </button>
       </section>
       {error ? <p className="text-sm text-burgundy">{error}</p> : null}
+      <ScriptQuickView id={previewId} onClose={() => setPreviewId(null)} />
     </>
   );
 }

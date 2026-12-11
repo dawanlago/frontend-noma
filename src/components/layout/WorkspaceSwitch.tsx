@@ -2,11 +2,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspaceMode } from "@/contexts/WorkspaceModeContext";
 import { WORKSPACE_MODES } from "./navigation";
 
-/** Comercial | Produção: controle segmentado do topo (e da gaveta no celular). */
+/** Comercial | Operacional | Gestão: controle segmentado do topo (e da gaveta no celular). */
 export default function WorkspaceSwitch({ className = "", size = "md" }: { className?: string; size?: "sm" | "md" }) {
   const { mode, setMode } = useWorkspaceMode();
   const { org } = useAuth();
-  // Conta pessoal: o menu já junta tudo o que está ligado, sem separar Comercial | Produção.
+  // Conta pessoal: o menu já junta tudo o que está ligado, sem separar os espaços.
   if (org?.kind === "pessoal") return null;
   return (
     <div role="radiogroup" aria-label="Espaço de trabalho" className={`seg ${className}`}>
@@ -19,7 +19,10 @@ export default function WorkspaceSwitch({ className = "", size = "md" }: { class
           onClick={() => {
             if (mode !== item.value) setMode(item.value);
           }}
-          className={`seg-item ${size === "md" ? "px-5 py-2 text-[13.5px]" : "flex-1 px-3 py-1.5"}`}
+          className={`seg-item whitespace-nowrap ${
+            // No topo, encolhe nas telas médias para o cabeçalho caber numa linha.
+            size === "md" ? "px-3 py-1.5 text-[12.5px] xl:px-5 xl:py-2 xl:text-[13.5px]" : "flex-1 px-2 py-1.5"
+          }`}
         >
           {item.label}
         </button>

@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { api, AUTH_TOKEN_KEY, ORG_KEY } from "@/lib/api";
+import { clearOfflineCache } from "@/lib/offline/client";
 import type { ModuleKey, User, OrgSummary } from "@/types";
 
 interface AuthContextValue {
@@ -34,6 +35,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     localStorage.removeItem(AUTH_TOKEN_KEY);
+    void clearOfflineCache();
     setUser(null);
   }, []);
 

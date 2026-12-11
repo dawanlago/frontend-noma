@@ -24,7 +24,7 @@ interface Props {
 export default function DailyNotesWidget({ spaceId, publishSpaceId, limit = 6 }: Props) {
   const { user } = useAuth();
   const router = useRouter();
-  const { mode } = useWorkspaceMode();
+  const { spaceMode: mode } = useWorkspaceMode();
   const [notes, setNotes] = useState<Note[]>([]);
   const [spaces, setSpaces] = useState<NoteSpace[]>([]);
   const [text, setText] = useState("");

@@ -47,7 +47,9 @@ function relativeTime(at: string) {
  * prazo, etapa, conclusão e comentários da equipe. Cada alteração é salva na hora.
  */
 export default function TaskDetailModal({ taskId, initial, onClose, onChanged, onDeleted }: TaskDetailModalProps) {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, seesAll } = useAuth();
+  // Data de criação só para gestores e administradores.
+  const showCreatedAt = isAdmin || seesAll("projetos");
   const [task, setTask] = useState<Task | null>(initial || null);
   const [users, setUsers] = useState<User[]>([]);
   const [title, setTitle] = useState(initial?.title || "");
@@ -360,11 +362,13 @@ export default function TaskDetailModal({ taskId, initial, onClose, onChanged, o
                   ) : null}
                 </li>
               ))}
-              <li className="flex items-center gap-2.5 text-xs text-charcoal/45">
-                <span className="flex w-[30px] justify-center">•</span>
-                Criada em {formatDateTime(task.createdAt)}
-                {task.done && task.doneAt ? ` · concluída em ${formatDateTime(task.doneAt)}` : ""}
-              </li>
+              {showCreatedAt || (task.done && task.doneAt) ? (
+                <li className="flex items-center gap-2.5 text-xs text-charcoal/45">
+                  <span className="flex w-[30px] justify-center">•</span>
+                  {showCreatedAt ? `Criada em ${formatDateTime(task.createdAt)}` : ""}
+                  {task.done && task.doneAt ? `${showCreatedAt ? " · c" : "C"}oncluída em ${formatDateTime(task.doneAt)}` : ""}
+                </li>
+              ) : null}
             </ul>
           </div>
         </div>

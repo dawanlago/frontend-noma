@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
 import Badge from "@mui/material/Badge";
 import IconButton from "@mui/material/IconButton";
@@ -6,6 +6,7 @@ import Popover from "@mui/material/Popover";
 import NotificationsNoneOutlined from "@mui/icons-material/NotificationsNoneOutlined";
 import { useAuth } from "@/contexts/AuthContext";
 import { ORG_KEY } from "@/lib/api";
+import { playNotificationSound, primeNotificationSound } from "@/lib/notificationSound";
 import { resources } from "@/lib/resources";
 import type { AppNotification } from "@/types";
 
@@ -28,6 +29,8 @@ export default function NotificationBell() {
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unread, setUnread] = useState(0);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  /** Avisos não lidos já vistos (null até a primeira carga: o que já estava lá não toca som). */
+  const knownUnread = useRef<Set<string> | null>(null);
 
   const load = useCallback(() => {
     resources.notifications
@@ -35,11 +38,17 @@ export default function NotificationBell() {
       .then((data) => {
         setItems(data.items);
         setUnread(data.unread);
+        const fresh = data.items.filter((item) => !item.readAt).map((item) => item._id);
+        const known = knownUnread.current;
+        // Chegou aviso novo desde a última consulta: toca o som (se ligado e com a aba visível).
+        if (known && fresh.some((id) => !known.has(id))) playNotificationSound();
+        knownUnread.current = new Set([...(known || []), ...fresh]);
       })
       .catch(() => undefined);
   }, []);
 
   useEffect(() => {
+    primeNotificationSound();
     load();
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") load();

@@ -26,6 +26,8 @@ export interface ScriptExportOptions {
   includeApproval?: boolean;
   /** Fotos de referência das cenas (padrão: sim). */
   includeImages?: boolean;
+  /** Título do documento (vira o nome sugerido do PDF ao salvar pela impressão). */
+  docTitle?: string;
 }
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -83,6 +85,17 @@ const safeColor = (value?: string) => (value && /^#[0-9a-f]{6}$/i.test(value) ? 
 /** Fotos da cena com link seguro para ir no HTML. */
 const sceneImages = (scene: ScriptScene) => scene.images.filter((image) => isImageUrl(image.url));
 
+/**
+ * Foto do Cloudinary em tamanho de documento (as originais têm até 1920px): o PDF/Word fica leve
+ * e a impressão não espera dezenas de fotos grandes. Outros links seguem como estão.
+ */
+export function documentImageUrl(url: string, width = 640) {
+  const match = url.match(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(.+)$/i);
+  // Já tem transformação ("c_fill,w_300/…", "f_auto/…"): mantém.
+  if (!match || /^[a-z]{1,3}_[^/]*\//.test(match[2])) return url;
+  return `${match[1]}c_limit,w_${width},q_80/${match[2]}`;
+}
+
 /** Miniaturas da cena. `width` vai como atributo para o Word respeitar o tamanho. */
 function imagesHtml(scene: ScriptScene, sceneNumber: number, variant: "table" | "cards") {
   const list = sceneImages(scene);
@@ -92,7 +105,7 @@ function imagesHtml(scene: ScriptScene, sceneNumber: number, variant: "table" | 
     .map((image, n) => {
       const caption = image.caption.trim();
       const alt = escapeHtml(caption || `Cena ${sceneNumber} — referência ${n + 1}`);
-      return `<figure><a href="${escapeHtml(image.url)}"><img src="${escapeHtml(image.url)}" width="${width}" alt="${alt}"></a>${
+      return `<figure><a href="${escapeHtml(image.url)}"><img src="${escapeHtml(documentImageUrl(image.url))}" width="${width}" alt="${alt}"></a>${
         caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ""
       }</figure>`;
     })
@@ -228,7 +241,7 @@ export function scriptDocument(data: ScriptData, options: ScriptExportOptions): 
   const accent = safeColor(options.brand?.color);
   const today = new Date().toLocaleDateString("pt-BR");
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escapeHtml(`Roteiro — ${titleOf(data)}`)}</title><style>${DOC_CSS(accent, options.layout)}</style></head>
+<title>${escapeHtml(options.docTitle?.trim() || `Roteiro — ${titleOf(data)}`)}</title><style>${DOC_CSS(accent, options.layout)}</style></head>
 <body><main class="page">${scriptContent(data, options)}<p class="foot">Gerado em ${today}${
     options.brand?.name ? ` · ${escapeHtml(options.brand.name)}` : ""
   }</p></main></body></html>`;
@@ -293,6 +306,44 @@ export function scriptsBundleDocument(items: ScriptBundleItem[], options: Omit<S
     )
     .join("");
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escapeHtml(`Roteiros (${items.length})`)}</title><style>${DOC_CSS(accent, options.layout)}${BUNDLE_CSS(accent)}</style></head>
+<title>${escapeHtml(options.docTitle?.trim() || `Roteiros (${items.length})`)}</title><style>${DOC_CSS(accent, options.layout)}${BUNDLE_CSS(accent)}</style></head>
 <body><main class="page">${cover}${scripts}<p class="foot">Gerado em ${today}${name ? ` · ${escapeHtml(name)}` : ""}</p></main></body></html>`;
+}
+
+/* ------------------------------- Word e nome do arquivo ------------------------------- */
+
+/**
+ * O mesmo HTML preparado para abrir no Word: namespaces do Office, visualização de impressão
+ * e BOM (sem ele, acentos e emojis podem virar símbolos estranhos em algumas versões do Word).
+ */
+export function wordDocument(html: string): string {
+  const withNamespaces = html.replace(
+    /<html([^>]*)>/i,
+    '<html$1 xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">',
+  );
+  const withView = withNamespaces.replace(
+    /<head>/i,
+    "<head><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->",
+  );
+  return `\ufeff${withView}`;
+}
+
+/**
+ * Nome de arquivo seguro (sem / \\ : * ? " < > | e controles), preservando acentos e espaços,
+ * com no máximo 120 caracteres. Vazio vira `fallback`.
+ */
+export function safeFileName(value: string, fallback = "roteiro") {
+  const clean = value
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f/\\:*?"<>|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s.]+|[\s.]+$/g, "")
+    .slice(0, 120)
+    .trim();
+  return clean || fallback;
+}
+
+/** "01", "02"… com o número de dígitos do total (10 roteiros → 01…10). */
+export function orderPrefix(index: number, total: number) {
+  return String(index + 1).padStart(Math.max(2, String(total).length), "0");
 }

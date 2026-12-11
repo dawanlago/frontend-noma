@@ -18,6 +18,7 @@ import { TaskTypeBadge } from "@/components/tasks/TaskType";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useAsyncData } from "@/hooks/useAsyncData";
+import { useGoogleCalendarSync } from "@/hooks/useGoogleCalendarSync";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
 import type { Task, TaskStatus } from "@/types";
@@ -94,6 +95,8 @@ export default function AgendaPage() {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [reload]);
+  // Alterações feitas direto no Google Agenda (horário, título...) voltam para o Noma.
+  useGoogleCalendarSync(reload);
   const leads = useAsyncData(() => resources.leads.list().catch(() => []));
   const contacts = useAsyncData(() => resources.contacts.list().catch(() => []));
   const today = iso(new Date());

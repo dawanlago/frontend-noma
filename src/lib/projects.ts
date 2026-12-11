@@ -167,6 +167,14 @@ export interface Project {
   format?: string;
   /** Cartão oculto do quadro (ex.: usado só como modelo). */
   hiddenFromBoard?: boolean;
+  /** Complexidade (1 a 5 estrelas; 0 = não informada). */
+  complexity?: number;
+  /** Ordem manual na coluna do quadro (menor = mais acima). */
+  position?: number;
+  /** Arquivado do quadro (só aparece com "Mostrar arquivados"). */
+  archivedAt?: string;
+  /** Quando entrou na etapa de entrega (agrupa a etapa final por mês). */
+  deliveredAt?: string;
   completedAt?: string;
   progress: ProjectProgress;
   late: boolean;
@@ -222,6 +230,7 @@ export type ProjectPayload = Partial<{
   briefingId: string;
   scriptId: string;
   hiddenFromBoard: boolean;
+  complexity: number;
   value: number;
   status: ProjectStatus;
   startDate: string;

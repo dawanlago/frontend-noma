@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
 import { HiOutlineMagnifyingGlass } from "react-icons/hi2";
 import { useAuth } from "@/contexts/AuthContext";
-import { allNavItems, normalize, type NavItem } from "./navigation";
+import { allNavItems, matchesNavSearch, normalize, type NavItem } from "./navigation";
 
 /** Busca "Ir para..." do topo: acha qualquer página do menu. ⌘K / Ctrl+K foca o campo. */
 export default function NavSearch() {
@@ -10,21 +10,27 @@ export default function NavSearch() {
   const { isAdmin, can } = useAuth();
   const [value, setValue] = useState("");
   const [focused, setFocused] = useState(false);
+  /** Telas médias (< 1280px): a busca fica num botão de lupa e abre por cima ao clicar ou no ⌘K. */
+  const [expanded, setExpanded] = useState(false);
   const [index, setIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const allowed = (item: NavItem) => (!item.adminOnly || isAdmin) && (!item.module || can(item.module));
   const term = normalize(value.trim());
-  const results = term ? allNavItems.filter(allowed).filter((item) => normalize(item.label).includes(term)).slice(0, 8) : [];
+  const results = term ? allNavItems.filter(allowed).filter((item) => matchesNavSearch(item, term)).slice(0, 8) : [];
 
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         const input = inputRef.current;
-        if (!input || input.offsetParent === null) return;
+        if (!input || !input.closest("[data-nav-search]")?.getClientRects().length) return;
         event.preventDefault();
-        input.focus();
-        input.select();
+        setExpanded(true);
+        // O campo pode estar recolhido (lupa): espera aparecer para focar.
+        window.requestAnimationFrame(() => {
+          input.focus();
+          input.select();
+        });
       }
     }
     window.addEventListener("keydown", handleKey);
@@ -35,13 +41,30 @@ export default function NavSearch() {
 
   function go(item: NavItem) {
     setValue("");
+    setExpanded(false);
     inputRef.current?.blur();
     void router.push(item.href);
   }
 
   return (
-    <div className="relative hidden w-48 lg:block xl:w-64">
-      <label className="relative block">
+    <div data-nav-search className="relative hidden shrink-0 lg:block xl:w-48 2xl:w-64">
+      <button
+        type="button"
+        aria-label="Ir para uma página"
+        title="Ir para... (⌘K)"
+        className={`h-10 w-10 items-center justify-center rounded-full text-charcoal/65 transition hover:bg-charcoal/[0.07] hover:text-charcoal xl:hidden ${expanded ? "invisible flex" : "flex"}`}
+        onClick={() => {
+          setExpanded(true);
+          window.requestAnimationFrame(() => inputRef.current?.focus());
+        }}
+      >
+        <HiOutlineMagnifyingGlass className="h-5 w-5" />
+      </button>
+      <label
+        className={`block xl:relative xl:right-auto xl:top-auto xl:z-auto xl:w-full xl:translate-y-0 ${
+          expanded ? "absolute right-0 top-1/2 z-10 w-64 -translate-y-1/2 rounded-full bg-surface shadow-lift xl:bg-transparent xl:shadow-none" : "hidden xl:block"
+        }`}
+      >
         <span className="sr-only">Ir para uma página</span>
         <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal/35" />
         <input
@@ -53,7 +76,12 @@ export default function NavSearch() {
           aria-expanded={focused && Boolean(term)}
           aria-controls="noma-nav-search-results"
           onFocus={() => setFocused(true)}
-          onBlur={() => window.setTimeout(() => setFocused(false), 120)}
+          onBlur={() =>
+            window.setTimeout(() => {
+              setFocused(false);
+              setExpanded(false);
+            }, 120)
+          }
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "ArrowDown") {
@@ -67,11 +95,12 @@ export default function NavSearch() {
             if (event.key === "Enter" && results[index]) go(results[index]);
             if (event.key === "Escape") {
               setValue("");
+              setExpanded(false);
               event.currentTarget.blur();
             }
           }}
         />
-        <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-charcoal/10 px-1.5 py-px font-sans text-[10px] text-charcoal/40 lg:block">
+        <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-charcoal/10 px-1.5 py-px font-sans text-[10px] text-charcoal/40">
           ⌘K
         </kbd>
       </label>
@@ -79,7 +108,7 @@ export default function NavSearch() {
         <ul
           id="noma-nav-search-results"
           role="listbox"
-          className="absolute right-0 top-full z-[1300] mt-2 w-full min-w-[240px] rounded-2xl border border-charcoal/[0.08] bg-surface p-1.5 shadow-lift"
+          className="absolute right-0 top-full z-[1300] mt-2 w-64 xl:w-full xl:min-w-[240px] rounded-2xl border border-charcoal/[0.08] bg-surface p-1.5 shadow-lift"
         >
           {results.length ? (
             results.map((item, position) => {

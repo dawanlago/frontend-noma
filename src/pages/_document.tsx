@@ -12,6 +12,7 @@ export default function Document() {
         <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=2" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
         <meta name="theme-color" content="#1b1614" />
+        <link rel="manifest" href="/manifest.webmanifest" />
         {/* Aplica tema e cor salvos antes da primeira pintura. */}
         <script dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOT_SCRIPT }} />
       </Head>

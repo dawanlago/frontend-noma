@@ -18,7 +18,7 @@ export function MuralPost({ note, spaces, currentUserId, now, className = "" }: 
   const mentions = [...(note.linkNames?.tasks || []).map((task) => task.title), ...(note.linkNames?.leads || []).map((lead) => lead.name)].filter(Boolean);
   return (
     <Link
-      href={`/anotacoes/${note._id}`}
+      href={`/anotacoes?pagina=${note._id}`}
       className={`block rounded-2xl bg-charcoal/[0.04] px-3.5 py-3 transition hover:bg-charcoal/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-tan/30 ${className}`}
     >
       <div className="flex items-center gap-2.5">

@@ -70,7 +70,8 @@ export default function OrgSwitcher() {
       >
         {/* Em telas bem estreitas o avatar sai para sobrar espaço para o nome. */}
         <OrgBadge org={badge} size={26} round className="hidden min-[400px]:flex" />
-        <span className="min-w-0 truncate pl-1.5 text-[12.5px] font-semibold min-[400px]:pl-0 sm:text-[13px] text-charcoal/85 group-hover:text-charcoal">{name}</span>
+        {/* Telas médias (768–1023px): só o avatar, para o topo caber numa linha. */}
+        <span className="min-w-0 truncate pl-1.5 text-[12.5px] font-semibold min-[400px]:pl-0 sm:text-[13px] text-charcoal/85 group-hover:text-charcoal md:max-lg:hidden">{name}</span>
         <HiChevronDown className={`h-3.5 w-3.5 shrink-0 text-charcoal/55 transition-transform ${anchor ? "rotate-180" : ""}`} />
       </button>
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)} slotProps={{ paper: { sx: { width: 280, mt: 0.5 } } }}>

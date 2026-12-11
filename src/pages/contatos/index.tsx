@@ -13,11 +13,7 @@ export default function ContactsPage() {
         key={version}
         title="Base geral"
         description="Clientes, leads, fornecedores, parceiros e empresas num só lugar. Filtre por área para encontrar quem você precisa."
-        extraActions={
-          <button type="button" className="btn-secondary" onClick={() => setDuplicatesOpen(true)}>
-            Possíveis duplicados
-          </button>
-        }
+        moreActions={[{ label: "Possíveis duplicados", onClick: () => setDuplicatesOpen(true) }]}
       />
       <DuplicatesModal open={duplicatesOpen} onClose={() => setDuplicatesOpen(false)} onMerged={() => setVersion((value) => value + 1)} />
     </>

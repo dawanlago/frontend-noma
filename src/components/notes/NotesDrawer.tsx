@@ -49,7 +49,7 @@ function titleFrom(content: string, kind: NoteKind) {
 export default function NotesDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
   const { user } = useAuth();
-  const { mode } = useWorkspaceMode();
+  const { spaceMode: mode } = useWorkspaceMode();
   const currentUserId = user?._id || "";
   const [spaces, setSpaces] = useState<NoteSpace[]>([]);
   const [feed, setFeed] = useState<Note[]>([]);
@@ -285,7 +285,7 @@ export default function NotesDrawer({ open, onClose }: { open: boolean; onClose:
 
       {tab === "conversa" && composer.spaceId ? (
         <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-3">
-          <SpaceChat key={composer.spaceId} spaceId={composer.spaceId} spaceName={currentSpace?.name.replace(/^Espaço\s+/i, "")} currentUserId={currentUserId} isAdmin={user?.role === "admin"} fill />
+          <SpaceChat key={composer.spaceId} spaceId={composer.spaceId} spaceName={currentSpace?.name.replace(/^Espaço\s+/i, "")} currentUserId={currentUserId} isAdmin={user?.role === "admin"} readOnly={currentSpace?.canWrite === false} fill />
         </div>
       ) : (
       <>

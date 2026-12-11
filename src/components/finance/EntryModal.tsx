@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { HiOutlineChevronDown } from "react-icons/hi2";
+import { HiOutlineChevronDown, HiOutlineDocumentDuplicate } from "react-icons/hi2";
 import ContactForm from "@/components/base/ContactForm";
 import EntityPicker from "@/components/base/EntityPicker";
 import OptionSelect from "@/components/options/OptionSelect";
@@ -12,10 +12,12 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { FINANCE_STATUS_OPTIONS } from "@/lib/constants";
 import { apiError } from "@/lib/errors";
 import { CardBreakdownCard, CardFeeInput, CardReceiveChoice } from "@/components/finance/CardSaleFields";
+import { InstallmentDates, ScheduleEditor } from "@/components/finance/InstallmentSchedule";
 import { formatPercent, rememberedRate } from "@/lib/finance/cardFee";
 import { computeLateCharge, hasLateRules, lateDaysLabel } from "@/lib/finance/lateCharge";
 import {
   addMonths,
+  autoSchedule,
   emptyEntryForm,
   entryToForm,
   formCardSale,
@@ -41,8 +43,12 @@ interface EntryModalProps {
   preset?: EntryForm | null;
   /** Caixa padrão das movimentações novas (a aba aberta no financeiro). */
   cashbox?: string;
+  /** O formulário é uma cópia deste lançamento ("Duplicar"). */
+  duplicateOf?: FinanceEntry | null;
   onClose: () => void;
   onSave: (form: EntryForm) => Promise<void>;
+  /** Abre um lançamento novo copiando o que está sendo editado. */
+  onDuplicate?: (entry: FinanceEntry) => void;
 }
 
 const TYPE_OPTIONS: { value: TransactionType; label: string }[] = [
@@ -78,7 +84,7 @@ const COUNT_OPTIONS = Array.from({ length: 24 }, (_, index) => ({
   label: index === 0 ? "À vista (1x)" : `${index + 1}x`,
 }));
 
-export default function EntryModal({ open, month, initialType, entry, preset, cashbox, onClose, onSave }: EntryModalProps) {
+export default function EntryModal({ open, month, initialType, entry, preset, cashbox, duplicateOf, onClose, onSave, onDuplicate }: EntryModalProps) {
   const { can } = useAuth();
   const { settings, optionsOf } = useWorkspace();
   const lateRules = settings?.finance;
@@ -95,6 +101,9 @@ export default function EntryModal({ open, month, initialType, entry, preset, ca
   const [contactOpen, setContactOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
+  /** Editando uma parcela: as outras parcelas da mesma compra/venda e os vencimentos alterados. */
+  const [siblings, setSiblings] = useState<FinanceEntry[]>([]);
+  const [siblingDates, setSiblingDates] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!open) return;
@@ -105,6 +114,14 @@ export default function EntryModal({ open, month, initialType, entry, preset, ca
     setFeeTouched(Boolean(entry));
     setMoreOpen(Boolean(initial.notes));
     setError("");
+    setSiblings([]);
+    setSiblingDates({});
+    if (entry?.installmentGroupId) {
+      void resources.finance
+        .groupEntries(entry.installmentGroupId)
+        .then(setSiblings)
+        .catch(() => setSiblings([]));
+    }
     void Promise.all([
       can("crm", "base") ? resources.leads.list() : Promise.resolve([]),
       resources.contacts.list(),
@@ -149,7 +166,18 @@ export default function EntryModal({ open, month, initialType, entry, preset, ca
   );
 
   function update<K extends keyof EntryForm>(key: K, value: EntryForm[K]) {
-    setForm((current) => ({ ...current, [key]: value }));
+    // Mudou o valor, os juros ou o número de parcelas: o cronograma volta a ser automático.
+    const resetsSchedule = ["value", "interest", "interestRate", "interestMode", "installments", "cardReceive"].includes(key);
+    setForm((current) => ({ ...current, [key]: value, ...(resetsSchedule ? { schedule: null } : {}) }));
+  }
+
+  /** Vencimento da 1ª parcela: no cronograma editado, muda só a 1ª linha. */
+  function changeDate(date: string) {
+    setForm((current) => ({
+      ...current,
+      date,
+      schedule: current.schedule ? current.schedule.map((row, index) => (index === 0 ? { ...row, date } : row)) : null,
+    }));
   }
 
   function pickClient(clientRef: string) {
@@ -182,6 +210,14 @@ export default function EntryModal({ open, month, initialType, entry, preset, ca
     setIsSaving(true);
     setError("");
     try {
+      // Vencimentos alterados das outras parcelas da mesma compra/venda.
+      const changed = siblings.filter((item) => item._id !== entry?._id && siblingDates[item._id] && siblingDates[item._id] !== item.date);
+      if (changed.some((item) => !/^\d{4}-\d{2}-\d{2}$/.test(siblingDates[item._id]))) {
+        setError("Informe a data de cada parcela.");
+        setIsSaving(false);
+        return;
+      }
+      for (const item of changed) await resources.finance.updateEntry(item._id, { date: siblingDates[item._id] });
       await onSave(form);
     } catch (err) {
       setError(apiError(err, "Não foi possível salvar a movimentação."));
@@ -227,6 +263,10 @@ export default function EntryModal({ open, month, initialType, entry, preset, ca
   const perInstallment = count > 0 ? gross / count : 0;
   const lastDate = count > 1 && /^\d{4}-\d{2}-\d{2}$/.test(form.date) ? addMonths(form.date, count - 1) : "";
   const showInterest = count > 1 || interestTotal > 0 || Boolean(entry?.interest);
+  // Cronograma editável (criação parcelada, recebendo mês a mês).
+  const showSchedule = !entry && count > 1 && !anticipation && principal > 0;
+  const scheduleRows = showSchedule ? form.schedule || autoSchedule(gross, count, form.date) : [];
+  const scheduleLast = scheduleRows.length ? scheduleRows[scheduleRows.length - 1].date : lastDate;
   const payments = optionsOf("paymentMethod");
   const paymentOrphan = form.payment && !payments.some((item) => item.value === form.payment);
 
@@ -242,7 +282,7 @@ export default function EntryModal({ open, month, initialType, entry, preset, ca
     if (entry) return card && card.fee > 0 ? `Líquido ${money(card.net)}` : "";
     if (anticipation && card) return `1 entrada antecipada (cliente em ${count}x) · líquido ${money(card.net)}`;
     if (count > 1) {
-      const base = `${count} parcelas de ${money(perInstallment)}`;
+      const base = form.schedule ? `${count} parcelas (cronograma editado) · total ${money(gross)}` : `${count} parcelas de ${money(perInstallment)}`;
       return card ? `${base} · líquido ${money(card.net)}` : `${base} · total ${money(gross)}`;
     }
     if (!isIncome && form.recurring) return `Despesa recorrente de ${money(gross)} por mês`;
@@ -259,13 +299,18 @@ export default function EntryModal({ open, month, initialType, entry, preset, ca
         open={open}
         onClose={onClose}
         size="xl"
-        title={entry ? "Editar movimentação" : "Nova movimentação"}
+        title={entry ? "Editar movimentação" : duplicateOf ? "Duplicar movimentação" : "Nova movimentação"}
         footer={
           <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <p className="min-w-0 flex-1 basis-full text-[13px] text-charcoal/65 sm:basis-auto" aria-live="polite">
               {summary ? <span data-money>{summary}</span> : null}
             </p>
             <div className="ml-auto flex gap-2">
+              {entry && onDuplicate ? (
+                <button type="button" className="btn-ghost" onClick={() => onDuplicate(entry)} disabled={isSaving} title="Criar um lançamento novo a partir deste">
+                  <HiOutlineDocumentDuplicate className="h-4 w-4" /> <span className="hidden sm:inline">Duplicar</span>
+                </button>
+              ) : null}
               <button type="button" className="btn-secondary" onClick={onClose} disabled={isSaving}>
                 Cancelar
               </button>
@@ -283,6 +328,12 @@ export default function EntryModal({ open, month, initialType, entry, preset, ca
             void handleSave();
           }}
         >
+          {duplicateOf ? (
+            <p className="card-muted px-4 py-3 text-[13px] text-charcoal/70">
+              Cópia de <strong className="text-charcoal">{duplicateOf.description}</strong>. Confira a data e os valores antes de salvar — o novo lançamento
+              entra como {duplicateOf.type === "income" ? "a receber" : "previsto"}.
+            </p>
+          ) : null}
           <div className="seg justify-self-start" role="radiogroup" aria-label="Tipo de movimentação">
             {TYPE_OPTIONS.map((option) => (
               <button
@@ -316,7 +367,7 @@ export default function EntryModal({ open, month, initialType, entry, preset, ca
             <div className="grid content-start gap-7">
               <Section label="Data e situação">
                 <Field label={count > 1 && !anticipation ? (isIncome ? "Vencimento da 1ª parcela *" : "Data da 1ª parcela *") : isIncome ? "Vencimento *" : "Data *"}>
-                  <input type="date" className="input-search" value={form.date} onChange={(event) => update("date", event.target.value)} />
+                  <input type="date" className="input-search" value={form.date} onChange={(event) => changeDate(event.target.value)} />
                 </Field>
                 <Field label="Situação" group>
                   <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Situação">
@@ -467,14 +518,14 @@ export default function EntryModal({ open, month, initialType, entry, preset, ca
                   </Field>
                 ) : null}
 
-                {card && principal > 0 ? <CardBreakdownCard breakdown={card} firstDate={form.date} lastDate={lastDate} /> : null}
+                {card && principal > 0 ? <CardBreakdownCard breakdown={card} firstDate={form.date} lastDate={scheduleLast} /> : null}
 
                 {!card && principal > 0 && count > 1 ? (
                   <p className="card-muted px-4 py-3 text-[13px] text-charcoal/70">
                     <strong className="text-charcoal">
                       {count}x de <span data-money>{formatCurrencyBRL(perInstallment)}</span>
                     </strong>{" "}
-                    · de {formatDateOnly(form.date)} a {formatDateOnly(lastDate)} · total{" "}
+                    · de {formatDateOnly(form.date)} a {formatDateOnly(scheduleLast)} · total{" "}
                     <strong data-money className="text-charcoal">
                       {formatCurrencyBRL(gross)}
                     </strong>
@@ -486,6 +537,30 @@ export default function EntryModal({ open, month, initialType, entry, preset, ca
                     ) : null}
                     . A 1ª parcela fica com a situação escolhida; as próximas entram como {isIncome ? "a receber" : "previstas"}.
                   </p>
+                ) : null}
+
+                {showSchedule ? (
+                  <ScheduleEditor
+                    rows={scheduleRows}
+                    gross={gross}
+                    custom={Boolean(form.schedule)}
+                    cardFee={card?.fee || 0}
+                    onChange={(rows) =>
+                      setForm((current) => ({ ...current, schedule: rows, date: rows[0]?.date || current.date }))
+                    }
+                    onReset={() => setForm((current) => ({ ...current, schedule: null }))}
+                  />
+                ) : null}
+
+                {entry && siblings.length > 1 ? (
+                  <InstallmentDates
+                    entries={siblings}
+                    currentId={entry._id}
+                    currentDate={form.date}
+                    dates={siblingDates}
+                    onChange={(id, date) => setSiblingDates((current) => ({ ...current, [id]: date }))}
+                    onCurrentChange={changeDate}
+                  />
                 ) : null}
               </Section>
             </div>

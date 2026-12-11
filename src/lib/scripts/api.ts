@@ -65,6 +65,33 @@ export const scriptsApi = {
   },
 };
 
+/**
+ * Busca vários roteiros completos (exportação em massa) com poucas requisições ao mesmo tempo
+ * e uma nova tentativa por roteiro. Um roteiro que falha não derruba os outros: volta em `failed`.
+ */
+export async function getScriptsForExport(ids: string[], { concurrency = 4 }: { concurrency?: number } = {}) {
+  const loaded = new Map<string, ToolDocument<ScriptData>>();
+  const failed: { id: string; error: unknown }[] = [];
+  let cursor = 0;
+  async function worker() {
+    while (cursor < ids.length) {
+      const id = ids[cursor++];
+      try {
+        loaded.set(id, await scriptsApi.get(id));
+      } catch {
+        try {
+          await new Promise((resolve) => setTimeout(resolve, 400));
+          loaded.set(id, await scriptsApi.get(id));
+        } catch (error) {
+          failed.push({ id, error });
+        }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, ids.length) }, worker));
+  return { loaded, failed };
+}
+
 /** Erro do link público com o status HTTP (404 = link desativado/inexistente, 429 = muitas consultas). */
 export class PublicScriptError extends Error {
   constructor(

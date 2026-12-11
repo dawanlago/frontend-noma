@@ -41,6 +41,19 @@ export interface EntryForm {
   cardFee: string;
   /** Venda parcelada no cartão: recebe mês a mês ou de uma vez (antecipação). */
   cardReceive: CardReceive;
+  /**
+   * Cronograma das parcelas editado à mão (datas e valores). null = automático
+   * (parcelas mensais iguais a partir da data). Só na criação.
+   */
+  schedule: ScheduleRow[] | null;
+}
+
+/** Linha do cronograma: vencimento, valor bruto (R$ mascarado) e se o valor foi digitado. */
+export interface ScheduleRow {
+  date: string;
+  value: string;
+  /** Valor digitado à mão: não muda quando as outras parcelas são reajustadas. */
+  locked: boolean;
 }
 
 export type InterestMode = "amount" | "rate";
@@ -97,6 +110,7 @@ export function emptyEntryForm(month: string, type: TransactionType = "income", 
     cardFeeMode: "percent",
     cardFee: "",
     cardReceive: "installments",
+    schedule: null,
   };
 }
 
@@ -138,6 +152,25 @@ export function entryToForm(entry: FinanceEntry): EntryForm {
     cardFeeMode: "amount",
     cardFee: entry.cardFee ? maskCurrencyBRL(entry.cardFee) : "",
     cardReceive: entry.cardPlan?.receive || "installments",
+    schedule: null,
+  };
+}
+
+/**
+ * Duplicar lançamento: mesmo conteúdo, como um lançamento novo e em aberto (a receber/previsto),
+ * na mesma data. Uma parcela duplicada vira um lançamento único com o valor dela.
+ */
+export function duplicateEntryForm(entry: FinanceEntry): EntryForm {
+  const form = entryToForm(entry);
+  return {
+    ...form,
+    status: entry.type === "income" ? "pending" : "planned",
+    paidAt: "",
+    lateChargeWaived: false,
+    recurring: false,
+    installments: "1",
+    cardReceive: "installments",
+    schedule: null,
   };
 }
 
@@ -182,7 +215,12 @@ export function formToEntryPayload(form: EntryForm): FinanceEntryPayload {
     base.cardFeeRate = 0;
   }
   // Antecipação: uma entrada só, com o valor cheio e a taxa única (as parcelas do cliente vão em `cardPlan`).
-  if (count > 1 && !card?.anticipation) base.installments = count;
+  if (count > 1 && !card?.anticipation) {
+    base.installments = count;
+    if (form.schedule && form.schedule.length === count) {
+      base.schedule = form.schedule.map((row) => ({ date: row.date, value: parseCurrencyBRL(row.value) }));
+    }
+  }
   else if (form.type === "expense") base.recurring = form.recurring;
   if (isSettledStatus(form.status) && form.paidAt) base.paidAt = form.paidAt;
   if (form.type === "income") base.lateChargeWaived = form.lateChargeWaived;
@@ -234,6 +272,59 @@ export function validateEntryForm(form: EntryForm): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date)) return "Informe a data.";
   const count = Number(form.installments) || 1;
   if (count < 1 || count > 60) return "Use de 1 a 60 parcelas.";
+  if (count > 1 && form.schedule) {
+    const issue = scheduleIssue(form.schedule, parseCurrencyBRL(form.value) + formInterest(form));
+    if (issue) return issue;
+  }
+  return "";
+}
+
+/* ---------- Cronograma editável das parcelas ---------- */
+
+const cents = (value: number) => Math.round(value * 100);
+
+/** Cronograma automático: parcelas mensais iguais (centavos na 1ª) a partir da data. */
+export function autoSchedule(gross: number, count: number, firstDate: string): ScheduleRow[] {
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(firstDate);
+  return splitInstallments(gross, count, valid ? firstDate : todayISO()).map((part) => ({
+    date: part.date,
+    value: maskCurrencyBRL(part.value),
+    locked: false,
+  }));
+}
+
+/**
+ * Reajusta as parcelas não travadas para que a soma feche o total (centavos na 1ª livre).
+ * Se todas estiverem travadas, não mexe (o aviso de diferença aparece).
+ */
+export function rebalanceSchedule(rows: ScheduleRow[], gross: number): ScheduleRow[] {
+  const free = rows.map((row, index) => (row.locked ? -1 : index)).filter((index) => index >= 0);
+  if (!free.length) return rows;
+  const lockedCents = rows.reduce((sum, row) => sum + (row.locked ? cents(parseCurrencyBRL(row.value)) : 0), 0);
+  const rest = Math.max(0, cents(gross) - lockedCents);
+  const base = Math.floor(rest / free.length);
+  const extra = rest - base * free.length;
+  return rows.map((row, index) => {
+    if (row.locked) return row;
+    const value = base + (index === free[0] ? extra : 0);
+    return { ...row, value: maskCurrencyBRL(value / 100) };
+  });
+}
+
+/** Diferença (R$) entre a soma das parcelas e o total. */
+export function scheduleDifference(rows: ScheduleRow[], gross: number): number {
+  return (rows.reduce((sum, row) => sum + cents(parseCurrencyBRL(row.value)), 0) - cents(gross)) / 100;
+}
+
+/** Problema do cronograma (texto) ou "". */
+export function scheduleIssue(rows: ScheduleRow[], gross: number): string {
+  if (rows.some((row) => !/^\d{4}-\d{2}-\d{2}$/.test(row.date))) return "Informe a data de cada parcela.";
+  if (rows.some((row) => !(parseCurrencyBRL(row.value) > 0))) return "Cada parcela precisa ter valor maior que zero.";
+  const diff = scheduleDifference(rows, gross);
+  if (Math.abs(diff) > 0.009) {
+    const abs = Math.abs(diff).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    return diff > 0 ? `As parcelas somam ${abs} a mais que o total.` : `Faltam ${abs} nas parcelas para fechar o total.`;
+  }
   return "";
 }
 

@@ -29,6 +29,13 @@ export type TaskPayload = Partial<{
   attachments: { name: string; url: string }[];
   useStandardCard: boolean;
   steps: { _id?: string; text: string; done?: boolean }[];
+  editStartDate: string;
+  difficulty: number;
+  clientName: string;
+  videosUrl: string;
+  scriptUrl: string;
+  briefingUrl: string;
+  finalUrl: string;
 }>;
 
 /** Atividades com membros, comentários e detalhe (o CRUD simples segue em `resources.tasks`). */
@@ -51,5 +58,8 @@ export const tasksApi = {
   addFile: async (id: string, payload: FileEntryPayload) => (await api.post<{ data: FileEntry[] }>(`/tasks/${id}/files`, payload)).data.data,
   renameFile: async (id: string, fileId: string, name: string) => (await api.patch<{ data: FileEntry[] }>(`/tasks/${id}/files/${fileId}`, { name })).data.data,
   removeFile: async (id: string, fileId: string) => (await api.delete<{ data: FileEntry[] }>(`/tasks/${id}/files/${fileId}`)).data.data,
+  /** "Pedir alteração": volta para a etapa escolhida (padrão: Edição), etiqueta "Alteração" e +1 rodada. */
+  requestChange: async (id: string, payload: { text: string; phaseId?: string }) =>
+    (await api.post<{ data: Task }>(`/tasks/${id}/change-request`, payload)).data.data,
   removeStep: async (id: string, stepId: string) => (await api.delete<{ data: Task }>(`/tasks/${id}/steps/${stepId}`)).data.data,
 };

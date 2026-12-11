@@ -12,7 +12,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCompanyName } from "@/contexts/WorkspaceContext";
 import { useWorkspaceMode } from "@/contexts/WorkspaceModeContext";
 import { DRAWER_WIDTH } from "@/theme";
-import { allNavItems, footerItems, groups, inWorkspace, isActivePath, normalize, topItems, type NavGroup, type NavItem } from "./navigation";
+import { allNavItems, findNavContext, footerItems, groups, inWorkspace, isActivePath, matchesNavSearch, normalize, topItems, type NavGroup, type NavItem } from "./navigation";
 import WorkspaceSwitch from "./WorkspaceSwitch";
 
 /** Largura do menu compacto (só ícones). */
@@ -32,22 +32,33 @@ function useAllowed() {
   return (item: NavItem) => (!item.adminOnly || isAdmin) && (!item.module || can(item.module));
 }
 
-/** Itens do menu no espaço escolhido (Comercial | Produção), já filtrados pelas permissões. */
+/** Itens do menu no espaço escolhido (Comercial | Operacional | Gestão), já filtrados pelas permissões. */
 function useMenu() {
   const allowed = useAllowed();
   const { mode } = useWorkspaceMode();
   const { org } = useAuth();
-  // Conta pessoal (pessoa física): sem Comercial | Produção — o menu mostra tudo o que está ligado.
+  // Conta pessoal (pessoa física): sem Comercial | Operacional | Gestão — o menu mostra tudo o que está
+  // ligado, cada página uma vez (a mesma página pode estar em mais de um espaço).
   const personal = org?.kind === "pessoal";
-  const visible = (item: NavItem, group?: NavGroup) => allowed(item) && (personal || inWorkspace(item, mode, group));
-  return {
-    allowed,
-    top: topItems.filter((item) => visible(item)),
-    groups: groups
-      .map((group) => ({ ...group, items: group.items.filter((item) => visible(item, group)) }))
-      .filter((group) => group.items.length),
-    footer: footerItems.filter((item) => visible(item)),
+  const seen = new Set<string>();
+  const visible = (item: NavItem, group?: NavGroup) => {
+    if (!allowed(item) || !(personal || inWorkspace(item, mode, group))) return false;
+    if (seen.has(item.href)) return false;
+    seen.add(item.href);
+    return true;
   };
+  const top = topItems.filter((item) => visible(item));
+  const menuGroups = groups
+    .map((group) => ({ ...group, items: group.items.filter((item) => visible(item, group)) }))
+    .filter((group) => group.items.length);
+  return { allowed, top, groups: menuGroups, footer: footerItems.filter((item) => visible(item)) };
+}
+
+/** Item ativo = a entrada mais específica do menu para a página (Visão geral não acende Projetos). */
+function useIsActive() {
+  const router = useRouter();
+  const current = findNavContext(router.pathname)?.item.href;
+  return (item: NavItem) => (current ? current === item.href : isActivePath(router.pathname, item.href));
 }
 
 function NavLink({ item, active, onNavigate }: { item: NavItem; active: boolean; onNavigate?: () => void }) {
@@ -85,8 +96,8 @@ function MenuBody({ onNavigate, onCompact }: { onNavigate?: () => void; onCompac
   const isDrawer = !onCompact;
 
   const term = normalize(search.trim());
-  const searchResults = term ? allNavItems.filter(menu.allowed).filter((item) => normalize(item.label).includes(term)) : [];
-  const isActive = (item: NavItem) => isActivePath(router.pathname, item.href);
+  const searchResults = term ? allNavItems.filter(menu.allowed).filter((item) => matchesNavSearch(item, term)) : [];
+  const isActive = useIsActive();
 
   return (
     <div className={`flex min-h-0 flex-auto flex-col text-charcoal ${isDrawer ? "noma-backdrop h-full" : ""}`}>
@@ -210,6 +221,7 @@ type Flyout = { key: string; top: number; left: number } | null;
 function RailBody({ onExpand }: { onExpand: () => void }) {
   const router = useRouter();
   const menu = useMenu();
+  const isActive = useIsActive();
   const [flyout, setFlyout] = useState<Flyout>(null);
   const closeTimer = useRef<number | null>(null);
 
@@ -271,7 +283,7 @@ function RailBody({ onExpand }: { onExpand: () => void }) {
       <nav className="noma-scroll flex min-h-0 w-full flex-auto flex-col items-center gap-1 overflow-y-auto" aria-label="Menu">
         {menu.top.map((item) => {
           const Icon = item.icon;
-          const active = isActivePath(router.pathname, item.href);
+          const active = isActive(item);
           return (
             <Tooltip key={item.href} title={item.label} placement="right">
               <Link href={item.href} aria-label={item.label} aria-current={active ? "page" : undefined} className={railButton(active, false)}>
@@ -283,7 +295,7 @@ function RailBody({ onExpand }: { onExpand: () => void }) {
         <span className="my-1.5 h-px w-6 bg-charcoal/[0.1]" aria-hidden />
         {menu.groups.map((item) => {
           const Icon = item.icon;
-          const active = item.items.some((link) => isActivePath(router.pathname, link.href));
+          const active = item.items.some((link) => isActive(link));
           const open = flyout?.key === item.label;
           return (
             <button
@@ -307,7 +319,7 @@ function RailBody({ onExpand }: { onExpand: () => void }) {
       <div className="flex flex-col items-center gap-1 border-t border-charcoal/[0.07] pt-2">
         {menu.footer.map((item) => {
           const Icon = item.icon;
-          const active = isActivePath(router.pathname, item.href);
+          const active = isActive(item);
           return (
             <Tooltip key={item.href} title={item.label} placement="right">
               <Link href={item.href} aria-label={item.label} className={railButton(active, false)}>
@@ -335,7 +347,7 @@ function RailBody({ onExpand }: { onExpand: () => void }) {
               <p className="px-3 pb-1 pt-1.5 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-charcoal/55">{group.label}</p>
               <ul className="space-y-0.5">
                 {group.items.map((item) => (
-                  <NavLink key={item.href} item={item} active={isActivePath(router.pathname, item.href)} onNavigate={close} />
+                  <NavLink key={item.href} item={item} active={isActive(item)} onNavigate={close} />
                 ))}
               </ul>
             </div>,
@@ -386,7 +398,7 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
       </Drawer>
       {/* No computador o menu fica dentro do painel, preso ao rolar a página. */}
       <aside
-        className="noma-sidepanel sticky top-3 hidden max-h-[calc(100vh-7rem)] shrink-0 self-start overflow-hidden rounded-[22px] lg:flex lg:flex-col"
+        className="noma-sidepanel sticky top-3 hidden max-h-[calc(100vh-7.625rem)] shrink-0 self-start overflow-hidden rounded-[22px] lg:flex lg:flex-col"
         style={{ width, transition: "width 0.3s cubic-bezier(0.16, 1, 0.3, 1)" }}
       >
         {compact ? <RailBody onExpand={() => setCompact(false)} /> : <MenuBody onCompact={() => setCompact(true)} />}

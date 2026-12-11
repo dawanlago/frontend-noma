@@ -16,7 +16,8 @@ import { TemperatureBadge, TemperaturePicker } from "./Temperature";
 interface NewLeadWizardProps {
   open: boolean;
   funnelId?: string;
-  preset?: { contactId?: string; companyId?: string };
+  /** Contato/empresa e etapa pré-selecionados (ex.: "+ Nova negociação" no fim de uma coluna do funil). */
+  preset?: { contactId?: string; companyId?: string; stageId?: string };
   onClose: () => void;
   onSave: (form: LeadFormState) => Promise<void>;
 }
@@ -164,7 +165,7 @@ export default function NewLeadWizard({ open, funnelId, preset, onClose, onSave 
     if (!open) return;
     setStep("name");
     setPickedFunnelId(funnelId || "");
-    setPickedStageId("");
+    setPickedStageId(preset?.stageId || "");
     setName("");
     setParty("");
     setCompany(EMPTY_PICK);

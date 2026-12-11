@@ -15,6 +15,8 @@ interface ActivityBoardProps {
   onOpen: (task: Task) => void;
   /** Mover para outra coluna (conclui, reabre ou muda a data — ver boardMove). */
   onMove: (task: Task, target: BoardColumn) => void;
+  /** Etiqueta "Alteração" (demandas nessa etiqueta vão para a coluna Alterações). */
+  changeLabelId?: string;
 }
 
 export interface ActivityBoardHandle {
@@ -101,6 +103,11 @@ function BoardCard({
         ) : null}
         <TaskTypeBadge type={task.type} />
         <TaskIndicators task={task} />
+        {task.adjustmentRounds ? (
+          <span className={`font-semibold tabular-nums ${task.changeRequestOpen && !task.done ? "text-burgundy" : "text-charcoal/55"}`} title="Rodadas de ajuste">
+            {task.adjustmentRounds} {task.adjustmentRounds === 1 ? "rodada" : "rodadas"}
+          </span>
+        ) : null}
       </div>
       {task.projectId || task.leadId || people.length ? (
         <div className="mt-2 flex items-center justify-between gap-2 pl-[28px]">
@@ -126,7 +133,7 @@ function BoardCard({
  * Quadro de Atividades: Atrasadas, Pendentes, Para hoje e Concluídas.
  * Arrastar entre colunas conclui/reabre ou muda a data; no celular as colunas deslizam (85vw) e cada cartão tem "Mover".
  */
-const ActivityBoard = forwardRef<ActivityBoardHandle, ActivityBoardProps>(function ActivityBoard({ tasks, today, onOpen, onMove }, ref) {
+const ActivityBoard = forwardRef<ActivityBoardHandle, ActivityBoardProps>(function ActivityBoard({ tasks, today, onOpen, onMove, changeLabelId }, ref) {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [over, setOver] = useState<BoardColumn | null>(null);
   const [flash, setFlash] = useState<BoardColumn | null>(null);
@@ -137,15 +144,16 @@ const ActivityBoard = forwardRef<ActivityBoardHandle, ActivityBoardProps>(functi
   const boardRef = useRef<HTMLDivElement>(null);
 
   const columns = useMemo(() => {
-    const map: Record<BoardColumn, Task[]> = { overdue: [], pending: [], today: [], done: [] };
-    for (const task of tasks) map[boardColumnOf(task, today)].push(task);
+    const map: Record<BoardColumn, Task[]> = { overdue: [], pending: [], today: [], changes: [], done: [] };
+    for (const task of tasks) map[boardColumnOf(task, today, changeLabelId)].push(task);
     const byDate = (a: Task, b: Task) => `${a.dueDate || "9999"} ${a.time || "99:99"}`.localeCompare(`${b.dueDate || "9999"} ${b.time || "99:99"}`);
     map.overdue.sort(byDate);
     map.pending.sort(byDate);
     map.today.sort(byDate);
+    map.changes.sort(byDate);
     map.done.sort((a, b) => String(b.doneAt || b.updatedAt).localeCompare(String(a.doneAt || a.updatedAt)));
     return map;
-  }, [tasks, today]);
+  }, [tasks, today, changeLabelId]);
 
   // Celular: a aba ativa acompanha a coluna visível.
   useEffect(() => {
@@ -195,7 +203,7 @@ const ActivityBoard = forwardRef<ActivityBoardHandle, ActivityBoardProps>(functi
     const id = event.dataTransfer.getData(DRAG_TYPE) || draggingId;
     const task = tasks.find((item) => item._id === id);
     reset();
-    if (task && boardColumnOf(task, today) !== target) onMove(task, target);
+    if (task && boardColumnOf(task, today, changeLabelId) !== target) onMove(task, target);
   }
 
   const dragged = draggingId ? tasks.find((item) => item._id === draggingId) : null;
@@ -211,12 +219,12 @@ const ActivityBoard = forwardRef<ActivityBoardHandle, ActivityBoardProps>(functi
         ))}
       </div>
       <div ref={areaRef} className="-mx-3 snap-x snap-mandatory overflow-x-auto scroll-px-3 px-3 pb-3 [scrollbar-width:none] sm:mx-0 sm:snap-none sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden">
-        <div ref={boardRef} className="flex gap-2 sm:grid sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
+        <div ref={boardRef} className="flex gap-2 sm:grid sm:grid-cols-2 sm:gap-3 xl:grid-cols-5">
           {BOARD_COLUMNS.map((column) => {
             const list = columns[column.key];
             const shown = column.key === "done" ? list.slice(0, doneLimit) : list;
             // Atrasadas só recebe concluídas com data passada (reabrir).
-            const accepts = !dragged || boardMove(dragged, column.key, today) !== null || boardColumnOf(dragged, today) === column.key;
+            const accepts = !dragged || boardMove(dragged, column.key, today, changeLabelId) !== null || boardColumnOf(dragged, today, changeLabelId) === column.key;
             const isOver = over === column.key && draggingId !== null && accepts;
             return (
               <section
@@ -271,7 +279,7 @@ const ActivityBoard = forwardRef<ActivityBoardHandle, ActivityBoardProps>(functi
                         isOver ? "border-tan/50 text-tan" : "border-charcoal/15 text-charcoal/50"
                       }`}
                     >
-                      {column.key === "overdue" ? "Nada atrasado" : column.key === "done" ? "Arraste aqui para concluir" : "Arraste uma atividade para cá"}
+                      {column.key === "overdue" ? "Nada atrasado" : column.key === "changes" ? "Nenhuma demanda em alteração" : column.key === "done" ? "Arraste aqui para concluir" : "Arraste uma atividade para cá"}
                     </div>
                   ) : null}
                 </div>
@@ -282,7 +290,7 @@ const ActivityBoard = forwardRef<ActivityBoardHandle, ActivityBoardProps>(functi
       </div>
       <Menu anchorEl={menu?.anchor} open={Boolean(menu)} onClose={() => setMenu(null)} slotProps={{ paper: { sx: { minWidth: 180 } } }}>
         <li className="px-4 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-charcoal/45">Mover para</li>
-        {BOARD_COLUMNS.filter((column) => menu && boardMove(menu.task, column.key, today) !== null).map((column) => (
+        {BOARD_COLUMNS.filter((column) => menu && boardMove(menu.task, column.key, today, changeLabelId) !== null).map((column) => (
           <MenuItem
             key={column.key}
             sx={{ fontSize: 13 }}

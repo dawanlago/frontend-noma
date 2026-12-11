@@ -1,0 +1,372 @@
+import { api } from "@/lib/api";
+
+/* Área do cliente: tipos, chamadas (link público e gestão interna) e utilitários do player. */
+
+export type ScriptStatus = "aguardando" | "alteracao" | "elaboracao" | "aprovado";
+export type ChangePart = "geral" | "gancho" | "desenvolvimento" | "prova" | "chamada";
+export type RecordingStatus = "agendada" | "remarcada" | "confirmada" | "remarcacao_pedida" | "realizada";
+export type RecordingDisplayStatus = RecordingStatus | "aguardando_roteiros";
+export type DeliveryStatus = "revisar" | "ajuste" | "aprovado";
+export type VideoTurn = "cliente" | "noma" | "concluido";
+export type AttentionKind = "script" | "recording" | "delivery" | "meeting";
+
+export const VIDEO_STEPS = ["Roteiro", "Gravação", "Edição", "Revisão", "Entregue"] as const;
+
+export const SCRIPT_STATUS_LABELS: Record<ScriptStatus, string> = {
+  aguardando: "Aguardando você",
+  alteracao: "Alteração pedida",
+  elaboracao: "Em elaboração",
+  aprovado: "Aprovado",
+};
+export const CHANGE_PARTS: { value: ChangePart; label: string }[] = [
+  { value: "geral", label: "Geral" },
+  { value: "gancho", label: "Gancho" },
+  { value: "desenvolvimento", label: "Desenvolvimento" },
+  { value: "prova", label: "Prova" },
+  { value: "chamada", label: "Chamada final" },
+];
+export const RECORDING_STATUS_LABELS: Record<RecordingDisplayStatus, string> = {
+  agendada: "Agendada",
+  remarcada: "Remarcada",
+  confirmada: "Confirmada",
+  remarcacao_pedida: "Remarcação pedida",
+  realizada: "Realizada",
+  aguardando_roteiros: "Aguardando roteiros",
+};
+export const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = { revisar: "Revisar", ajuste: "Em ajuste", aprovado: "Aprovado" };
+export const TURN_LABELS: Record<VideoTurn, string> = { cliente: "Sua vez", noma: "Com a Noma", concluido: "Concluído" };
+
+/** Tom do selo de status (classes de token, sem cores fixas). */
+export type Tone = "attention" | "progress" | "done" | "muted" | "alert";
+export const TONE_CLASS: Record<Tone, string> = {
+  attention: "bg-tan/15 text-tan",
+  progress: "bg-charcoal/[0.08] text-charcoal/75",
+  done: "bg-sage/15 text-sage",
+  muted: "bg-charcoal/[0.05] text-charcoal/55",
+  alert: "bg-burgundy/15 text-burgundy",
+};
+export const scriptTone = (status: ScriptStatus): Tone =>
+  status === "aguardando" ? "attention" : status === "aprovado" ? "done" : status === "alteracao" ? "alert" : "progress";
+export const recordingTone = (status: RecordingDisplayStatus): Tone =>
+  status === "confirmada" || status === "realizada" ? "done" : status === "remarcacao_pedida" || status === "aguardando_roteiros" ? "alert" : "attention";
+export const deliveryTone = (status: DeliveryStatus): Tone => (status === "revisar" ? "attention" : status === "aprovado" ? "done" : "progress");
+export const turnTone = (turn: VideoTurn): Tone => (turn === "cliente" ? "attention" : turn === "concluido" ? "done" : "progress");
+
+export interface AttentionItem {
+  kind: AttentionKind;
+  id: string;
+  title: string;
+  subtitle: string;
+  action: string;
+}
+
+export interface AreaScript {
+  id: string;
+  code: string;
+  title: string;
+  status: ScriptStatus;
+  taskId: string | null;
+  videoTitle: string;
+  hasContent: boolean;
+  canApprove: boolean;
+  canRequestChange: boolean;
+  requests: { id: string; part: ChangePart; text: string; from: "client" | "team"; authorName: string; at: string }[];
+  approvedAt: string | null;
+  updatedAt: string | null;
+  scriptId?: string | null;
+  sections?: { id: string; title: string; text: string }[];
+}
+
+export interface AreaRecording {
+  id: string;
+  title: string;
+  date: string;
+  time: string;
+  location: string;
+  status: RecordingStatus;
+  displayStatus: RecordingDisplayStatus;
+  canConfirm: boolean;
+  canReschedule: boolean;
+  pendingScripts: { id: string; code: string; title: string }[];
+  videos: { id: string; title: string }[];
+  scripts: { id: string; code: string; title: string; status: ScriptStatus }[];
+  history: { status: RecordingStatus; note: string; at: string; by: "client" | "team" }[];
+  rescheduleRequest: { date: string; time: string; reason: string; at: string } | null;
+  teamReply: string;
+  taskIds?: string[];
+  scriptIds?: string[];
+}
+
+export interface AreaDelivery {
+  id: string;
+  taskId: string | null;
+  title: string;
+  version: number;
+  videoUrl: string;
+  downloadUrl: string;
+  hasDownload: boolean;
+  status: DeliveryStatus;
+  canComment: boolean;
+  canRequestChanges: boolean;
+  canApprove: boolean;
+  comments: { id: string; seconds: number; text: string; at: string }[];
+  decidedAt: string | null;
+  createdAt: string | null;
+}
+
+export interface AreaMeeting {
+  id: string;
+  title: string;
+  date: string;
+  summary: string;
+  decisions: { id: string; text: string; status: "alinhado" | "conversar" }[];
+  tasks: { id: string; text: string; owner: "clinica" | "noma"; kind: "manual" | "aprovar_roteiros"; dueDate: string; done: boolean; canToggle: boolean }[];
+  pendingForClient: number;
+  published: boolean;
+  publishedAt: string | null;
+  acknowledgedAt: string | null;
+  noteId?: string | null;
+}
+
+export interface AreaVideo {
+  id: string;
+  title: string;
+  dueDate: string;
+  step: number;
+  stepLabel: string;
+  turn: VideoTurn;
+  next: string;
+  scriptId: string | null;
+  recordingId: string | null;
+  deliveryId: string | null;
+  videoUrl: string;
+  doneAt: string | null;
+  phaseName?: string;
+}
+
+export interface AreaMaterial {
+  id: string;
+  title: string;
+  description: string;
+  status: "pending" | "received";
+  files: { id: string; name: string; url: string; at: string }[];
+  sentAt: string | null;
+  receivedAt: string | null;
+}
+
+export interface AreaPlan {
+  name: string;
+  videosPerMonth: number;
+  validity: string;
+  deliveryDeadline: string;
+  extraInfo: string;
+}
+
+export interface AreaSnapshot {
+  area: {
+    id: string;
+    name: string;
+    sigla: string;
+    plan: AreaPlan;
+    teamContacts: { id: string; role: string; name: string; phone: string; email: string }[];
+    materials: AreaMaterial[];
+  };
+  attention: AttentionItem[];
+  counts: { total: number; roteiros: number; gravacoes: number; reunioes: number; entregas: number };
+  home: {
+    nextRecording: AreaRecording | null;
+    month: { key: string; total: number; delivered: number; byStep: number[]; videos: { id: string; step: number }[] };
+    lastMeeting: { id: string; title: string; date: string; pending: number } | null;
+  };
+  videos: AreaVideo[];
+  scripts: AreaScript[];
+  recordings: AreaRecording[];
+  deliveries: AreaDelivery[];
+  meetings: AreaMeeting[];
+  activities: { id: string; text: string; at: string }[];
+  messages: { id: string; from: "client" | "team"; text: string; authorName: string; at: string; readAt?: string | null }[];
+}
+
+export interface PublicAreaData extends AreaSnapshot {
+  brand: { name: string; logo: string };
+}
+
+export interface PublicScriptContent {
+  id: string;
+  code: string;
+  title: string;
+  status: ScriptStatus;
+  sections: { id: string; title: string; text: string }[];
+  content: {
+    title: string;
+    format: string;
+    scenes: { id: string; description: string; audio: string; duration: string; images: { id: string; url: string; caption: string }[] }[];
+  } | null;
+}
+
+export class PortalError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+  }
+}
+
+/* ------------------------------ Link público ------------------------------ */
+
+async function call<T>(token: string, path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const response = await fetch(`${api.defaults.baseURL}/public/client-area/${encodeURIComponent(token)}${path}`, {
+    method: init.method || "GET",
+    credentials: "omit",
+    cache: "no-store",
+    headers: init.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+  });
+  const body = (await response.json().catch(() => null)) as { data?: T; error?: string } | null;
+  if (!response.ok || !body?.data) throw new PortalError(body?.error || "Não foi possível concluir. Tente de novo.", response.status);
+  return body.data;
+}
+
+export const portalApi = {
+  load: (token: string) => call<PublicAreaData>(token, ""),
+  script: (token: string, id: string) => call<PublicScriptContent>(token, `/scripts/${id}`),
+  approveScript: (token: string, id: string) => call(token, `/scripts/${id}/approve`, { method: "POST", body: {} }),
+  requestScriptChange: (token: string, id: string, part: ChangePart, text: string) => call(token, `/scripts/${id}/changes`, { method: "POST", body: { part, text } }),
+  confirmRecording: (token: string, id: string) => call(token, `/recordings/${id}/confirm`, { method: "POST", body: {} }),
+  reschedule: (token: string, id: string, body: { date: string; time: string; reason: string }) => call(token, `/recordings/${id}/reschedule`, { method: "POST", body }),
+  ackMeeting: (token: string, id: string) => call(token, `/meetings/${id}/ack`, { method: "POST", body: {} }),
+  toggleMeetingTask: (token: string, id: string, taskId: string, done: boolean) => call(token, `/meetings/${id}/tasks/${taskId}`, { method: "POST", body: { done } }),
+  addComment: (token: string, id: string, seconds: number, text: string) => call(token, `/deliveries/${id}/comments`, { method: "POST", body: { seconds, text } }),
+  deleteComment: (token: string, id: string, commentId: string) => call(token, `/deliveries/${id}/comments/${commentId}`, { method: "DELETE" }),
+  requestChanges: (token: string, id: string) => call(token, `/deliveries/${id}/request-changes`, { method: "POST", body: {} }),
+  approveDelivery: (token: string, id: string) => call(token, `/deliveries/${id}/approve`, { method: "POST", body: {} }),
+  addMaterialFile: (token: string, id: string, name: string, url: string) => call(token, `/materials/${id}/files`, { method: "POST", body: { name, url } }),
+  sendMessage: (token: string, text: string) => call(token, "/messages", { method: "POST", body: { text } }),
+  /** Envia o arquivo direto ao Cloudinary com a assinatura do link (pasta "arquivos"). */
+  upload: async (token: string, file: File): Promise<string> => {
+    if (file.size > 10 * 1024 * 1024) throw new Error("O arquivo precisa ter até 10 MB. Para arquivos maiores, cole um link (Drive, Dropbox...).");
+    const sign = await call<{ cloudName: string; apiKey: string; timestamp: number; folder: string; signature: string }>(token, "/uploads/sign", { method: "POST", body: {} });
+    const body = new FormData();
+    body.append("file", file, file.name);
+    body.append("api_key", sign.apiKey);
+    body.append("timestamp", String(sign.timestamp));
+    body.append("folder", sign.folder);
+    body.append("signature", sign.signature);
+    const kind = file.type.startsWith("image/") ? "image" : "raw";
+    const response = await fetch(`https://api.cloudinary.com/v1_1/${sign.cloudName}/${kind}/upload`, { method: "POST", body });
+    const json = (await response.json().catch(() => ({}))) as { secure_url?: string; error?: { message?: string } };
+    if (!response.ok || !json.secure_url) throw new Error(json.error?.message || "Não foi possível enviar o arquivo.");
+    return json.secure_url;
+  },
+};
+
+/* ------------------------------ Gestão interna ------------------------------ */
+
+export interface AreaListItem {
+  id: string;
+  name: string;
+  sigla: string;
+  token: string;
+  isActive: boolean;
+  contact: { id: string; name: string } | null;
+  company: { id: string; name: string } | null;
+  attention: number;
+  videos: number;
+  unreadMessages: number;
+  pendingRequests: number;
+  lastVisitAt: string | null;
+}
+
+export interface AreaDetail extends AreaSnapshot {
+  settings: {
+    token: string;
+    isActive: boolean;
+    contact: { id: string; name: string; phone: string } | null;
+    company: { id: string; name: string } | null;
+    projectIds: string[];
+    hiddenTaskIds: string[];
+    internalNotes: string;
+    lastVisitAt: string | null;
+    whatsappReady: boolean;
+  };
+  options: {
+    projects: { id: string; name: string; status: string }[];
+    tasks: { id: string; title: string; projectName: string; done: boolean; scriptId: string | null }[];
+    scripts: { id: string; title: string; linked: boolean }[];
+    notes: { id: string; title: string; content: string; createdAt: string }[];
+  };
+}
+
+const data = <T,>(promise: Promise<{ data: { data: T } }>) => promise.then((response) => response.data.data);
+
+export const areaAdminApi = {
+  list: () => data<AreaListItem[]>(api.get("/client-areas")),
+  create: (body: { name?: string; sigla?: string; contactId?: string; companyId?: string }) => data<{ id: string }>(api.post("/client-areas", body)),
+  get: (id: string) => data<AreaDetail>(api.get(`/client-areas/${id}`)),
+  update: (id: string, body: Record<string, unknown>) => data(api.patch(`/client-areas/${id}`, body)),
+  remove: (id: string) => data(api.delete(`/client-areas/${id}`)),
+  regenerate: (id: string) => data<{ token: string }>(api.post(`/client-areas/${id}/token`)),
+  save: (id: string, kind: "scripts" | "recordings" | "deliveries" | "meetings", itemId: string | null, body: Record<string, unknown>) =>
+    data(itemId ? api.patch(`/client-areas/${id}/${kind}/${itemId}`, body) : api.post(`/client-areas/${id}/${kind}`, body)),
+  removeItem: (id: string, kind: "scripts" | "recordings" | "deliveries" | "meetings", itemId: string) => data(api.delete(`/client-areas/${id}/${kind}/${itemId}`)),
+  receiveMaterial: (id: string, materialId: string, received: boolean) => data(api.post(`/client-areas/${id}/materials/${materialId}/receive`, { received })),
+  reply: (id: string, text: string, whatsapp: boolean) => data<{ viaWhatsApp: boolean; whatsappError: string }>(api.post(`/client-areas/${id}/messages`, { text, whatsapp })),
+  markRead: (id: string) => data(api.post(`/client-areas/${id}/messages/read`)),
+};
+
+export function portalUrl(token: string) {
+  return `${typeof window !== "undefined" ? window.location.origin : ""}/cliente/${token}`;
+}
+
+/* ------------------------------ Datas e player ------------------------------ */
+
+const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+export function dayMonth(date: string) {
+  const [y, m, d] = date.split("-").map(Number);
+  if (!y || !m || !d) return { day: "", month: "", weekday: "" };
+  return { day: String(d), month: MONTHS[m - 1], weekday: WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] };
+}
+
+export function shortDate(date: string) {
+  const { day, month } = dayMonth(date);
+  return day ? `${day} ${month}` : "";
+}
+
+export function shortDateTime(iso: string | null | undefined) {
+  if (!iso) return "";
+  const value = new Date(iso);
+  return `${value.getDate()} ${MONTHS[value.getMonth()]}`;
+}
+
+export function formatTimecode(seconds: number) {
+  const total = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/** "1:15" / "75" / "1:02:05" → segundos (null se inválido). */
+export function parseTimecode(value: string): number | null {
+  const text = value.trim();
+  if (!text) return null;
+  if (!/^\d+(:\d{1,2}){0,2}$/.test(text)) return null;
+  return text.split(":").reduce((total, part) => total * 60 + Number(part), 0);
+}
+
+export type VideoSource = { kind: "file"; src: string } | { kind: "embed"; src: string; provider: string } | { kind: "link"; src: string };
+
+/** Link do vídeo → player: arquivo direto (<video>), embed (YouTube, Vimeo, Drive, Loom) ou só link. */
+export function videoSource(url: string): VideoSource {
+  const value = url.trim();
+  if (/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(value) || /res\.cloudinary\.com\/[^/]+\/video\//.test(value)) return { kind: "file", src: value };
+  let match = value.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/);
+  if (match) return { kind: "embed", provider: "YouTube", src: `https://www.youtube.com/embed/${match[1]}?enablejsapi=1&rel=0` };
+  match = value.match(/vimeo\.com\/(?:video\/)?(\d+)(?:\/(\w+))?/);
+  if (match) return { kind: "embed", provider: "Vimeo", src: `https://player.vimeo.com/video/${match[1]}${match[2] ? `?h=${match[2]}` : ""}` };
+  match = value.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]+)/);
+  if (match) return { kind: "embed", provider: "Google Drive", src: `https://drive.google.com/file/d/${match[1]}/preview` };
+  match = value.match(/loom\.com\/share\/(\w+)/);
+  if (match) return { kind: "embed", provider: "Loom", src: `https://www.loom.com/embed/${match[1]}` };
+  return { kind: "link", src: value };
+}
