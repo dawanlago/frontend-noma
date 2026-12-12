@@ -33,12 +33,12 @@ const COLLAPSED_KEY = "noma:projetos:recolhidas";
 /** Atualiza o quadro sozinho (outras pessoas movendo cartões). */
 const REFRESH_MS = 20_000;
 
+/** Indicador compacto ao lado do título (deixa mais altura para as etapas). */
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="min-w-0">
-      <p className="stat-label">{label}</p>
-      <p className="stat-number whitespace-nowrap max-sm:!text-[22px]">{value}</p>
-      {hint ? <p className="text-[11px] text-charcoal/50">{hint}</p> : null}
+    <div className="flex min-w-0 items-baseline gap-1.5 rounded-full bg-charcoal/[0.05] px-3 py-1" title={hint ? `${label} (${hint})` : label}>
+      <span className="text-[15px] font-semibold tabular-nums text-charcoal">{value}</span>
+      <span className="truncate text-[12px] text-charcoal/55">{label}</span>
     </div>
   );
 }
@@ -424,31 +424,32 @@ export default function ProjectsPage() {
         <title>CRM de projetos | Noma</title>
       </Head>
 
-      <header className="mb-4 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight text-charcoal">CRM de projetos</h1>
-          <p className="mt-0.5 text-[13px] text-charcoal/60">Clique num cartão para abrir os detalhes. Arraste para trocar de etapa ou mudar a ordem.</p>
+      <header className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h1
+          className="text-xl font-semibold tracking-tight text-charcoal"
+          title="Clique num cartão para abrir os detalhes. Arraste para trocar de etapa ou mudar a ordem."
+        >
+          CRM de projetos
+        </h1>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Stat label="no quadro" value={loading ? "—" : String(counted.length)} hint="sem contar arquivados" />
+          <Stat label={delivered === 1 ? "entregue" : "entregues"} value={loading ? "—" : String(delivered)} hint={doneStage ? `em ${doneStage.name}` : "sem etapa final"} />
+          <Stat label="no mês" value={monthSec === null ? "—" : formatDuration(monthSec)} hint="tempo total registrado" />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link href="/projetos/novo" className="btn-primary">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Link href="/projetos/novo" className="btn-primary !py-1.5">
             <HiOutlinePlus className="h-4 w-4" /> Novo projeto
           </Link>
-          <button type="button" className="btn-secondary" onClick={() => setTemplatesOpen(true)}>
+          <button type="button" className="btn-secondary !py-1.5" onClick={() => setTemplatesOpen(true)}>
             <HiOutlineDocumentDuplicate className="h-4 w-4" /> Modelos
           </button>
         </div>
       </header>
 
-      <div className="mb-4 grid grid-cols-3 gap-3">
-        <Stat label="Projetos no quadro" value={loading ? "—" : String(counted.length)} hint="sem contar arquivados" />
-        <Stat label="Entregues" value={loading ? "—" : String(delivered)} hint={doneStage ? `em ${doneStage.name}` : "sem etapa final"} />
-        <Stat label="Tempo total" value={monthSec === null ? "—" : formatDuration(monthSec)} hint="no mês" />
-      </div>
-
       {/* Barra de navegação fixa (como no CRM): continua à vista ao rolar a página. */}
       <div
         ref={navRef}
-        className="sticky top-0 z-20 -mx-3 mb-3 flex flex-wrap items-center gap-2 border-b border-charcoal/[0.08] bg-canvas/95 px-3 py-2.5 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-7 lg:px-7"
+        className="sticky top-0 z-20 -mx-3 mb-3 flex flex-wrap items-center gap-2 border-b border-charcoal/[0.08] bg-canvas/95 px-3 py-2 backdrop-blur xl:flex-nowrap sm:-mx-6 sm:px-6 lg:-mx-7 lg:px-7"
       >
         <nav className="seg max-w-full overflow-x-auto" aria-label="Projetos">
           <span className="seg-item" aria-current="page" aria-selected="true" role="tab">
@@ -470,7 +471,7 @@ export default function ProjectsPage() {
           ) : null}
         </nav>
 
-        <label className="relative min-w-[160px] flex-1 sm:max-w-[260px]">
+        <label className="relative min-w-[140px] flex-1 sm:max-w-[240px]">
           <span className="sr-only">Filtrar cartões</span>
           <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal/45" aria-hidden />
           <input
@@ -505,7 +506,7 @@ export default function ProjectsPage() {
           ))}
         </div>
 
-        <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap lg:ml-auto">
+        <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap lg:ml-auto xl:flex-nowrap">
           <CardSortSelect value={sort} onChange={changeSort} className="min-w-0 max-sm:flex-1 max-sm:[&>span]:hidden" />
           {view === "quadro" ? (
             <button
@@ -516,7 +517,7 @@ export default function ProjectsPage() {
               title="Cartões arquivados da etapa final"
             >
               <HiOutlineArchiveBox className="h-4 w-4" />
-              <span className="max-sm:sr-only">{showArchived ? "Esconder arquivados" : "Mostrar arquivados"}</span>
+              <span className="max-sm:sr-only xl:max-2xl:sr-only">{showArchived ? "Esconder arquivados" : "Mostrar arquivados"}</span>
               {!showArchived && archivedCount ? <span className="tabular-nums">({archivedCount})</span> : null}
             </button>
           ) : null}
@@ -529,13 +530,13 @@ export default function ProjectsPage() {
               title="Cartões ocultos do quadro (ex.: usados só como modelo)"
             >
               {showHidden ? <HiOutlineEyeSlash className="h-4 w-4" /> : <HiOutlineEye className="h-4 w-4" />}
-              <span className="max-sm:sr-only">{showHidden ? "Esconder ocultos" : "Ocultos"}</span>
+              <span className="max-sm:sr-only xl:max-2xl:sr-only">{showHidden ? "Esconder ocultos" : "Ocultos"}</span>
               {!showHidden ? <span className="tabular-nums">({hiddenCount})</span> : null}
             </button>
           ) : null}
           {view === "quadro" && canSeeAll ? (
-            <button type="button" className="btn-secondary !py-1.5" onClick={() => setStagesOpen(true)}>
-              <HiOutlineAdjustmentsHorizontal className="h-4 w-4" /> <span className="max-sm:sr-only">Etapas do quadro</span>
+            <button type="button" className="btn-secondary !py-1.5" onClick={() => setStagesOpen(true)} title="Etapas do quadro">
+              <HiOutlineAdjustmentsHorizontal className="h-4 w-4" /> <span className="max-sm:sr-only xl:max-2xl:sr-only">Etapas do quadro</span>
             </button>
           ) : null}
         </div>
