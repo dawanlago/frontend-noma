@@ -1,7 +1,7 @@
 /*
  * Regras das demandas nas etapas (espelho de backend src/lib/demandFlow.ts):
  * - etapa final (Finalizado, Concluído, Entregue, Publicado): mover para ela conclui a demanda;
- * - "Pedir alteração" só fora da Caixa de entrada e das etapas até a Edição; volta por padrão para a Edição.
+ * - "Pedir alteração" em qualquer etapa menos a Caixa de entrada; volta por padrão para a Edição.
  */
 
 interface Phase {
@@ -38,11 +38,9 @@ export function defaultChangeTarget(phases: Phase[]) {
 }
 
 export function canRequestChange(phases: Phase[], phaseId?: string) {
-  const index = phases.findIndex((phase) => phase._id === phaseId);
-  if (index < 0) return false;
-  if (isInboxPhaseName(phases[index].name)) return false;
-  const editIndex = phases.findIndex((phase) => isEditPhaseName(phase.name));
-  return !(editIndex >= 0 && index <= editIndex);
+  const phase = phases.find((item) => item._id === phaseId);
+  if (!phase) return true;
+  return !isInboxPhaseName(phase.name);
 }
 
 /** Demanda com pedido de alteração aberto ou a etiqueta "Alteração" (e ainda não concluída). */

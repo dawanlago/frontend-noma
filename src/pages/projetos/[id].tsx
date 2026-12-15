@@ -47,7 +47,7 @@ import {
   type ProjectTask,
 } from "@/lib/projects";
 import { resources } from "@/lib/resources";
-import { roundsText } from "@/lib/demandFlow";
+import { canRequestChange, roundsText } from "@/lib/demandFlow";
 import { announceTaskChange, onTaskChange } from "@/lib/taskSync";
 import { useTaskLabels } from "@/lib/taskLabels";
 import { BoardColumn, BoardScroller, DropList, EmptyColumn, OverflowMenu, boardCardClass, reorderIds, useBoardDrag, useFillHeight, type BoardDrop } from "@/components/projects/BoardKit";
@@ -74,6 +74,7 @@ function TaskCard({
   onRemove,
   onRename,
   onLabelsChange,
+  onRequestChange,
   dragProps,
 }: {
   task: ProjectTask;
@@ -87,6 +88,8 @@ function TaskCard({
   onRename: (title: string) => Promise<unknown>;
   /** Etiquetas salvas (atualiza a tela). */
   onLabelsChange: (labelIds: string[]) => void;
+  /** "Pedir alteração" direto no cartão (só aparece onde é permitido). */
+  onRequestChange?: () => void;
   /** Atributos de arrastar (BoardKit). */
   dragProps: ReturnType<ReturnType<typeof useBoardDrag>["cardProps"]>;
 }) {
@@ -159,6 +162,21 @@ function TaskCard({
       ) : null}
       {task.projectId ? (
         <TaskLabels projectId={task.projectId} taskId={task._id} labels={task.labelIds} onChange={onLabelsChange} small className="mt-1.5 pl-[28px]" />
+      ) : null}
+      {onRequestChange ? (
+        <div className="mt-2 flex justify-end">
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 rounded-full border border-charcoal/10 px-2.5 py-1 text-[11.5px] font-semibold text-charcoal/65 transition hover:border-tan hover:text-tan"
+            onClick={(event) => {
+              event.stopPropagation();
+              onRequestChange();
+            }}
+            onDoubleClick={(event) => event.stopPropagation()}
+          >
+            <HiOutlineArrowPath className="h-3.5 w-3.5" /> Pedir alteração
+          </button>
+        </div>
       ) : null}
     </article>
   );
@@ -603,6 +621,7 @@ export default function ProjectDetailPage() {
     }
     const rest = { ...router.query };
     delete rest.demanda;
+    delete rest.alteracao;
     void router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true, scroll: false });
   }, [router]);
   useEffect(() => {
@@ -649,10 +668,12 @@ export default function ProjectDetailPage() {
   if (!project) return <div className="skeleton h-96" />;
 
   /** Abre a demanda por cima do quadro (?demanda=<id>). */
-  function selectTask(taskId: string) {
-    if (queryDemand === taskId) return;
+  function selectTask(taskId: string, change = false) {
+    if (queryDemand === taskId && !change) return;
     openedHere.current = !queryDemand;
-    const query = { ...router.query, id, demanda: taskId };
+    const query: Record<string, string | string[] | undefined> = { ...router.query, id, demanda: taskId };
+    if (change) query.alteracao = "1";
+    else delete query.alteracao;
     if (queryDemand) void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true, scroll: false });
     else void router.push({ pathname: router.pathname, query }, undefined, { shallow: true, scroll: false });
   }
@@ -1010,6 +1031,7 @@ export default function ProjectDetailPage() {
                       onRemove={() => void removeTask(task)}
                       onRename={(title) => renameTask(task, title)}
                       onLabelsChange={(labelIds) => patchTaskLocal(task._id, { labelIds })}
+                      onRequestChange={canRequestChange(project.phases, task.phaseId) ? () => selectTask(task._id, true) : undefined}
                       dragProps={cardProps(task._id, key)}
                     />
                   )}
@@ -1027,6 +1049,7 @@ export default function ProjectDetailPage() {
           taskId={queryDemand}
           project={project}
           onClose={closeDemand}
+          startChange={router.query.alteracao === "1"}
           onChanged={onDemandChanged}
           onDeleted={() => void reload()}
         />

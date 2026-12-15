@@ -177,6 +177,8 @@ export interface DemandModalProps {
   /** Demanda salva (atualiza o cartão no quadro). */
   onChanged?: (task: ProjectTask) => void;
   onDeleted?: (taskId: string) => void;
+  /** Abre já com o formulário de "Pedir alteração". */
+  startChange?: boolean;
 }
 
 /**
@@ -184,7 +186,7 @@ export interface DemandModalProps {
  * etapas, arquivos, comentários, registro de atividades, tempo e "Pedir alteração".
  * Esc ou o fundo fecham. Uso: `<DemandModal projectId={p} taskId={t} project={project} onClose={...} />`.
  */
-export default function DemandModal({ projectId, taskId, project: given, onClose, onChanged, onDeleted }: DemandModalProps) {
+export default function DemandModal({ projectId, taskId, project: given, onClose, onChanged, onDeleted, startChange = false }: DemandModalProps) {
   const { user, isAdmin, seesAll } = useAuth();
   const [project, setProject] = useState<ProjectDetail | null>(given || null);
   const [task, setTask] = useState<Task | null>(null);
@@ -194,7 +196,7 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
   const [saving, setSaving] = useState(false);
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
-  const [changeOpen, setChangeOpen] = useState(false);
+  const [changeOpen, setChangeOpen] = useState(startChange);
   const [changeText, setChangeText] = useState("");
   const [changePhase, setChangePhase] = useState("");
   const [timeKey, setTimeKey] = useState(0);
