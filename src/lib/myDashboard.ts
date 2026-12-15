@@ -83,6 +83,24 @@ export interface MyDashboard {
     wonValuePrev: number;
     wonTrend: Trend;
   } | null;
+  /** Demandas de projeto por situação (mesmas regras de /projetos/visao-geral). */
+  projectsOverview?: {
+    /** Pode abrir /projetos/visao-geral (admins e quem vê todos os projetos). */
+    canOpenOverview: boolean;
+    /** Da pessoa do painel (responsável ou membro). */
+    mine: ProjectOverviewCounts;
+    /** Da empresa toda: só para quem vê todos os projetos, no próprio painel. */
+    team: ProjectOverviewCounts | null;
+    weekEnd: string;
+  };
+}
+
+export interface ProjectOverviewCounts {
+  late: number;
+  thisWeek: number;
+  inProgress: number;
+  inChange: number;
+  delivered: number;
 }
 
 export interface AgendaTask {

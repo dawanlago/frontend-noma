@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useRouter } from "next/router";
 import { HiOutlineLink } from "react-icons/hi2";
+import BoardSection from "@/components/clientArea/admin/BoardSection";
 import AgreementsSection from "@/components/clientArea/admin/AgreementsSection";
 import DeliveriesSection from "@/components/clientArea/admin/DeliveriesSection";
 import MeetingsSection from "@/components/clientArea/admin/MeetingsSection";
@@ -13,14 +14,14 @@ import ListHeader from "@/components/ui/ListHeader";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import { areaAdminApi, portalUrl } from "@/lib/clientArea";
 
-type Section = "geral" | "roteiros" | "gravacoes" | "entregas" | "atas" | "combinados" | "mensagens";
+type Section = "quadro" | "geral" | "roteiros" | "gravacoes" | "entregas" | "atas" | "combinados" | "mensagens";
 
 /** Gestão de uma área do cliente (equipe). */
 export default function ClientAreaManagePage() {
   const router = useRouter();
   const id = typeof router.query.id === "string" ? router.query.id : "";
   const { data, error, reload } = useAsyncData(() => (id ? areaAdminApi.get(id) : Promise.resolve(null)), [id]);
-  const [section, setSection] = useState<Section>("geral");
+  const [section, setSection] = useState<Section>("quadro");
 
   if (error) return <p className="text-sm text-burgundy">{error}</p>;
   if (!data) return <p className="text-sm text-charcoal/55">Carregando…</p>;
@@ -29,6 +30,7 @@ export default function ClientAreaManagePage() {
   const requests = data.scripts.filter((script) => script.status === "alteracao").length;
   const reschedules = data.recordings.filter((recording) => recording.status === "remarcacao_pedida").length;
   const tabs: { key: Section; label: string; badge?: number }[] = [
+    { key: "quadro", label: "Quadro", badge: data.videos.filter((video) => video.approval === "ajustes").length },
     { key: "geral", label: "Visão geral" },
     { key: "roteiros", label: "Roteiros", badge: requests },
     { key: "gravacoes", label: "Gravações", badge: reschedules },
@@ -62,6 +64,7 @@ export default function ClientAreaManagePage() {
           </button>
         ))}
       </div>
+      {section === "quadro" ? <BoardSection {...props} /> : null}
       {section === "geral" ? <OverviewSection key={`${id}-${data.settings.token}-${data.settings.isActive}`} {...props} /> : null}
       {section === "roteiros" ? <ScriptsSection {...props} /> : null}
       {section === "gravacoes" ? <RecordingsSection {...props} /> : null}

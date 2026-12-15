@@ -25,26 +25,30 @@ import {
   HiOutlineUser,
 } from "react-icons/hi2";
 import type { ModuleKey } from "@/types";
-import ChangePasswordDialog from "@/components/auth/ChangePasswordDialog";
 import { LOGO_DARK_THEME, LOGO_RED } from "@/components/ui/LogoMark";
 import AppearancePicker from "./AppearancePicker";
 import NavSearch from "./NavSearch";
 import NotificationBell from "./NotificationBell";
-import NotificationPrefsDialog from "./NotificationPrefsDialog";
 import OrgSwitcher from "./OrgSwitcher";
 import WorkspaceSwitch from "./WorkspaceSwitch";
 import RunningTimerPill from "@/components/time/RunningTimerPill";
 import { useAuth } from "@/contexts/AuthContext";
-import CompanyForm from "@/components/base/CompanyForm";
-import ContactForm from "@/components/base/ContactForm";
-import LeadModal from "@/components/crm/LeadModal";
-import TaskCreateModal from "@/components/tasks/TaskCreateModal";
+import dynamic from "next/dynamic";
 import { showToast } from "@/components/ui/Toast";
 import { emitCreated } from "@/lib/createdEvents";
 import { formToPayload } from "@/lib/crm/model";
 import { resources } from "@/lib/resources";
 import { USER_ROLE_LABELS } from "@/lib/constants";
 import { getInitials } from "@/utils/format";
+
+// Modais do "Criar" e da conta: carregados só quando abrem (fora do pacote de todas as páginas).
+const ChangePasswordDialog = dynamic(() => import("@/components/auth/ChangePasswordDialog"), { ssr: false });
+const NotificationPrefsDialog = dynamic(() => import("./NotificationPrefsDialog"), { ssr: false });
+const CompanyForm = dynamic(() => import("@/components/base/CompanyForm"), { ssr: false });
+const ContactForm = dynamic(() => import("@/components/base/ContactForm"), { ssr: false });
+const LeadModal = dynamic(() => import("@/components/crm/LeadModal"), { ssr: false });
+const TaskCreateModal = dynamic(() => import("@/components/tasks/TaskCreateModal"), { ssr: false });
+
 /** Cadastros que abrem por cima da página atual (o "Criar" é só um atalho: ninguém sai de onde está). */
 type QuickCreate = "task" | "lead" | "contact" | "company";
 
@@ -91,8 +95,9 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
   return (
     // Sempre numa linha: as laterais dividem o espaço (o seletor fica no centro quando cabe); a da direita
     // nunca encolhe abaixo do conteúdo e a da esquerda corta o nome da empresa. Nas telas médias a busca vira
-    // lupa e o "Criar" fica só com o "+".
-    <header className="relative z-[1100] flex h-14 shrink-0 flex-nowrap items-center gap-1.5 px-2 sm:h-[72px] sm:gap-2 sm:px-5 lg:px-8">
+    // lupa e o "Criar" fica só com o "+". No desktop fica presa ao topo enquanto a página rola (fundo igual
+    // à moldura, que é fixa na janela, para o conteúdo passar por baixo sem emenda).
+    <header className="relative z-[1100] flex h-14 shrink-0 flex-nowrap items-center gap-1.5 px-2 sm:h-[72px] sm:gap-2 sm:px-5 lg:sticky lg:top-0 lg:h-[var(--app-top)] lg:px-8 noma-topbar">
       <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-3">
         <IconButton onClick={onMenuClick} sx={{ display: { lg: "none" }, p: { xs: 0.75, sm: 1 } }} aria-label="Abrir menu">
           <MenuRounded />
@@ -224,8 +229,9 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
       </Menu>
 
       {/* Criar → abre por cima da página atual; ao salvar, fica aqui e mostra o atalho para o item novo. */}
+      {quick === "task" ? (
       <TaskCreateModal
-        open={quick === "task"}
+        open
         onClose={() => setQuick(null)}
         onCreated={(task) => {
           setQuick(null);
@@ -236,6 +242,7 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
           });
         }}
       />
+      ) : null}
       {quick === "lead" ? (
         <LeadModal
           open
@@ -249,8 +256,9 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
           }}
         />
       ) : null}
+      {quick === "contact" ? (
       <ContactForm
-        open={quick === "contact"}
+        open
         contact={null}
         onClose={() => setQuick(null)}
         onSaved={(contact) => {
@@ -259,8 +267,10 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
           showToast({ message: "Contato criado", action: { label: "Ver contato", href: `/contatos/${contact._id}` } });
         }}
       />
+      ) : null}
+      {quick === "company" ? (
       <CompanyForm
-        open={quick === "company"}
+        open
         company={null}
         onClose={() => setQuick(null)}
         onSaved={(company) => {
@@ -269,9 +279,10 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
           showToast({ message: "Empresa criada", action: { label: "Ver empresa", href: `/empresas/${company._id}` } });
         }}
       />
+      ) : null}
 
-      <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} />
-      <NotificationPrefsDialog open={prefsOpen} onClose={() => setPrefsOpen(false)} />
+      {passwordOpen ? <ChangePasswordDialog open onClose={() => setPasswordOpen(false)} /> : null}
+      {prefsOpen ? <NotificationPrefsDialog open onClose={() => setPrefsOpen(false)} /> : null}
     </header>
   );
 }

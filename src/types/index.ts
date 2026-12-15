@@ -523,6 +523,10 @@ export interface Task extends Owned {
   changeRequestOpen?: boolean;
   changeRequestAt?: string;
   history?: TaskHistoryEntry[];
+  /** Atividade ligada ao projeto fora do CRM de projetos (não aparece nas colunas nem no progresso). */
+  hiddenFromProjectBoard?: boolean;
+  /** Resposta provisória do modo offline (ainda não enviada). */
+  offlinePending?: boolean;
   /** Etiquetas (demandas de projeto). */
   labelIds?: string[];
   /** Arquivos e links da demanda (só no detalhe/projeto). */

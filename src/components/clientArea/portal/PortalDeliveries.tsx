@@ -1,20 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import { HiOutlineTrash } from "react-icons/hi2";
+import { HiOutlineArrowTopRightOnSquare, HiOutlineDocument, HiOutlineTrash } from "react-icons/hi2";
 import Modal from "@/components/ui/Modal";
 import { confirmDialog } from "@/components/ui/DialogHost";
-import { DELIVERY_STATUS_LABELS, deliveryTone, formatTimecode, parseTimecode, portalApi, shortDateTime, videoSource, type AreaDelivery } from "@/lib/clientArea";
+import { APPROVAL_STATE_LABELS, DELIVERY_STATUS_LABELS, approvalTone, deliveryTone, formatTimecode, parseTimecode, portalApi, shortDateTime, videoSource, type AreaApproval, type AreaDelivery } from "@/lib/clientArea";
 import { EmptyState, StatusBadge, usePortal } from "./PortalContext";
 import VideoPlayer, { type PlayerHandle } from "./VideoPlayer";
 
 export default function PortalDeliveries() {
   const { data, focusId, clearFocus } = usePortal();
   const [openId, setOpenId] = useState("");
+  const [itemId, setItemId] = useState("");
 
   useEffect(() => {
     if (!focusId) return;
     if (data.deliveries.some((delivery) => delivery.id === focusId)) setOpenId(focusId);
+    else if (data.approvals.some((item) => item.id === focusId)) setItemId(focusId);
     clearFocus();
-  }, [focusId, data.deliveries, clearFocus]);
+  }, [focusId, data.deliveries, data.approvals, clearFocus]);
+
+  const itemOrder = { aguardando: 0, ajustes: 1, aprovado: 2 } as const;
+  const items = [...data.approvals].sort((a, b) => itemOrder[a.status] - itemOrder[b.status]);
+  const openItem = data.approvals.find((item) => item.id === itemId) || null;
 
   const order = { revisar: 0, ajuste: 1, aprovado: 2 } as const;
   const list = [...data.deliveries].sort((a, b) => order[a.status] - order[b.status]);
@@ -22,6 +28,37 @@ export default function PortalDeliveries() {
 
   return (
     <div className="space-y-3">
+      {items.length ? (
+        <section className="space-y-2">
+          <h2 className="label-caps">Materiais e imagens para aprovar</h2>
+          <ul className="grid gap-3 md:grid-cols-2">
+            {items.map((item) => (
+              <li key={item.id}>
+                <button type="button" onClick={() => setItemId(item.id)} className="card flex w-full items-center gap-3 p-4 text-left transition hover:border-charcoal/[0.14]">
+                  {item.kind === "imagem" ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={item.url} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
+                  ) : (
+                    <span className="icon-well h-11 w-11 shrink-0">
+                      <HiOutlineDocument className="h-5 w-5" />
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-charcoal">{item.title}</p>
+                    <p className="truncate text-xs text-charcoal/55">
+                      {item.kind === "imagem" ? "Imagem" : "Material"}
+                      {item.videoTitle ? ` · ${item.videoTitle}` : ""}
+                      {item.createdAt ? ` · enviado em ${shortDateTime(item.createdAt)}` : ""}
+                    </p>
+                  </div>
+                  <StatusBadge tone={approvalTone(item.status)}>{item.status === "aguardando" ? "Aprovar" : APPROVAL_STATE_LABELS[item.status]}</StatusBadge>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {items.length ? <h2 className="label-caps pt-2">Vídeos</h2> : null}
       {list.length ? (
         <ul className="grid gap-3 md:grid-cols-2">
           {list.map((delivery) => (
@@ -44,6 +81,7 @@ export default function PortalDeliveries() {
         <EmptyState>Nenhum vídeo entregue para revisão ainda.</EmptyState>
       )}
       {open ? <DeliveryDialog key={open.id} delivery={open} onClose={() => setOpenId("")} /> : null}
+      {openItem ? <ApprovalDialog key={openItem.id} item={openItem} onClose={() => setItemId("")} /> : null}
     </div>
   );
 }
@@ -67,7 +105,7 @@ function DeliveryDialog({ delivery, onClose }: { delivery: AreaDelivery; onClose
   const sendChanges = async () => {
     const ok = await confirmDialog({
       title: "Enviar ajustes para a Noma?",
-      message: `${delivery.comments.length} comentário(s) serão enviados. O vídeo volta para Edição e depois disso não dá para comentar nesta versão.`,
+      message: `${delivery.comments.length} comentário(s) serão enviados. O vídeo volta para a etapa anterior e depois disso não dá para comentar nesta versão.`,
       confirmLabel: "Enviar ajustes",
     });
     if (!ok) return;
@@ -77,7 +115,7 @@ function DeliveryDialog({ delivery, onClose }: { delivery: AreaDelivery; onClose
   };
 
   const approve = async () => {
-    const ok = await confirmDialog({ title: "Aprovar este vídeo?", message: "O vídeo vai para Entregue e o arquivo final fica disponível para baixar.", confirmLabel: "Aprovar vídeo" });
+    const ok = await confirmDialog({ title: "Aprovar este vídeo?", message: "O vídeo segue para a próxima etapa e o arquivo final fica disponível para baixar.", confirmLabel: "Aprovar vídeo" });
     if (!ok) return;
     setBusy(true);
     await run(() => portalApi.approveDelivery(token, delivery.id), "Vídeo aprovado!");
@@ -180,6 +218,86 @@ function DeliveryDialog({ delivery, onClose }: { delivery: AreaDelivery; onClose
             <p className="text-xs text-charcoal/50">Nenhum comentário.</p>
           )}
         </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** Material/arquivo ou imagem enviado pela Noma: ver, aprovar ou pedir ajustes (com comentário). */
+function ApprovalDialog({ item, onClose }: { item: AreaApproval; onClose: () => void }) {
+  const { token, run } = usePortal();
+  const [text, setText] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const what = item.kind === "imagem" ? "a imagem" : "o material";
+
+  const approve = async () => {
+    if (!(await confirmDialog({ title: `Aprovar ${what}?`, message: "A Noma segue para a próxima etapa.", confirmLabel: "Aprovar" }))) return;
+    setBusy(true);
+    if (await run(() => portalApi.approveItem(token, item.id), "Aprovado!")) onClose();
+    setBusy(false);
+  };
+  const sendChanges = async () => {
+    if (!text.trim()) return;
+    setBusy(true);
+    if (await run(() => portalApi.requestItemChanges(token, item.id, text.trim()), "Ajustes enviados para a Noma.")) onClose();
+    setBusy(false);
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      size="lg"
+      title={item.title}
+      description={`${item.kind === "imagem" ? "Imagem" : "Material"}${item.videoTitle ? ` · ${item.videoTitle}` : ""} · ${APPROVAL_STATE_LABELS[item.status]}`}
+      footer={
+        item.canDecide ? (
+          asking ? (
+            <div className="flex w-full flex-wrap justify-end gap-2">
+              <button type="button" className="btn-secondary" onClick={() => setAsking(false)} disabled={busy}>
+                Voltar
+              </button>
+              <button type="button" className="btn-primary" disabled={!text.trim() || busy} onClick={sendChanges}>
+                Enviar ajustes
+              </button>
+            </div>
+          ) : (
+            <div className="flex w-full flex-wrap justify-end gap-2">
+              <button type="button" className="btn-secondary" disabled={busy} onClick={() => setAsking(true)}>
+                Pedir ajustes
+              </button>
+              <button type="button" className="btn-primary" disabled={busy} onClick={approve}>
+                Aprovar
+              </button>
+            </div>
+          )
+        ) : (
+          <p className="text-xs text-charcoal/55">{item.status === "aprovado" ? "Você aprovou este item." : "Ajustes enviados. A Noma vai mandar uma nova versão."}</p>
+        )
+      }
+    >
+      <div className="space-y-3">
+        {item.kind === "imagem" ? (
+          <a href={item.url} target="_blank" rel="noopener noreferrer" className="block">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={item.url} alt={item.title} className="max-h-[60vh] w-full rounded-xl bg-charcoal/[0.04] object-contain" />
+          </a>
+        ) : (
+          <a href={item.url} target="_blank" rel="noopener noreferrer" className="btn-secondary">
+            <HiOutlineArrowTopRightOnSquare className="h-4 w-4" /> Abrir {what}
+          </a>
+        )}
+        {item.note ? <p className="whitespace-pre-line break-words text-sm text-charcoal/85">{item.note}</p> : null}
+        {item.clientComment ? (
+          <p className="rounded-xl bg-charcoal/[0.04] px-3 py-2 text-sm text-charcoal">
+            <span className="label-caps mr-1">Seus ajustes:</span>
+            {item.clientComment}
+          </p>
+        ) : null}
+        {item.canDecide && asking ? (
+          <textarea className="input-search min-h-[100px]" placeholder="O que precisa mudar?" value={text} onChange={(event) => setText(event.target.value)} maxLength={4000} autoFocus />
+        ) : null}
       </div>
     </Modal>
   );

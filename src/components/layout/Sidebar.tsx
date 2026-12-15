@@ -398,7 +398,7 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
       </Drawer>
       {/* No computador o menu fica dentro do painel, preso ao rolar a página. */}
       <aside
-        className="noma-sidepanel sticky top-3 hidden max-h-[calc(100vh-7.625rem)] shrink-0 self-start overflow-hidden rounded-[22px] lg:flex lg:flex-col"
+        className="noma-sidepanel sticky top-[calc(var(--app-top)+0.75rem)] hidden max-h-[calc(100vh-7.625rem)] shrink-0 self-start overflow-hidden rounded-[22px] lg:flex lg:flex-col"
         style={{ width, transition: "width 0.3s cubic-bezier(0.16, 1, 0.3, 1)" }}
       >
         {compact ? <RailBody onExpand={() => setCompact(false)} /> : <MenuBody onCompact={() => setCompact(true)} />}

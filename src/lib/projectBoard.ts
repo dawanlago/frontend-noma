@@ -136,6 +136,113 @@ export interface OverviewMeta {
   labels: { _id: string; name: string; color: string }[];
 }
 
+/* ---------- Colunas personalizáveis da visão geral ---------- */
+
+export type OverviewRuleKind = "builtin" | "label" | "phase" | "due" | "status" | "project" | "person" | "manual";
+
+/** Coluna da visão geral: regra (kind + value) que filtra as demandas, ou manual (arrastar). */
+export interface OverviewColumnDef {
+  _id: string;
+  name: string;
+  kind: OverviewRuleKind;
+  value: string;
+  taskIds: string[];
+}
+
+export type OverviewColumnPayload = Omit<OverviewColumnDef, "_id"> & { _id?: string };
+
+export interface OverviewColumnsResult {
+  columns: OverviewColumnDef[];
+  /** false = colunas padrão (ninguém personalizou ainda). */
+  custom: boolean;
+}
+
+export const OVERVIEW_RULES: { value: OverviewRuleKind; label: string }[] = [
+  { value: "builtin", label: "Padrão (prazo, andamento…)" },
+  { value: "status", label: "Situação" },
+  { value: "due", label: "Prazo" },
+  { value: "label", label: "Etiqueta" },
+  { value: "phase", label: "Etapa do projeto (nome)" },
+  { value: "project", label: "Projeto" },
+  { value: "person", label: "Pessoa" },
+  { value: "manual", label: "Manual (arrastar demandas)" },
+];
+
+export const OVERVIEW_BUILTINS = [
+  { value: "prazo", label: "Por prazo (atrasadas e até domingo)" },
+  { value: "andamento", label: "Em andamento" },
+  { value: "alteracao", label: "Em alteração" },
+  { value: "entregues", label: "Entregues (últimos 14 dias)" },
+];
+
+export const OVERVIEW_DUE = [
+  { value: "late", label: "Atrasadas" },
+  { value: "today", label: "Vencem hoje" },
+  { value: "week", label: "Até domingo" },
+  { value: "next7", label: "Próximos 7 dias" },
+  { value: "next30", label: "Próximos 30 dias" },
+  { value: "nodate", label: "Sem prazo" },
+];
+
+export const OVERVIEW_STATUS = [
+  { value: "open", label: "Em aberto" },
+  { value: "late", label: "Atrasadas" },
+  { value: "change", label: "Em alteração" },
+  { value: "done", label: "Concluídas" },
+];
+
+function addDays(iso: string, days: number) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+function foldText(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+/** A demanda entra na coluna? (regras avaliadas na tela; a mesma demanda pode estar em mais de uma coluna) */
+export function matchesOverviewColumn(column: OverviewColumnDef, demand: OverviewDemand, meta: Pick<OverviewMeta, "today" | "weekEnd">) {
+  const today = meta.today || new Date().toISOString().slice(0, 10);
+  const open = !demand.done;
+  switch (column.kind) {
+    case "builtin":
+      return demand.column === column.value;
+    case "manual":
+      return column.taskIds.includes(demand._id);
+    case "label":
+      return demand.labelIds.includes(column.value);
+    case "project":
+      return demand.projectId === column.value;
+    case "person":
+      return demand.ownerId === column.value || demand.assignees.some((member) => member._id === column.value);
+    case "phase":
+      return Boolean(demand.phaseName) && foldText(demand.phaseName).includes(foldText(column.value));
+    case "status":
+      if (column.value === "done") return demand.done;
+      if (column.value === "late") return demand.late;
+      if (column.value === "change") return demand.column === "alteracao";
+      return open;
+    case "due": {
+      if (!open) return false;
+      const due = demand.dueDate;
+      if (column.value === "nodate") return !due;
+      if (!due) return false;
+      if (column.value === "late") return due < today;
+      if (column.value === "today") return due === today;
+      if (column.value === "week") return due >= today && due <= (meta.weekEnd || addDays(today, 7));
+      if (column.value === "next7") return due >= today && due <= addDays(today, 7);
+      if (column.value === "next30") return due >= today && due <= addDays(today, 30);
+      return false;
+    }
+    default:
+      return false;
+  }
+}
+
 /** "2026-12": mês de entrega do cartão (agrupa a etapa final). */
 export function deliveryMonth(project: Pick<Project, "deliveredAt" | "completedAt" | "updatedAt">) {
   const value = project.deliveredAt || project.completedAt || project.updatedAt;
@@ -178,6 +285,18 @@ export const boardApi = {
     (await api.post<{ data: { ids: string[]; archived: boolean } }>("/projects/board/archive", { ids, archived })).data.data,
   /** Visão geral: demandas de todos os projetos. */
   overview: async () => (await api.get<{ data: OverviewDemand[]; meta: OverviewMeta }>("/projects/demands/overview")).data,
+  /** Colunas personalizáveis da visão geral (padrão até alguém personalizar). */
+  overviewColumns: async () => (await api.get<{ data: OverviewColumnsResult }>("/projects/overview/columns")).data.data,
+  /** Salva as colunas da visão geral (`[]` volta às colunas padrão). */
+  saveOverviewColumns: async (columns: OverviewColumnPayload[]) =>
+    (await api.put<{ data: OverviewColumnsResult }>("/projects/overview/columns", { columns })).data.data,
+  /** Demandas (na ordem) de uma coluna manual da visão geral. */
+  setOverviewCards: async (columnId: string, ids: string[]) =>
+    (await api.put<{ data: OverviewColumnsResult }>(`/projects/overview/columns/${columnId}/cards`, { ids })).data.data,
+  /** Ordem manual das demandas de uma coluna da página do projeto (posição = índice). */
+  orderTasks: async (projectId: string, ids: string[]) => {
+    await api.post(`/projects/${projectId}/tasks/order`, { ids });
+  },
   createCard: async (payload: CardPayload) =>
     (await api.post<{ data: ProjectDetail; template: CardTemplate | null }>("/projects/cards", payload)).data,
   templates: async () => (await api.get<{ data: CardTemplate[] }>("/project-card-templates")).data.data,

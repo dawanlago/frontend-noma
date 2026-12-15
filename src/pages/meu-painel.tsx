@@ -9,6 +9,7 @@ import KpiCards from "@/components/mydash/KpiCards";
 import ProductivityGauge from "@/components/mydash/ProductivityGauge";
 import ProfileCard from "@/components/mydash/ProfileCard";
 import ProjectsCard from "@/components/mydash/ProjectsCard";
+import ProjectsOverviewCard from "@/components/mydash/ProjectsOverviewCard";
 import TimeTrackingCard from "@/components/mydash/TimeTrackingCard";
 import WorkSplitCard from "@/components/mydash/WorkSplitCard";
 import HideValuesToggle from "@/components/ui/HideValuesToggle";
@@ -32,7 +33,7 @@ const firstName = (name = "") => name.trim().split(/\s+/)[0] || name;
 
 /*
  * Meu painel (dashboard individual). No computador: perfil, produtividade e comercial à esquerda e, à direita,
- * indicadores, registro de tempo ao lado de projetos + divisão do tempo, e a agenda; as duas colunas terminam juntas
+ * indicadores, visão geral dos projetos, registro de tempo ao lado de projetos + divisão do tempo, e a agenda; as duas colunas terminam juntas
  * (o último cartão de cada uma estica). Sem comercial, a divisão do tempo fecha a coluna da esquerda. No celular uma coluna na ordem
  * perfil → indicadores → registro de tempo → agenda → produtividade → projetos → divisão → comercial
  * (as colunas viram `display: contents` e cada bloco recebe `order`).
@@ -140,6 +141,7 @@ export default function MyDashboardPage() {
             <div className="max-xl:order-2">
               <KpiCards data={data} />
             </div>
+            <ProjectsOverviewCard data={data} className="max-xl:order-6" />
             <div className={`${ROW} xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] xl:items-stretch`}>
               <TimeTrackingCard entries={data.time.recent} self={data.self} className="max-xl:order-3" />
               <div className={COLUMN}>

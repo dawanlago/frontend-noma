@@ -9,12 +9,14 @@ import {
   HiOutlineArrowUpTray,
   HiOutlineDocumentDuplicate,
   HiOutlineEye,
+  HiOutlinePencilSquare,
   HiOutlinePlus,
+  HiOutlineTag,
   HiOutlineTrash,
+  HiOutlineUserGroup,
   HiOutlineXMark,
 } from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
-import { ContractChip, PipelineChip, ProgressBar, StatusChip } from "@/components/projects/ProjectBits";
 import DemandImportModal from "@/components/projects/DemandImportModal";
 import SaveTemplateDialog from "@/components/projects/SaveTemplateDialog";
 import DemandModal, { DifficultyStars } from "@/components/projects/DemandModal";
@@ -22,7 +24,7 @@ import FilesPanel from "@/components/projects/FilesPanel";
 import { MemberAccessButton, memberSections, withMemberSections } from "@/components/projects/MemberAccess";
 import CardSortSelect from "@/components/projects/CardSortSelect";
 import InlineTitle from "@/components/projects/InlineTitle";
-import TaskLabels, { TaskLabelFilter, TaskLabelManager } from "@/components/projects/TaskLabels";
+import TaskLabels, { TaskLabelManager } from "@/components/projects/TaskLabels";
 import RecordNotes from "@/components/notes/RecordNotes";
 import { StepsIndicator } from "@/components/tasks/TaskSteps";
 import { confirmDialog } from "@/components/ui/DialogHost";
@@ -46,8 +48,18 @@ import {
 } from "@/lib/projects";
 import { resources } from "@/lib/resources";
 import { roundsText } from "@/lib/demandFlow";
+import { announceTaskChange, onTaskChange } from "@/lib/taskSync";
+import { useTaskLabels } from "@/lib/taskLabels";
+import { BoardColumn, BoardScroller, DropList, EmptyColumn, OverflowMenu, boardCardClass, reorderIds, useBoardDrag, useFillHeight, type BoardDrop } from "@/components/projects/BoardKit";
+import ProjectsNav from "@/components/projects/ProjectsNav";
+import ProjectSwitcher from "@/components/projects/ProjectSwitcher";
 import type { User } from "@/types";
 import { formatDateOnly, todayISO } from "@/utils/format";
+
+/** Coluna das demandas sem etapa. */
+const NO_PHASE = "sem-etapa";
+/** Opção "todas" do filtro de etiqueta (o Select trata "" como vazio). */
+const ALL_LABELS = "*";
 
 /** Equipe do projeto (`memberIds`), quando o servidor já guarda a equipe além de responsável e supervisão. */
 type ProjectWithTeam = ProjectDetail & { memberIds?: string[] };
@@ -62,8 +74,7 @@ function TaskCard({
   onRemove,
   onRename,
   onLabelsChange,
-  onDragStart,
-  onDragEnd,
+  dragProps,
 }: {
   task: ProjectTask;
   selected: boolean;
@@ -76,32 +87,26 @@ function TaskCard({
   onRename: (title: string) => Promise<unknown>;
   /** Etiquetas salvas (atualiza a tela). */
   onLabelsChange: (labelIds: string[]) => void;
-  onDragStart: () => void;
-  onDragEnd: () => void;
+  /** Atributos de arrastar (BoardKit). */
+  dragProps: ReturnType<ReturnType<typeof useBoardDrag>["cardProps"]>;
 }) {
   const today = todayISO();
   const late = !task.done && task.dueDate && task.dueDate < today;
   const people = [task.ownerName, ...(task.assignees || []).map((person) => person.name)].filter(Boolean);
   return (
-    <li
-      draggable
-      onDragStart={(event) => {
-        event.dataTransfer.effectAllowed = "move";
-        event.dataTransfer.setData("text/plain", task._id);
-        onDragStart();
-      }}
-      onDragEnd={onDragEnd}
+    <article
+      {...dragProps}
       onClick={onOpen}
       onKeyDown={(event) => {
+        dragProps.onKeyDown(event);
+        if (event.defaultPrevented) return;
         if (event.key === "Enter" && event.target === event.currentTarget) onOpen();
       }}
       tabIndex={0}
       aria-label={`Abrir demanda ${task.title}`}
       aria-current={selected ? "true" : undefined}
-      title="Clique para abrir a demanda"
-      className={`group cursor-pointer rounded-2xl border bg-surface p-3 transition active:cursor-grabbing ${
-        selected ? "border-tan ring-1 ring-tan/40" : "border-charcoal/[0.08] hover:border-tan/40"
-      } ${dragging ? "opacity-40" : ""}`}
+      title="Clique para abrir · arraste para mudar de etapa ou de posição"
+      className={boardCardClass({ selected, dragging, extra: "group" })}
     >
       <div className="flex items-start gap-2.5">
         <button
@@ -155,7 +160,7 @@ function TaskCard({
       {task.projectId ? (
         <TaskLabels projectId={task.projectId} taskId={task._id} labels={task.labelIds} onChange={onLabelsChange} small className="mt-1.5 pl-[28px]" />
       ) : null}
-    </li>
+    </article>
   );
 }
 
@@ -208,15 +213,15 @@ function ColumnAdd({ onAdd, templates }: { onAdd: (title: string, options: Colum
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mt-2 flex w-full items-center gap-1.5 rounded-2xl border border-dashed border-charcoal/[0.15] px-3 py-2.5 text-left text-[12.5px] text-charcoal/55 transition hover:border-tan/50 hover:text-tan"
+        className="flex w-full items-center gap-1.5 rounded-xl px-2 py-2 text-left text-[12.5px] font-medium text-charcoal/60 transition hover:bg-charcoal/[0.05] hover:text-charcoal"
       >
-        <HiOutlinePlus className="h-3.5 w-3.5" /> Nova demanda
+        <HiOutlinePlus className="h-4 w-4" /> Nova demanda
       </button>
     );
   }
 
   return (
-    <form onSubmit={submit} className="mt-2">
+    <form onSubmit={submit} className="pt-1">
       <div className="flex items-center gap-1.5">
         <input
           autoFocus
@@ -306,7 +311,7 @@ function AddPhaseColumn({ onAdd }: { onAdd: (name: string, weight: number) => Pr
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex w-[min(80vw,220px)] shrink-0 snap-start items-center justify-center gap-1.5 self-stretch rounded-2xl border border-dashed border-charcoal/[0.15] px-3 py-4 text-[13px] font-semibold text-charcoal/55 transition hover:border-tan/50 hover:text-tan sm:w-[220px]"
+        className="flex w-[min(80vw,220px)] shrink-0 snap-start items-center justify-center gap-1.5 self-start rounded-2xl border border-dashed border-charcoal/[0.15] px-3 py-3 text-[13px] font-semibold text-charcoal/55 transition hover:border-tan/50 hover:text-tan sm:w-[220px]"
       >
         <HiOutlinePlus className="h-4 w-4" /> Etapa
       </button>
@@ -457,7 +462,7 @@ export default function ProjectDetailPage() {
   const router = useRouter();
   const id = typeof router.query.id === "string" ? router.query.id : "";
   const queryDemand = typeof router.query.demanda === "string" ? router.query.demanda : "";
-  const { user, can, seesAll } = useAuth();
+  const { user, can } = useAuth();
   const [project, setProject] = useState<ProjectWithTeam | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -471,15 +476,18 @@ export default function ProjectDetailPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [addingPerson, setAddingPerson] = useState(false);
-  // Arrastar demandas entre as colunas (etapas). "" = coluna "Sem etapa".
-  const [dragId, setDragId] = useState("");
-  const [dropPhase, setDropPhase] = useState<string | null>(null);
+  // Arrastar demandas entre as colunas (etapas) e mudar a ordem (BoardKit). Coluna "sem-etapa" = sem etapa.
+  const boardRef = useRef<HTMLDivElement>(null);
+  const dropHandler = useRef<(drop: BoardDrop) => void>(() => undefined);
+  const { dragId, over, cardProps, dragging } = useBoardDrag({ rootRef: boardRef, onDrop: (drop) => dropHandler.current(drop) });
+  const [collapsed, setCollapsed] = useState<string[]>([]);
   // Pipeline: etapa do projeto no quadro de projetos.
   const [stageName, setStageName] = useState("");
   // Ordem das demandas nas colunas (lembrada no navegador) e filtro por etiqueta.
   const [demandSort, setDemandSort] = useState<CardSort>("manual");
   const [labelFilter, setLabelFilter] = useState("");
   const [labelsOpen, setLabelsOpen] = useState(false);
+  const allLabels = useTaskLabels();
   useEffect(() => setDemandSort(readCardSort("noma:projeto:demandas:ordem")), []);
 
   const projectId = project?._id || "";
@@ -528,7 +536,6 @@ export default function ProjectDetailPage() {
   }, [reload]);
 
   // Outras pessoas mexendo nas demandas: atualiza ao voltar para a aba e a cada 30s (sem mexer nas anotações em edição).
-  const dragging = Boolean(dragId);
   useEffect(() => {
     if (!id) return;
     const refresh = () => {
@@ -541,8 +548,17 @@ export default function ProjectDetailPage() {
     const timer = window.setInterval(refresh, 30_000);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
+    // Demanda alterada nas Atividades (nesta ou em outra aba): atualiza na hora (agrupando cliques seguidos).
+    let pending = 0;
+    const stopSync = onTaskChange((change) => {
+      if (change.projectId && change.projectId !== id) return;
+      window.clearTimeout(pending);
+      pending = window.setTimeout(refresh, 300);
+    });
     return () => {
       window.clearInterval(timer);
+      window.clearTimeout(pending);
+      stopSync();
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
@@ -596,6 +612,30 @@ export default function ProjectDetailPage() {
     setProject((current) => (current ? { ...current, tasks: current.tasks.map((item) => (item._id === saved._id ? { ...item, ...saved } : item)) } : current));
   }, []);
 
+  // Colunas crescem com as demandas até o fim da tela (como no Trello) e rolam por dentro.
+  const columnHeight = useFillHeight(boardRef, [Boolean(project), error, notice, saved]);
+  const collapseKey = `noma:projeto:${id}:recolhidas`;
+  useEffect(() => {
+    if (!id) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(collapseKey) || "[]");
+      setCollapsed(Array.isArray(saved) ? saved.filter((item): item is string => typeof item === "string") : []);
+    } catch {
+      setCollapsed([]);
+    }
+  }, [id, collapseKey]);
+  function toggleCollapse(key: string) {
+    setCollapsed((current) => {
+      const next = current.includes(key) ? current.filter((item) => item !== key) : [...current, key];
+      try {
+        localStorage.setItem(collapseKey, JSON.stringify(next));
+      } catch {
+        /* sem armazenamento local */
+      }
+      return next;
+    });
+  }
+
   if (error) {
     return (
       <div className="card p-6">
@@ -637,28 +677,77 @@ export default function ProjectDetailPage() {
   function updateTask(task: ProjectTask, patch: Partial<ProjectTask>) {
     // Mostra na hora; o progresso volta recalculado do servidor.
     setProject((current) => (current ? { ...current, tasks: current.tasks.map((item) => (item._id === task._id ? { ...item, ...patch } : item)) } : current));
-    void run(
-      () =>
-        projectsApi.updateTask(project!._id, task._id, {
-          ...(patch.done !== undefined ? { done: patch.done } : {}),
-          ...(patch.phaseId !== undefined ? { phaseId: patch.phaseId } : {}),
-        }),
-      "Não foi possível atualizar a demanda.",
-    );
+    void run(async () => {
+      await projectsApi.updateTask(project!._id, task._id, {
+        ...(patch.done !== undefined ? { done: patch.done } : {}),
+        ...(patch.phaseId !== undefined ? { phaseId: patch.phaseId } : {}),
+      });
+      announceTaskChange({ taskId: task._id, projectId: project!._id });
+    }, "Não foi possível atualizar a demanda.");
   }
+
+  function changeDemandSort(next: CardSort) {
+    setDemandSort(next);
+    saveCardSort("noma:projeto:demandas:ordem", next);
+  }
+
+  /**
+   * Soltou uma demanda: muda de etapa (PATCH, que conclui/reabre na etapa final) e grava a ordem da coluna.
+   * Arrastar dentro da coluna com outra ordem escolhida passa para "Manual".
+   */
+  function dropTask({ id: taskId, from, to, index }: BoardDrop) {
+    const task = project!.tasks.find((item) => item._id === taskId);
+    if (!task) return;
+    const phaseId = to === NO_PHASE ? "" : to;
+    const target = to === NO_PHASE ? orphanTasks : shownTasks.filter((item) => item.phaseId === to);
+    const ids = target.map((item) => item._id);
+    const ordered = reorderIds(ids, taskId, index);
+    const moved = from !== to;
+    if (!moved && ordered.join() === ids.join()) return;
+    const keepOrder = demandSort === "manual" || !moved;
+    if (!moved && demandSort !== "manual") {
+      changeDemandSort("manual");
+      setSaved("Ordem das demandas alterada para “Manual” para guardar a posição.");
+    }
+    setProject((current) =>
+      current
+        ? {
+            ...current,
+            tasks: current.tasks.map((item) => {
+              const position = keepOrder ? ordered.indexOf(item._id) : -1;
+              return {
+                ...item,
+                ...(item._id === taskId && moved ? { phaseId } : {}),
+                ...(position >= 0 ? { boardPosition: position } : {}),
+              };
+            }),
+          }
+        : current,
+    );
+    void run(async () => {
+      if (moved) await projectsApi.updateTask(project!._id, taskId, { phaseId });
+      if (keepOrder) await boardApi.orderTasks(project!._id, ordered);
+      announceTaskChange({ taskId, projectId: project!._id });
+    }, moved ? "Não foi possível mover a demanda." : "Não foi possível mudar a ordem das demandas.");
+  }
+  dropHandler.current = dropTask;
 
   async function removeTask(task: ProjectTask) {
     if (!(await confirmDialog({ title: `Excluir a demanda "${task.title}"?`, confirmLabel: "Excluir", danger: true }))) return;
-    void run(() => projectsApi.removeTask(project!._id, task._id), "Não foi possível excluir a demanda.");
+    void run(async () => {
+      await projectsApi.removeTask(project!._id, task._id);
+      announceTaskChange({ taskId: task._id, projectId: project!._id });
+    }, "Não foi possível excluir a demanda.");
   }
 
   /** Demandas que aparecem nas colunas: filtro por etiqueta e a ordem escolhida. */
   const shownTasks = sortCards(
     labelFilter ? project.tasks.filter((task) => task.labelIds?.includes(labelFilter)) : project.tasks,
     demandSort,
-    (task) => ({ name: task.title, createdAt: task.createdAt, dueDate: task.dueDate }),
+    (task) => ({ name: task.title, createdAt: task.createdAt, dueDate: task.dueDate, position: task.boardPosition }),
   );
   const usedLabelIds = new Set(project.tasks.flatMap((task) => task.labelIds || []));
+  const labelOptions = [{ value: ALL_LABELS, label: "Todas as etiquetas" }, ...allLabels.filter((label) => usedLabelIds.has(label._id)).map((label) => ({ value: label._id, label: label.name }))];
   const orphanTasks = shownTasks.filter((task) => !task.phaseId || !project.phases.some((phase) => phase._id === task.phaseId));
 
   function patchTaskLocal(taskId: string, patch: Partial<ProjectTask>) {
@@ -735,8 +824,9 @@ export default function ProjectDetailPage() {
 
   const columns = [
     ...project.phases.map((phase, index) => ({ key: phase._id, phase, index })),
-    ...(orphanTasks.length || !project.phases.length ? [{ key: "", phase: null, index: -1 }] : []),
+    ...(orphanTasks.length || !project.phases.length ? [{ key: NO_PHASE, phase: null, index: -1 }] : []),
   ];
+  const progress = Math.min(100, Math.max(0, Math.round(project.progress.percent)));
 
   return (
     <>
@@ -744,93 +834,83 @@ export default function ProjectDetailPage() {
         <title>{`${project.name} | Projetos | Noma`}</title>
       </Head>
 
-      {/* Barra de navegação dos projetos, fixa no topo ao rolar (como no CRM). */}
-      <div className="sticky top-0 z-20 -mx-3 mb-4 flex flex-wrap items-center gap-2 border-b border-charcoal/[0.08] bg-canvas/95 px-3 py-2.5 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-7 lg:px-7">
-        <nav className="seg max-w-full overflow-x-auto" aria-label="Projetos">
-          <Link href="/projetos" className="seg-item" role="tab" aria-selected="false">
-            CRM de projetos
+      {/* Cabeçalho numa linha (fixo ao rolar): abas, troca de projeto, progresso e ações. */}
+      <div className="sticky top-0 z-20 -mx-3 mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-charcoal/[0.08] bg-canvas/95 px-3 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-7 lg:top-[var(--app-top)] lg:px-7">
+        <ProjectsNav current="projeto" projectId={project._id} />
+        <div className="flex min-w-[200px] flex-1 items-center gap-3">
+          <div className="min-w-0 shrink">
+            <ProjectSwitcher projectId={project._id} name={project.name} />
+          </div>
+          <div
+          className="flex w-28 shrink-0 items-center gap-2"
+          title={`${project.progress.tasksDone} de ${project.progress.tasksTotal} demandas concluídas · média das etapas pelo peso`}
+        >
+          <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-charcoal/[0.08]" role="progressbar" aria-label="Progresso do projeto" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
+            <div className={`h-full rounded-full ${progress >= 100 ? "bg-sage" : project.late ? "bg-burgundy" : "bg-tan"} transition-[width] duration-500`} style={{ width: `${progress}%` }} />
+          </div>
+          <span className="text-[12px] font-semibold tabular-nums text-charcoal">{progress}%</span>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 max-sm:w-full lg:ml-auto">
+          <div className="w-36 min-w-0 max-sm:flex-1 lg:max-xl:w-32" aria-label="Situação do projeto">
+            <Select value={project.status} onChange={(value) => void update({ status: value as ProjectStatus })} options={PROJECT_STATUSES} />
+          </div>
+          <OverflowMenu
+            items={[
+              { label: "Importar demandas", icon: <HiOutlineArrowUpTray className="h-4 w-4" />, onClick: () => setImportOpen(true) },
+              { label: "Salvar como modelo", icon: <HiOutlineDocumentDuplicate className="h-4 w-4" />, onClick: () => setSaveTemplateOpen(true) },
+              { label: "Gerenciar etiquetas", icon: <HiOutlineTag className="h-4 w-4" />, onClick: () => setLabelsOpen(true) },
+              project.hiddenFromBoard
+                ? { label: "Mostrar no quadro de projetos", icon: <HiOutlineEye className="h-4 w-4" />, onClick: () => void update({ hiddenFromBoard: false }) }
+                : null,
+              { label: "Equipe, documentos e anotações", icon: <HiOutlineUserGroup className="h-4 w-4" />, onClick: () => document.getElementById("detalhes-do-projeto")?.scrollIntoView({ behavior: "smooth" }) },
+            ]}
+          />
+          <Link href={`/projetos/${project._id}/editar`} className="btn-secondary shrink-0 !py-1.5" title="Editar projeto">
+            <HiOutlinePencilSquare className="h-4 w-4" /> <span className="max-xl:sr-only">Editar</span>
           </Link>
-          <span className="seg-item" role="tab" aria-selected="true" aria-current="page">
-            Página do projeto
-          </span>
-          {seesAll("projetos") ? (
-            <Link href="/projetos/visao-geral" className="seg-item" role="tab" aria-selected="false">
-              Visão geral
-            </Link>
-          ) : null}
-        </nav>
-        <span className="min-w-0 truncate text-[13px] font-semibold text-charcoal/70">{project.name}</span>
-      </div>
-
-      <div className="mb-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="min-w-0">
-            <h1 className="break-words text-3xl font-semibold tracking-tight text-charcoal sm:text-4xl">{project.name}</h1>
-            <p className="mt-1 text-sm">
-              {project.companyId ? (
-                <Link href={`/empresas/${project.companyId}`} className="font-medium text-tan hover:underline">
-                  {project.clientName}
-                </Link>
-              ) : project.contactId ? (
-                <Link href={`/contatos/${project.contactId}`} className="font-medium text-tan hover:underline">
-                  {project.clientName}
-                </Link>
-              ) : (
-                <span className="font-medium text-tan">{project.clientName || "Sem cliente"}</span>
-              )}
-              {project.lead ? (
-                <>
-                  <span className="text-charcoal/40"> · </span>
-                  <Link href={`/crm/${project.lead._id}`} className="text-charcoal/60 hover:underline">
-                    Negociação: {project.lead.name}
-                  </Link>
-                </>
-              ) : null}
-            </p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <StatusChip status={project.status} />
-              {project.late ? <span className="chip bg-burgundy/[0.08] text-burgundy">Atrasado</span> : null}
-              <PipelineChip stageName={stageName} />
-              <ContractChip project={project} />
-              <span className="flex items-center gap-1.5 text-[12px] text-charcoal/55">
-                Complexidade
-                <ComplexityStars value={project.complexity || 0} onChange={(complexity) => void update({ complexity })} />
-              </span>
-              {project.hiddenFromBoard ? (
-                <button
-                  type="button"
-                  className="chip bg-charcoal/[0.06] text-charcoal/65 hover:text-tan"
-                  title="Este cartão não aparece no quadro de projetos"
-                  onClick={() => void update({ hiddenFromBoard: false })}
-                >
-                  <HiOutlineEye className="h-3.5 w-3.5" /> Oculto do quadro · mostrar
-                </button>
-              ) : null}
-              {project.dueDate && project.durationValue ? (
-                <span className={`chip ${project.late ? "bg-burgundy/[0.08] text-burgundy" : "bg-charcoal/[0.06] text-charcoal/65"}`}>Deadline do projeto {formatDateOnly(project.dueDate)}</span>
-              ) : null}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="w-44">
-              <Select value={project.status} onChange={(value) => void update({ status: value as ProjectStatus })} options={PROJECT_STATUSES} />
-            </div>
-            <button type="button" className="btn-secondary !rounded-full !px-4" onClick={() => setImportOpen(true)}>
-              <HiOutlineArrowUpTray className="h-4 w-4" /> Importar demandas
-            </button>
-            <button type="button" className="btn-secondary !rounded-full !px-4" onClick={() => setSaveTemplateOpen(true)}>
-              <HiOutlineDocumentDuplicate className="h-4 w-4" /> Salvar como modelo
-            </button>
-            <Link href={`/projetos/${project._id}/editar`} className="btn-secondary !rounded-full !px-4">
-              Editar
-            </Link>
-          </div>
         </div>
       </div>
 
-      {notice ? <p className="mb-4 rounded-lg border border-burgundy/20 bg-burgundy/[0.06] px-4 py-3 text-sm text-burgundy">{notice}</p> : null}
+      {/* Linha de detalhes + filtros das demandas (compacta). */}
+      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-charcoal/60">
+        {project.companyId ? (
+          <Link href={`/empresas/${project.companyId}`} className="font-medium text-tan hover:underline">
+            {project.clientName}
+          </Link>
+        ) : project.contactId ? (
+          <Link href={`/contatos/${project.contactId}`} className="font-medium text-tan hover:underline">
+            {project.clientName}
+          </Link>
+        ) : (
+          <span className="font-medium text-tan">{project.clientName || "Sem cliente"}</span>
+        )}
+        {project.lead ? (
+          <Link href={`/crm/${project.lead._id}`} className="hover:underline" title="Negociação no CRM">
+            Negociação: {project.lead.name}
+          </Link>
+        ) : null}
+        <span>{contractLabel(project)}</span>
+        {stageName ? <span title="Etapa no CRM de projetos">Pipeline: {stageName}</span> : null}
+        {project.late ? <span className="font-semibold text-burgundy">Atrasado</span> : null}
+        {project.dueDate && project.durationValue ? <span className={project.late ? "text-burgundy" : ""}>Deadline {formatDateOnly(project.dueDate)}</span> : null}
+        <span className="flex items-center gap-1" title="Complexidade do projeto">
+          <ComplexityStars value={project.complexity || 0} onChange={(complexity) => void update({ complexity })} />
+        </span>
+        {project.hiddenFromBoard ? <span className="text-charcoal/45">· oculto do quadro</span> : null}
+        <div className="flex min-w-0 items-center gap-2 max-sm:w-full sm:ml-auto">
+          {labelOptions.length > 1 ? (
+            <div className="w-40 min-w-0 max-sm:flex-1" aria-label="Filtrar por etiqueta">
+              <Select value={labelFilter || ALL_LABELS} onChange={(value) => setLabelFilter(value === ALL_LABELS ? "" : value)} options={labelOptions} />
+            </div>
+          ) : null}
+          <CardSortSelect value={demandSort} onChange={changeDemandSort} className="min-w-0 max-sm:flex-1 [&>span]:hidden 2xl:[&>span]:flex" />
+        </div>
+      </div>
+
+      {notice ? <p className="mb-2 rounded-lg border border-burgundy/20 bg-burgundy/[0.06] px-3 py-2 text-[13px] text-burgundy">{notice}</p> : null}
       {saved ? (
-        <p className="mb-4 flex items-center gap-2 rounded-lg border border-sage/25 bg-sage/[0.08] px-4 py-3 text-sm text-charcoal" role="status">
+        <p className="mb-2 flex items-center gap-2 rounded-lg border border-sage/25 bg-sage/[0.08] px-3 py-2 text-[13px] text-charcoal" role="status">
           <HiCheck className="h-4 w-4 shrink-0 text-sage" />
           <span className="min-w-0 flex-1">{saved}</span>
           <button type="button" className="btn-ghost !h-6 !w-6" aria-label="Fechar aviso" onClick={() => setSaved("")}>
@@ -838,120 +918,59 @@ export default function ProjectDetailPage() {
           </button>
         </p>
       ) : null}
+      {labelFilter && !shownTasks.length ? <p className="mb-2 text-[12.5px] text-charcoal/55">Nenhuma demanda com essa etiqueta.</p> : null}
+      <TaskLabelManager open={labelsOpen} onClose={() => setLabelsOpen(false)} />
 
-      <section className="mb-6 border-t border-charcoal/[0.07] pt-5">
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-          <p className="label-caps">Progresso do projeto</p>
-          <p className="text-xs text-charcoal/50">
-            {project.progress.tasksDone} de {project.progress.tasksTotal} demanda{project.progress.tasksTotal === 1 ? "" : "s"} concluída
-            {project.progress.tasksTotal === 1 ? "" : "s"} · média das etapas pelo peso
-          </p>
-        </div>
-        <ProgressBar percent={project.progress.percent} late={project.late} size="lg" />
-      </section>
-
-      <section aria-label="Etapas do projeto" className="mb-6 border-t border-charcoal/[0.07] pt-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <TaskLabelFilter value={labelFilter} onChange={setLabelFilter} usedIds={usedLabelIds} onManage={() => setLabelsOpen(true)} />
-          <CardSortSelect
-            value={demandSort}
-            onChange={(next) => {
-              setDemandSort(next);
-              saveCardSort("noma:projeto:demandas:ordem", next);
-            }}
-          />
-        </div>
-        {labelFilter && !shownTasks.length ? <p className="mb-3 text-[12.5px] text-charcoal/55">Nenhuma demanda com essa etiqueta.</p> : null}
-        <TaskLabelManager open={labelsOpen} onClose={() => setLabelsOpen(false)} />
-        <div className="-mx-3 snap-x snap-mandatory overflow-x-auto px-3 pb-3 sm:-mx-6 sm:snap-none sm:px-6 lg:-mx-7 lg:px-7">
-          <div className="flex items-start gap-4">
-            {columns.map(({ key, phase, index }) => {
-              const item = phase ? project.progress.phases.find((entry) => entry.phaseId === phase._id) : undefined;
-              const tasks = phase ? shownTasks.filter((task) => task.phaseId === phase._id) : orphanTasks;
-              const dragged = dragId ? project.tasks.find((task) => task._id === dragId) : undefined;
-              const canDrop = Boolean(dragged) && (dragged!.phaseId || "") !== key && !(key === "" && !project.phases.some((entry) => entry._id === dragged!.phaseId));
-              const over = canDrop && dropPhase === key;
-              const percent = item?.percent || 0;
-              return (
-                <div
-                  key={key || "sem-etapa"}
-                  id={phase ? `etapa-${phase._id}` : undefined}
-                  onDragOver={(event) => {
-                    if (!canDrop) return;
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = "move";
-                    if (dropPhase !== key) setDropPhase(key);
-                  }}
-                  onDragLeave={(event) => {
-                    if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropPhase((current) => (current === key ? null : current));
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    if (dragged && canDrop) updateTask(dragged, { phaseId: key });
-                    setDragId("");
-                    setDropPhase(null);
-                  }}
-                  className={`flex w-[min(80vw,280px)] shrink-0 snap-start flex-col rounded-2xl p-1.5 transition sm:w-[280px] ${over ? "bg-tan/[0.08] ring-2 ring-tan/40" : ""}`}
-                >
-                  <header className="px-0.5 pb-3">
-                    <div className="flex items-center gap-2">
-                      <h2 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-charcoal">
-                        {phase ? `${index + 1}. ${phase.name}` : project.phases.length ? "Sem etapa" : "Demandas"}
-                      </h2>
-                      {phase ? <span className="text-[14px] font-semibold tabular-nums text-charcoal">{percent}%</span> : null}
-                    </div>
-                    {phase ? (
-                      <>
-                        <div className="mt-1.5 flex min-h-[28px] items-center justify-between gap-2 text-[11.5px] text-charcoal/50">
-                          <span>peso {phase.weight}</span>
-                          {item?.manual ? (
-                            <ManualPercent
-                              value={phase.manualProgress}
-                              onSave={(value) => savePhases(project.phases.map((entry) => (entry._id === phase._id ? { ...entry, manualProgress: value } : entry)))}
-                            />
-                          ) : (
-                            <span>
-                              {item?.done || 0}/{item?.total || 0} concluídas
-                            </span>
-                          )}
+      {/* Etapas do projeto no mesmo formato do CRM de projetos (colunas e cartões iguais). */}
+      <section aria-label="Etapas do projeto" className="mb-6">
+        <BoardScroller ref={boardRef} dragging={dragging}>
+          {columns.map(({ key, phase, index }) => {
+            const item = phase ? project.progress.phases.find((entry) => entry.phaseId === phase._id) : undefined;
+            const tasks = phase ? shownTasks.filter((task) => task.phaseId === phase._id) : orphanTasks;
+            const percent = item?.percent || 0;
+            const label = phase ? `${index + 1}. ${phase.name}` : project.phases.length ? "Sem etapa" : "Demandas";
+            return (
+              <BoardColumn
+                key={key}
+                id={key}
+                label={label}
+                title={label}
+                count={tasks.length}
+                maxHeight={columnHeight}
+                collapsed={collapsed.includes(key)}
+                onToggleCollapse={() => toggleCollapse(key)}
+                highlight={over?.col === key}
+                headerExtra={
+                  phase ? (
+                    <span
+                      className={`text-[11.5px] font-semibold tabular-nums ${percent >= 100 ? "text-sage" : "text-charcoal/60"}`}
+                      title={`Peso ${phase.weight} · ${item?.done || 0}/${item?.total || 0} concluídas`}
+                    >
+                      {percent}%
+                    </span>
+                  ) : null
+                }
+                subheader={
+                  phase ? (
+                    <>
+                      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-charcoal/[0.08]">
+                        <div className={`h-full rounded-full ${percent >= 100 ? "bg-sage" : "bg-tan"} transition-[width] duration-500`} style={{ width: `${percent}%` }} />
+                      </div>
+                      {item?.manual ? (
+                        <div className="mt-1.5 text-[11.5px] text-charcoal/55">
+                          <ManualPercent
+                            value={phase.manualProgress}
+                            onSave={(value) => savePhases(project.phases.map((entry) => (entry._id === phase._id ? { ...entry, manualProgress: value } : entry)))}
+                          />
                         </div>
-                        <div className="mt-2 h-1 overflow-hidden rounded-full bg-charcoal/[0.08]">
-                          <div className={`h-full rounded-full ${percent >= 100 ? "bg-sage" : "bg-tan"} transition-[width] duration-500`} style={{ width: `${percent}%` }} />
-                        </div>
-                      </>
-                    ) : project.phases.length ? (
-                      <p className="mt-1 text-[11.5px] text-charcoal/50">Não entram no % até ganharem uma etapa.</p>
-                    ) : null}
-                  </header>
-
-                  <ul className="flex flex-col gap-2">
-                    {tasks.map((task) => (
-                      <TaskCard
-                        key={task._id}
-                        task={task}
-                        selected={queryDemand === task._id}
-                        dragging={dragId === task._id}
-                        onToggle={() => updateTask(task, { done: !task.done })}
-                        onSelect={() => undefined}
-                        onOpen={() => selectTask(task._id)}
-                        onRemove={() => void removeTask(task)}
-                        onRename={(title) => renameTask(task, title)}
-                        onLabelsChange={(labelIds) => patchTaskLocal(task._id, { labelIds })}
-                        onDragStart={() => setDragId(task._id)}
-                        onDragEnd={() => {
-                          setDragId("");
-                          setDropPhase(null);
-                        }}
-                      />
-                    ))}
-                    {!tasks.length && !phase ? (
-                      <li className="rounded-2xl border border-dashed border-charcoal/[0.12] px-3 py-4 text-center text-[11.5px] text-charcoal/45">
-                        Arraste uma demanda para cá.
-                      </li>
-                    ) : null}
-                  </ul>
-
-                  {phase || !project.phases.length ? (
+                      ) : null}
+                    </>
+                  ) : project.phases.length ? (
+                    <p className="mt-0.5 text-[11px] text-charcoal/50">Não entram no % até ganharem uma etapa.</p>
+                  ) : null
+                }
+                footer={
+                  phase || !project.phases.length ? (
                     <ColumnAdd
                       templates={templateOptions}
                       onAdd={(title, options) =>
@@ -964,18 +983,42 @@ export default function ProjectDetailPage() {
                             ...(phase ? { phaseId: phase._id } : {}),
                             ...options,
                           });
+                          announceTaskChange({ taskId: created._id, projectId: project._id });
                           selectTask(created._id);
                         }, "Não foi possível criar a demanda.")
                       }
                     />
-                  ) : null}
-                </div>
-              );
-            })}
-            <AddPhaseColumn onAdd={addPhase} />
-          </div>
-        </div>
-        <p className="mt-1 hidden text-[11.5px] text-charcoal/40 md:block">Arraste as demandas entre as etapas · clique para abrir a demanda.</p>
+                  ) : null
+                }
+              >
+                <DropList
+                  items={tasks}
+                  colId={key}
+                  over={over}
+                  dragId={dragId}
+                  getId={(task) => task._id}
+                  empty={<EmptyColumn>{phase ? "Nenhuma demanda" : "Arraste uma demanda para cá"}</EmptyColumn>}
+                  render={(task) => (
+                    <TaskCard
+                      key={task._id}
+                      task={task}
+                      selected={queryDemand === task._id}
+                      dragging={dragId === task._id}
+                      onToggle={() => updateTask(task, { done: !task.done })}
+                      onSelect={() => undefined}
+                      onOpen={() => selectTask(task._id)}
+                      onRemove={() => void removeTask(task)}
+                      onRename={(title) => renameTask(task, title)}
+                      onLabelsChange={(labelIds) => patchTaskLocal(task._id, { labelIds })}
+                      dragProps={cardProps(task._id, key)}
+                    />
+                  )}
+                />
+              </BoardColumn>
+            );
+          })}
+          <AddPhaseColumn onAdd={addPhase} />
+        </BoardScroller>
       </section>
 
       {queryDemand ? (
@@ -989,7 +1032,7 @@ export default function ProjectDetailPage() {
         />
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div id="detalhes-do-projeto" className="grid scroll-mt-24 grid-cols-1 gap-4 lg:grid-cols-3">
         <section className="card p-4 sm:p-5">
           <p className="label-caps mb-3">Equipe</p>
           <ul className="space-y-2">

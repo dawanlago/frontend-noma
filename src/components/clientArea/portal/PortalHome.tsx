@@ -1,5 +1,6 @@
-import { HiOutlineCalendarDays, HiOutlineClipboardDocumentCheck, HiOutlineDocumentText, HiOutlinePlay } from "react-icons/hi2";
-import { RECORDING_STATUS_LABELS, VIDEO_STEPS, dayMonth, recordingTone, shortDate, shortDateTime, type AttentionKind } from "@/lib/clientArea";
+import type { CSSProperties } from "react";
+import { HiOutlineCalendarDays, HiOutlineClipboardDocumentCheck, HiOutlineDocumentText, HiOutlinePhoto, HiOutlinePlay } from "react-icons/hi2";
+import { RECORDING_STATUS_LABELS, dayMonth, recordingTone, shortDate, shortDateTime, type AttentionKind } from "@/lib/clientArea";
 import { EmptyState, SectionCard, StatusBadge, usePortal, type PortalTab } from "./PortalContext";
 
 const ICONS: Record<AttentionKind, typeof HiOutlinePlay> = {
@@ -7,8 +8,9 @@ const ICONS: Record<AttentionKind, typeof HiOutlinePlay> = {
   recording: HiOutlineCalendarDays,
   delivery: HiOutlinePlay,
   meeting: HiOutlineClipboardDocumentCheck,
+  approval: HiOutlinePhoto,
 };
-const TAB_OF: Record<AttentionKind, PortalTab> = { script: "roteiros", recording: "gravacoes", delivery: "entregas", meeting: "reunioes" };
+const TAB_OF: Record<AttentionKind, PortalTab> = { script: "roteiros", recording: "gravacoes", delivery: "entregas", meeting: "reunioes", approval: "entregas" };
 
 export default function PortalHome() {
   const { data, go } = usePortal();
@@ -86,15 +88,18 @@ export default function PortalHome() {
           {home.month.videos.length ? (
             <div className="mt-2 flex gap-1">
               {home.month.videos.map((video) => (
-                <span key={video.id} className={`h-1.5 flex-1 rounded-full ${video.step === 4 ? "bg-tan" : video.step > 0 ? "bg-tan/40" : "bg-charcoal/[0.1]"}`} />
+                <span key={video.id} className={`h-1.5 flex-1 rounded-full ${video.done ? "bg-tan" : video.step > 0 ? "bg-tan/40" : "bg-charcoal/[0.1]"}`} />
               ))}
             </div>
           ) : null}
-          <div className="mt-3 grid grid-cols-5 gap-1.5">
-            {VIDEO_STEPS.map((label, index) => (
-              <button key={label} type="button" onClick={() => go("videos")} className="card-muted px-2 py-2 text-left">
-                <span className="block text-base font-semibold text-charcoal">{home.month.byStep[index] || 0}</span>
-                <span className="block truncate text-[10.5px] text-charcoal/55">{label}</span>
+          <div
+            className="mt-3 grid grid-cols-3 gap-1.5 sm:[grid-template-columns:repeat(var(--stage-cols),minmax(0,1fr))]"
+            style={{ "--stage-cols": Math.min(home.month.byStage.length, 6) } as CSSProperties}
+          >
+            {home.month.byStage.map((stage) => (
+              <button key={stage.id} type="button" onClick={() => go("videos")} className="card-muted px-2 py-2 text-left" title={stage.name}>
+                <span className="block text-base font-semibold text-charcoal">{stage.count}</span>
+                <span className="block truncate text-[10.5px] text-charcoal/55">{stage.name}</span>
               </button>
             ))}
           </div>

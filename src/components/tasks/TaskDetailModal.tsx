@@ -15,6 +15,7 @@ import type { Task, User } from "@/types";
 import { formatDateTime, todayISO } from "@/utils/format";
 import TaskSteps from "./TaskSteps";
 import UserMultiSelect from "./UserMultiSelect";
+import { ProjectBoardSwitch } from "./TaskBits";
 import DateInput from "@/components/ui/DateInput";
 
 export const DURATION_OPTIONS = [15, 30, 45, 60, 90, 120, 180, 240].map((minutes) => ({
@@ -156,7 +157,7 @@ export default function TaskDetailModal({ taskId, initial, onClose, onChanged, o
     }
   }
 
-  const isDemand = Boolean(task?.projectId);
+  const isDemand = Boolean(task?.projectId && !task.hiddenFromProjectBoard);
   const late = task && !task.done && task.dueDate && task.dueDate < todayISO();
   const comments = [...(task?.comments || [])].reverse();
 
@@ -263,7 +264,12 @@ export default function TaskDetailModal({ taskId, initial, onClose, onChanged, o
                 />
               </Field>
             </div>
-            {task.projectId && task.projectPhases?.length ? (
+            {task.projectId ? (
+              <div className="sm:col-span-2">
+                <ProjectBoardSwitch shown={!task.hiddenFromProjectBoard} onChange={(shown) => void save({ hiddenFromProjectBoard: !shown })} />
+              </div>
+            ) : null}
+            {task.projectId && task.projectPhases?.length && !task.hiddenFromProjectBoard ? (
               <Field label="Etapa" group full>
                 <Select
                   value={task.phaseId || ""}

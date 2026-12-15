@@ -265,7 +265,7 @@ export default function ProposalsPage() {
           />
         </div>
 
-        <aside className="card-muted self-start p-4 xl:sticky xl:top-16">
+        <aside className="card-muted self-start p-4 xl:sticky xl:top-[calc(var(--app-top)+1rem)]">
           <p className="label-caps">Como funciona</p>
           <ol className="mt-3 grid gap-3 sm:grid-cols-3 xl:grid-cols-1">
             {[

@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { TONE_CLASS, VIDEO_STEPS, type PublicAreaData, type Tone } from "@/lib/clientArea";
+import { TONE_CLASS, type PublicAreaData, type Tone } from "@/lib/clientArea";
 
 export type PortalTab = "inicio" | "videos" | "roteiros" | "gravacoes" | "reunioes" | "entregas" | "combinados";
 
@@ -28,23 +28,20 @@ export function StatusBadge({ tone, children }: { tone: Tone; children: ReactNod
   return <span className={`chip shrink-0 ${TONE_CLASS[tone]}`}>{children}</span>;
 }
 
-/** Barra de cinco etapas (Roteiro → Entregue). */
-export function StepBar({ step, compact = false }: { step: number; compact?: boolean }) {
+/** Barra das etapas do vídeo (configuráveis por área / por vídeo). */
+export function StepBar({ stages, step, done, compact = false }: { stages: { id: string; name: string }[]; step: number; done: boolean; compact?: boolean }) {
   return (
     <div>
-      <div className="flex gap-1" aria-label={`Etapa ${VIDEO_STEPS[step]}`}>
-        {VIDEO_STEPS.map((label, index) => (
-          <span
-            key={label}
-            className={`h-1.5 flex-1 rounded-full ${index < step || step === 4 ? "bg-tan" : index === step ? "bg-tan/50" : "bg-charcoal/[0.1]"}`}
-          />
+      <div className="flex gap-1" aria-label={`Etapa ${stages[step]?.name || ""}`}>
+        {stages.map((stage, index) => (
+          <span key={stage.id} className={`h-1.5 flex-1 rounded-full ${index < step || done ? "bg-tan" : index === step ? "bg-tan/50" : "bg-charcoal/[0.1]"}`} />
         ))}
       </div>
       {!compact ? (
         <div className="mt-1.5 flex justify-between gap-1 text-[10.5px] font-medium text-charcoal/50">
-          {VIDEO_STEPS.map((label, index) => (
-            <span key={label} className={index === step ? "text-charcoal" : ""}>
-              {label}
+          {stages.map((stage, index) => (
+            <span key={stage.id} className={`truncate ${index === step ? "text-charcoal" : ""}`}>
+              {stage.name}
             </span>
           ))}
         </div>

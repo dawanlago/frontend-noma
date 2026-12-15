@@ -449,8 +449,12 @@ function offlineAdapter(base: AxiosAdapter): AxiosAdapter {
         // Buscas por texto variam demais: não vale guardar.
         const params = (config.params || {}) as Record<string, unknown>;
         if (!params.q && !params.search) {
-          const data = parseJson(response.data);
-          if (data !== undefined) void idbPut("cache", { data, savedAt: Date.now() } satisfies CacheEntry, key).catch(() => undefined);
+          // Fora do caminho da resposta: a tela recebe os dados antes de converter e gravar a cópia offline.
+          const raw = response.data;
+          window.setTimeout(() => {
+            const data = parseJson(raw);
+            if (data !== undefined) void idbPut("cache", { data, savedAt: Date.now() } satisfies CacheEntry, key).catch(() => undefined);
+          }, 0);
         }
         return response;
       } catch (error) {

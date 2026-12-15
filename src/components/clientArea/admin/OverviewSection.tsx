@@ -3,7 +3,7 @@ import { useRouter } from "next/router";
 import { HiOutlineArrowPath, HiOutlineArrowTopRightOnSquare, HiOutlineLink } from "react-icons/hi2";
 import EntityPicker, { type PickerItem } from "@/components/base/EntityPicker";
 import { confirmDialog } from "@/components/ui/DialogHost";
-import { TONE_CLASS, TURN_LABELS, VIDEO_STEPS, areaAdminApi, portalUrl, turnTone } from "@/lib/clientArea";
+import { TONE_CLASS, TURN_LABELS, areaAdminApi, portalUrl, turnTone } from "@/lib/clientArea";
 import { resources } from "@/lib/resources";
 import { CheckList, Field, attempt, copyText, type SectionProps } from "./shared";
 
@@ -93,7 +93,7 @@ export default function OverviewSection({ areaId, detail, reload }: SectionProps
                 <li key={video.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
                   <span className="min-w-0 flex-1 basis-48 truncate text-charcoal">{video.title}</span>
                   <span className="text-xs text-charcoal/55">
-                    {VIDEO_STEPS[video.step]}
+                    {video.stepLabel}
                     {video.phaseName ? ` (etapa: ${video.phaseName})` : ""}
                   </span>
                   <span className={`chip ${TONE_CLASS[turnTone(video.turn)]}`}>{TURN_LABELS[video.turn]}</span>
@@ -104,7 +104,7 @@ export default function OverviewSection({ areaId, detail, reload }: SectionProps
             <p className="text-sm text-charcoal/55">Nenhuma demanda nos projetos vinculados. Vincule contato/empresa ou escolha os projetos ao lado.</p>
           )}
           <p className="mt-2 text-xs text-charcoal/50">
-            Os vídeos são as demandas dos projetos do cliente. A etapa vem da etapa do projeto (Roteiro, Gravação, Edição, Revisão, Entregue) e do que acontece na área.
+            Os vídeos são as demandas dos projetos do cliente. A etapa segue as etapas da área (aba Quadro), a etapa do projeto e o que acontece na área.
           </p>
         </section>
 

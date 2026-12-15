@@ -12,6 +12,7 @@ import { tasksApi } from "@/lib/tasks";
 import type { Lead, Task, User } from "@/types";
 import { DURATION_OPTIONS } from "./TaskDetailModal";
 import UserMultiSelect from "./UserMultiSelect";
+import { ProjectBoardSwitch } from "./TaskBits";
 import DateInput from "@/components/ui/DateInput";
 
 type LinkKind = "none" | "lead" | "project";
@@ -35,6 +36,8 @@ interface FormState {
   link: LinkKind;
   leadId: string;
   projectId: string;
+  /** Vinculada a projeto: aparece como demanda no CRM de projetos (padrão: sim, como antes). */
+  showOnBoard: boolean;
   notes: string;
 }
 
@@ -50,6 +53,7 @@ function emptyForm(ownerId: string, defaults: TaskCreateModalProps["defaults"]):
     link: defaults?.projectId ? "project" : defaults?.leadId ? "lead" : "none",
     leadId: defaults?.leadId || "",
     projectId: defaults?.projectId || "",
+    showOnBoard: true,
     notes: "",
   };
 }
@@ -115,7 +119,7 @@ export default function TaskCreateModal({ open, onClose, onCreated, defaults }: 
         assigneeIds: form.assigneeIds.filter((id) => id !== form.ownerId),
         notes: form.notes,
         ...(form.link === "lead" ? { leadId: form.leadId } : {}),
-        ...(form.link === "project" ? { projectId: form.projectId } : {}),
+        ...(form.link === "project" ? { projectId: form.projectId, hiddenFromProjectBoard: !form.showOnBoard } : {}),
       });
       onCreated(created);
     } catch (err) {
@@ -219,7 +223,13 @@ export default function TaskCreateModal({ open, onClose, onCreated, defaults }: 
                     placeholder={projects === null ? "Carregando projetos…" : projects.length ? "Escolha o projeto" : "Nenhum projeto ativo"}
                     options={(projects || []).map((project) => ({ value: project._id, label: project.clientName ? `${project.name} · ${project.clientName}` : project.name }))}
                   />
-                  <p className="mt-1 text-xs text-charcoal/50">Entra como demanda na primeira etapa do projeto.</p>
+                  {form.projectId ? (
+                    <div className="mt-3">
+                      <ProjectBoardSwitch shown={form.showOnBoard} onChange={(shown) => set("showOnBoard", shown)} />
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-xs text-charcoal/50">Entra como demanda na primeira etapa do projeto.</p>
+                  )}
                 </div>
               ) : null}
             </Field>

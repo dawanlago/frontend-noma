@@ -411,7 +411,7 @@ export default function BriefingEditor({ id, onBack, onDuplicate, onDelete }: Br
           </div>
         </article>
 
-        <aside className="mx-auto w-full min-w-0 max-w-[760px] space-y-3 self-start xl:sticky xl:top-6 xl:max-w-none">
+        <aside className="mx-auto w-full min-w-0 max-w-[760px] space-y-3 self-start xl:sticky xl:top-[calc(var(--app-top)+1rem)] xl:max-w-none">
           <StylePicker data={data} onChange={(style) => patch("style", style)} />
           <BriefingPreview summary={summary} color={color} />
           <div className="grid grid-cols-2 gap-2">

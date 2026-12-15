@@ -35,6 +35,8 @@ import ViewTimelineOutlined from "@mui/icons-material/ViewTimelineOutlined";
 import AdminPanelSettingsOutlined from "@mui/icons-material/AdminPanelSettingsOutlined";
 import PrecisionManufacturingOutlined from "@mui/icons-material/PrecisionManufacturingOutlined";
 import ContactPageOutlined from "@mui/icons-material/ContactPageOutlined";
+import BuildOutlined from "@mui/icons-material/BuildOutlined";
+import CollectionsOutlined from "@mui/icons-material/CollectionsOutlined";
 
 /**
  * Espaço de trabalho escolhido no topo (Comercial | Operacional | Gestão): define o que aparece no menu.
@@ -176,6 +178,22 @@ export const groups: NavGroup[] = [
       { href: "/contatos", label: "Base geral", icon: PeopleOutlined, module: "base", modes: ["comercial", "gestao"] },
       { href: "/empresas", label: "Empresas", icon: BusinessOutlined, module: "base", modes: ["comercial", "gestao"] },
       { href: "/fornecedores", label: "Fornecedores e parceiros", icon: HandshakeOutlined, module: "base", modes: ["operacional", "gestao"] },
+      {
+        href: "/ferramentas",
+        label: "Ferramentas de uso",
+        icon: BuildOutlined,
+        module: "base",
+        modes: ["operacional", "gestao"],
+        keywords: ["Base de ferramentas", "Assinaturas", "Softwares", "Programas"],
+      },
+      {
+        href: "/referencias",
+        label: "Banco de referências",
+        icon: CollectionsOutlined,
+        module: "base",
+        modes: ["operacional"],
+        keywords: ["Referências", "Inspirações", "Moodboard"],
+      },
     ],
   },
   {

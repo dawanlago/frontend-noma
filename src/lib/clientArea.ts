@@ -8,9 +8,15 @@ export type RecordingStatus = "agendada" | "remarcada" | "confirmada" | "remarca
 export type RecordingDisplayStatus = RecordingStatus | "aguardando_roteiros";
 export type DeliveryStatus = "revisar" | "ajuste" | "aprovado";
 export type VideoTurn = "cliente" | "noma" | "concluido";
-export type AttentionKind = "script" | "recording" | "delivery" | "meeting";
+export type AttentionKind = "script" | "recording" | "delivery" | "meeting" | "approval";
+export type ApprovalState = "aguardando" | "aprovado" | "ajustes";
+export type ApprovalKind = "material" | "imagem";
+export type SendKind = "roteiro" | "video" | "material" | "imagem";
+export type StageKind = "roteiro" | "gravacao" | "edicao" | "revisao" | "entregue";
 
-export const VIDEO_STEPS = ["Roteiro", "Gravação", "Edição", "Revisão", "Entregue"] as const;
+export const APPROVAL_STATE_LABELS: Record<ApprovalState, string> = { aguardando: "Aguardando cliente", aprovado: "Aprovado", ajustes: "Ajustes pedidos" };
+export const approvalTone = (state: ApprovalState): Tone => (state === "aguardando" ? "attention" : state === "aprovado" ? "done" : "alert");
+export const SEND_KIND_LABELS: Record<SendKind, string> = { roteiro: "Roteiro", video: "Vídeo / entrega", material: "Material / arquivo", imagem: "Imagem" };
 
 export const SCRIPT_STATUS_LABELS: Record<ScriptStatus, string> = {
   aguardando: "Aguardando você",
@@ -128,12 +134,44 @@ export interface AreaMeeting {
   noteId?: string | null;
 }
 
+/** Etapa da área (configurável). Campos internos só na gestão. */
+export interface AreaStage {
+  id: string;
+  name: string;
+  clientTurn: boolean;
+  phaseName?: string;
+  kind?: StageKind | "";
+  optional?: boolean;
+}
+
+export interface AreaApproval {
+  id: string;
+  taskId: string | null;
+  videoTitle: string;
+  kind: ApprovalKind;
+  title: string;
+  note: string;
+  url: string;
+  status: ApprovalState;
+  clientComment: string;
+  canDecide: boolean;
+  sentByName: string;
+  decidedAt: string | null;
+  createdAt: string | null;
+}
+
 export interface AreaVideo {
   id: string;
   title: string;
   dueDate: string;
+  /** Posição na lista de etapas do vídeo (0..stepCount-1). */
   step: number;
+  stepCount: number;
   stepLabel: string;
+  stageId: string;
+  stages: { id: string; name: string }[];
+  done: boolean;
+  approval: ApprovalState | null;
   turn: VideoTurn;
   next: string;
   scriptId: string | null;
@@ -142,6 +180,13 @@ export interface AreaVideo {
   videoUrl: string;
   doneAt: string | null;
   phaseName?: string;
+  projectId?: string | null;
+  deliveryType?: string;
+  autoStageId?: string;
+  manual?: boolean;
+  stageIds?: string[];
+  scriptStatus?: ScriptStatus | null;
+  deliveryStatus?: DeliveryStatus | null;
 }
 
 export interface AreaMaterial {
@@ -175,10 +220,18 @@ export interface AreaSnapshot {
   counts: { total: number; roteiros: number; gravacoes: number; reunioes: number; entregas: number };
   home: {
     nextRecording: AreaRecording | null;
-    month: { key: string; total: number; delivered: number; byStep: number[]; videos: { id: string; step: number }[] };
+    month: {
+      key: string;
+      total: number;
+      delivered: number;
+      byStage: { id: string; name: string; count: number }[];
+      videos: { id: string; step: number; stepCount: number; done: boolean }[];
+    };
     lastMeeting: { id: string; title: string; date: string; pending: number } | null;
   };
+  stages: AreaStage[];
   videos: AreaVideo[];
+  approvals: AreaApproval[];
   scripts: AreaScript[];
   recordings: AreaRecording[];
   deliveries: AreaDelivery[];
@@ -238,6 +291,8 @@ export const portalApi = {
   deleteComment: (token: string, id: string, commentId: string) => call(token, `/deliveries/${id}/comments/${commentId}`, { method: "DELETE" }),
   requestChanges: (token: string, id: string) => call(token, `/deliveries/${id}/request-changes`, { method: "POST", body: {} }),
   approveDelivery: (token: string, id: string) => call(token, `/deliveries/${id}/approve`, { method: "POST", body: {} }),
+  approveItem: (token: string, id: string) => call(token, `/approvals/${id}/approve`, { method: "POST", body: {} }),
+  requestItemChanges: (token: string, id: string, text: string) => call(token, `/approvals/${id}/changes`, { method: "POST", body: { text } }),
   addMaterialFile: (token: string, id: string, name: string, url: string) => call(token, `/materials/${id}/files`, { method: "POST", body: { name, url } }),
   sendMessage: (token: string, text: string) => call(token, "/messages", { method: "POST", body: { text } }),
   /** Envia o arquivo direto ao Cloudinary com a assinatura do link (pasta "arquivos"). */
@@ -288,7 +343,10 @@ export interface AreaDetail extends AreaSnapshot {
     whatsappReady: boolean;
   };
   options: {
-    projects: { id: string; name: string; status: string }[];
+    projects: { id: string; name: string; clientName: string; status: string; suggested: boolean }[];
+    usedProjects: { id: string; name: string }[];
+    phaseNames: string[];
+    stagePresets: { key: string; name: string; stages: Omit<AreaStage, "id">[] }[];
     tasks: { id: string; title: string; projectName: string; done: boolean; scriptId: string | null }[];
     scripts: { id: string; title: string; linked: boolean }[];
     notes: { id: string; title: string; content: string; createdAt: string }[];
@@ -310,6 +368,9 @@ export const areaAdminApi = {
   receiveMaterial: (id: string, materialId: string, received: boolean) => data(api.post(`/client-areas/${id}/materials/${materialId}/receive`, { received })),
   reply: (id: string, text: string, whatsapp: boolean) => data<{ viaWhatsApp: boolean; whatsappError: string }>(api.post(`/client-areas/${id}/messages`, { text, whatsapp })),
   markRead: (id: string) => data(api.post(`/client-areas/${id}/messages/read`)),
+  updateVideo: (id: string, taskId: string, body: { stageId?: string; stageIds?: string[] }) => data(api.patch(`/client-areas/${id}/videos/${taskId}`, body)),
+  sendForApproval: (id: string, taskId: string, body: Record<string, unknown>) => data<{ id: string; tab: string }>(api.post(`/client-areas/${id}/videos/${taskId}/send`, body)),
+  removeApproval: (id: string, approvalId: string) => data(api.delete(`/client-areas/${id}/approvals/${approvalId}`)),
 };
 
 export function portalUrl(token: string) {

@@ -15,6 +15,7 @@ export const OPTION_LISTS: OptionListInfo[] = [
   { key: "relationType", area: "Base de dados", title: "Relações entre registros", description: "Sócio(a), cônjuge, indicou... Usado no cartão \"Relações\" de contatos, empresas e negociações." },
   { key: "niche", area: "Base de dados", title: "Nichos", description: "Segmento de atuação de contatos e empresas." },
   { key: "jobRole", area: "Base de dados", title: "Cargos", description: "Cargo do contato na empresa." },
+  { key: "toolCategory", area: "Base de dados", title: "Categorias de ferramenta", description: "Edição, captação, design, IA... Usado em \"Ferramentas de uso\"." },
   { key: "supplierCategory", area: "Base de dados", title: "Categorias de fornecedor/parceiro", description: "Editor, filmmaker, locação de equipamento..." },
   { key: "taskType", area: "Rotina", title: "Tipos de atividade", description: "Reunião, ligação, e-mail, follow-up... escolhido ao criar uma atividade ou compromisso." },
   { key: "incomeCategory", area: "Financeiro", title: "Tipos de receita", description: "Categorias das entradas." },

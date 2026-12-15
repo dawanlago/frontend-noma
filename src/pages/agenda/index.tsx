@@ -474,7 +474,7 @@ export default function AgendaPage() {
           )}
         </section>
 
-        <aside className="flex min-w-0 flex-col gap-3 self-start xl:sticky xl:top-16">
+        <aside className="flex min-w-0 flex-col gap-3 self-start xl:sticky xl:top-[calc(var(--app-top)+1rem)]">
           <section className="card p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">

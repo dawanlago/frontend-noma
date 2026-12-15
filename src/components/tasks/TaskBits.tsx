@@ -53,3 +53,31 @@ export function TaskIndicators({ task }: { task: Task }) {
     </span>
   );
 }
+
+/**
+ * "Mostrar no CRM de projetos": atividade ligada a um projeto pode ficar só nas Atividades
+ * (fora das colunas, do progresso e da visão geral do projeto).
+ */
+export function ProjectBoardSwitch({ shown, onChange, disabled }: { shown: boolean; onChange: (shown: boolean) => void; disabled?: boolean }) {
+  return (
+    <div className="flex items-start gap-3">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={shown}
+        aria-label="Mostrar no CRM de projetos"
+        disabled={disabled}
+        onClick={() => onChange(!shown)}
+        className={`relative mt-0.5 h-6 w-10 shrink-0 rounded-full transition disabled:opacity-50 ${shown ? "bg-gold" : "bg-charcoal/[0.15]"}`}
+      >
+        <span className={`absolute top-1 h-4 w-4 rounded-full bg-surface shadow transition-all ${shown ? "left-5" : "left-1"}`} />
+      </button>
+      <div className="min-w-0 text-[13px] leading-snug">
+        <p className="font-semibold text-charcoal">Mostrar no CRM de projetos</p>
+        <p className="text-xs text-charcoal/50">
+          {shown ? "Aparece como demanda nas etapas e no progresso do projeto." : "Fica só nas Atividades: não aparece nas etapas, no progresso nem na visão geral do projeto."}
+        </p>
+      </div>
+    </div>
+  );
+}

@@ -71,7 +71,7 @@ export default function ProjectionTab({ inputs, results, update, goTo }: TabProp
   );
 
   const panel = (
-    <aside className="card p-4 lg:sticky lg:top-4" aria-label="Resultado ao vivo">
+    <aside className="card p-4 lg:sticky lg:top-[calc(var(--app-top)+1rem)]" aria-label="Resultado ao vivo">
       <p className="label-caps">Resultado ao vivo · {SCENARIO_LABELS[inputs.scenario]}</p>
       <div className="mt-2 divide-y divide-charcoal/[0.06]">
         <Result label="Receita bruta" value={fmtMoney(s.gross)} />

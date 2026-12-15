@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -14,6 +14,8 @@ import {
   HiOutlineXMark,
 } from "react-icons/hi2";
 import BoardStagesModal from "@/components/projects/BoardStagesModal";
+import { OverflowMenu, useFillHeight } from "@/components/projects/BoardKit";
+import ProjectsNav from "@/components/projects/ProjectsNav";
 import CardSortSelect from "@/components/projects/CardSortSelect";
 import TemplateManager from "@/components/projects/TemplateManager";
 import ProjectBoard from "@/components/projects/ProjectBoard";
@@ -32,16 +34,6 @@ const SORT_KEY = "noma:projetos:ordem";
 const COLLAPSED_KEY = "noma:projetos:recolhidas";
 /** Atualiza o quadro sozinho (outras pessoas movendo cartões). */
 const REFRESH_MS = 20_000;
-
-/** Indicador compacto ao lado do título (deixa mais altura para as etapas). */
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="flex min-w-0 items-baseline gap-1.5 rounded-full bg-charcoal/[0.05] px-3 py-1" title={hint ? `${label} (${hint})` : label}>
-      <span className="text-[15px] font-semibold tabular-nums text-charcoal">{value}</span>
-      <span className="truncate text-[12px] text-charcoal/55">{label}</span>
-    </div>
-  );
-}
 
 function fold(value: string) {
   return value
@@ -82,11 +74,10 @@ export default function ProjectsPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<string[]>([]);
-  const [lastProject, setLastProject] = useState("");
   // Ordem dos cartões (quadro e lista), lembrada no navegador. Padrão: manual (arrastar).
   const [sort, setSort] = useState<CardSort>("manual");
   const [templatesOpen, setTemplatesOpen] = useState(false);
-  const [boardHeight, setBoardHeight] = useState<number | undefined>(undefined);
+  const [notice, setNotice] = useState("");
   const boardRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLDivElement>(null);
   // Movimentos em andamento: a atualização automática espera para não desfazer a tela.
@@ -94,7 +85,6 @@ export default function ProjectsPage() {
 
   useEffect(() => {
     setSort(readCardSort(SORT_KEY));
-    setLastProject(readStored(LAST_PROJECT_KEY));
     try {
       const saved = JSON.parse(readStored(COLLAPSED_KEY) || "[]");
       if (Array.isArray(saved)) setCollapsed(saved.filter((item): item is string => typeof item === "string"));
@@ -250,9 +240,15 @@ export default function ProjectsPage() {
   useEffect(() => {
     if (!openId) return;
     store(LAST_PROJECT_KEY, openId);
-    setLastProject(openId);
   }, [openId]);
 
+  /** Clique no cartão: abre a página do projeto. */
+  function goToProject(project: Project) {
+    store(LAST_PROJECT_KEY, project._id);
+    void router.push(`/projetos/${project._id}`);
+  }
+
+  /** "Prévia rápida" (menu do cartão): janela por cima do quadro. */
   function openModal(project: Project) {
     if (project._id === openId) return;
     const next: typeof router.query = { ...router.query, projeto: project._id };
@@ -335,6 +331,11 @@ export default function ProjectsPage() {
   }
 
   async function reorder(_stageId: string, orderedIds: string[]) {
+    // Arrastar dentro da coluna com outra ordem escolhida: passa para "Manual" (a ordem vista vira a manual).
+    if (sort !== "manual") {
+      changeSort("manual");
+      setNotice("Ordem alterada para “Manual” para guardar a posição dos cartões.");
+    }
     const previous = projects;
     pending.current += 1;
     setProjects((current) =>
@@ -395,28 +396,10 @@ export default function ProjectsPage() {
 
   const loading = projects === null;
 
-  /**
-   * Quadro fixo: ocupa a altura que sobra na tela (alinhado ao fim do menu lateral) e rola dentro das colunas.
-   * No celular/tablet, a altura é a da tela menos a barra fixa (a página rola até a barra grudar no topo).
-   */
-  useLayoutEffect(() => {
-    if (view !== "quadro") return;
-    const measure = () => {
-      const board = boardRef.current;
-      if (!board) return;
-      const wide = window.innerWidth >= 1024;
-      const navHeight = navRef.current?.offsetHeight || 56;
-      const top = board.getBoundingClientRect().top + window.scrollY;
-      const available = wide ? window.innerHeight - top - 40 : window.innerHeight - navHeight - 24;
-      setBoardHeight(Math.max(wide ? 460 : 420, Math.round(available)));
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [view, loading, error]);
+  // Colunas crescem com os cartões até o fim da tela (como no Trello) e rolam por dentro.
+  const boardHeight = useFillHeight(boardRef, [view, loading, error, notice, showArchived, showHidden]);
 
   const canSeeAll = seesAll("projetos");
-  const lastHref = lastProject && (projects || []).some((project) => project._id === lastProject) ? `/projetos/${lastProject}` : "";
 
   return (
     <>
@@ -424,54 +407,28 @@ export default function ProjectsPage() {
         <title>CRM de projetos | Noma</title>
       </Head>
 
-      <header className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1
-          className="text-xl font-semibold tracking-tight text-charcoal"
-          title="Clique num cartão para abrir os detalhes. Arraste para trocar de etapa ou mudar a ordem."
-        >
-          CRM de projetos
-        </h1>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Stat label="no quadro" value={loading ? "—" : String(counted.length)} hint="sem contar arquivados" />
-          <Stat label={delivered === 1 ? "entregue" : "entregues"} value={loading ? "—" : String(delivered)} hint={doneStage ? `em ${doneStage.name}` : "sem etapa final"} />
-          <Stat label="no mês" value={monthSec === null ? "—" : formatDuration(monthSec)} hint="tempo total registrado" />
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Link href="/projetos/novo" className="btn-primary !py-1.5">
-            <HiOutlinePlus className="h-4 w-4" /> Novo projeto
-          </Link>
-          <button type="button" className="btn-secondary !py-1.5" onClick={() => setTemplatesOpen(true)}>
-            <HiOutlineDocumentDuplicate className="h-4 w-4" /> Modelos
-          </button>
-        </div>
-      </header>
-
-      {/* Barra de navegação fixa (como no CRM): continua à vista ao rolar a página. */}
+      {/* Cabeçalho numa linha (fixo ao rolar): abas = título, números, busca, visualização, ordem e ações. */}
       <div
         ref={navRef}
-        className="sticky top-0 z-20 -mx-3 mb-3 flex flex-wrap items-center gap-2 border-b border-charcoal/[0.08] bg-canvas/95 px-3 py-2 backdrop-blur xl:flex-nowrap sm:-mx-6 sm:px-6 lg:-mx-7 lg:px-7"
+        className="sticky top-0 z-20 -mx-3 mb-3 lg:top-[var(--app-top)] flex flex-wrap items-center gap-2 border-b border-charcoal/[0.08] bg-canvas/95 px-3 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-7 lg:px-7"
       >
-        <nav className="seg max-w-full overflow-x-auto" aria-label="Projetos">
-          <span className="seg-item" aria-current="page" aria-selected="true" role="tab">
-            CRM de projetos
-          </span>
-          {lastHref ? (
-            <Link href={lastHref} className="seg-item" role="tab" aria-selected="false">
-              Página do projeto
-            </Link>
-          ) : (
-            <span className="seg-item cursor-not-allowed opacity-50" role="tab" aria-selected="false" aria-disabled="true" title="Abra um projeto primeiro">
-              Página do projeto
-            </span>
-          )}
-          {canSeeAll ? (
-            <Link href="/projetos/visao-geral" className="seg-item" role="tab" aria-selected="false">
-              Visão geral
-            </Link>
-          ) : null}
-        </nav>
+        <ProjectsNav current="crm" />
 
-        <label className="relative min-w-[140px] flex-1 sm:max-w-[240px]">
+        <p className="hidden shrink-0 text-[12px] tabular-nums text-charcoal/55 min-[1500px]:block" aria-live="polite">
+          <span title="No quadro, sem contar arquivados">
+            <b className="font-semibold text-charcoal">{loading ? "—" : counted.length}</b> no quadro
+          </span>
+          {" · "}
+          <span title={doneStage ? `Em ${doneStage.name}` : "Sem etapa final"}>
+            <b className="font-semibold text-charcoal">{loading ? "—" : delivered}</b> {delivered === 1 ? "entregue" : "entregues"}
+          </span>
+          {" · "}
+          <span title="Tempo total registrado no mês">
+            <b className="font-semibold text-charcoal">{monthSec === null ? "—" : formatDuration(monthSec)}</b> no mês
+          </span>
+        </p>
+
+        <label className="relative min-w-[140px] flex-1 sm:max-w-[220px]">
           <span className="sr-only">Filtrar cartões</span>
           <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal/45" aria-hidden />
           <input
@@ -493,56 +450,74 @@ export default function ProjectsPage() {
           ) : null}
         </label>
 
-        <div className="seg" role="tablist" aria-label="Visualização">
-          {(
-            [
-              ["quadro", "Quadro"],
-              ["lista", "Lista"],
-            ] as const
-          ).map(([value, label]) => (
-            <button key={value} type="button" role="tab" aria-selected={view === value} className="seg-item" onClick={() => changeView(value)}>
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap lg:ml-auto xl:flex-nowrap">
-          <CardSortSelect value={sort} onChange={changeSort} className="min-w-0 max-sm:flex-1 max-sm:[&>span]:hidden" />
-          {view === "quadro" ? (
-            <button
-              type="button"
-              className="btn-secondary !py-1.5"
-              aria-pressed={showArchived}
-              onClick={() => setShowArchived((value) => !value)}
-              title="Cartões arquivados da etapa final"
-            >
-              <HiOutlineArchiveBox className="h-4 w-4" />
-              <span className="max-sm:sr-only xl:max-2xl:sr-only">{showArchived ? "Esconder arquivados" : "Mostrar arquivados"}</span>
-              {!showArchived && archivedCount ? <span className="tabular-nums">({archivedCount})</span> : null}
-            </button>
-          ) : null}
-          {view === "quadro" && hiddenCount ? (
-            <button
-              type="button"
-              className="btn-secondary !py-1.5"
-              aria-pressed={showHidden}
-              onClick={() => setShowHidden((value) => !value)}
-              title="Cartões ocultos do quadro (ex.: usados só como modelo)"
-            >
-              {showHidden ? <HiOutlineEyeSlash className="h-4 w-4" /> : <HiOutlineEye className="h-4 w-4" />}
-              <span className="max-sm:sr-only xl:max-2xl:sr-only">{showHidden ? "Esconder ocultos" : "Ocultos"}</span>
-              {!showHidden ? <span className="tabular-nums">({hiddenCount})</span> : null}
-            </button>
-          ) : null}
-          {view === "quadro" && canSeeAll ? (
-            <button type="button" className="btn-secondary !py-1.5" onClick={() => setStagesOpen(true)} title="Etapas do quadro">
-              <HiOutlineAdjustmentsHorizontal className="h-4 w-4" /> <span className="max-sm:sr-only xl:max-2xl:sr-only">Etapas do quadro</span>
-            </button>
-          ) : null}
+        <div className="flex min-w-0 items-center gap-2 max-sm:w-full lg:ml-auto">
+          <div className="seg shrink-0" role="tablist" aria-label="Visualização">
+            {(
+              [
+                ["quadro", "Quadro"],
+                ["lista", "Lista"],
+              ] as const
+            ).map(([value, label]) => (
+              <button key={value} type="button" role="tab" aria-selected={view === value} className="seg-item" onClick={() => changeView(value)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <CardSortSelect value={sort} onChange={changeSort} className="min-w-0 max-sm:flex-1 [&>span]:hidden 2xl:[&>span]:flex" />
+          <OverflowMenu
+            items={[
+              { label: "Modelos de cartão", icon: <HiOutlineDocumentDuplicate className="h-4 w-4" />, onClick: () => setTemplatesOpen(true) },
+              view === "quadro" && canSeeAll
+                ? { label: "Etapas do quadro", icon: <HiOutlineAdjustmentsHorizontal className="h-4 w-4" />, onClick: () => setStagesOpen(true) }
+                : null,
+              view === "quadro"
+                ? {
+                    label: `Mostrar arquivados${archivedCount ? ` (${archivedCount})` : ""}`,
+                    icon: <HiOutlineArchiveBox className="h-4 w-4" />,
+                    checked: showArchived,
+                    onClick: () => setShowArchived((value) => !value),
+                  }
+                : null,
+              view === "quadro" && hiddenCount
+                ? {
+                    label: `Mostrar ocultos (${hiddenCount})`,
+                    hint: "Cartões ocultos do quadro (ex.: usados só como modelo)",
+                    icon: showHidden ? <HiOutlineEyeSlash className="h-4 w-4" /> : <HiOutlineEye className="h-4 w-4" />,
+                    checked: showHidden,
+                    onClick: () => setShowHidden((value) => !value),
+                  }
+                : null,
+            ]}
+          />
+          <Link href="/projetos/novo" className="btn-primary shrink-0 !py-1.5" title="Novo projeto">
+            <HiOutlinePlus className="h-4 w-4" /> <span className="max-sm:sr-only">Novo projeto</span>
+          </Link>
         </div>
       </div>
 
+      {notice ? (
+        <p className="mb-2 flex items-center gap-2 text-[12.5px] text-charcoal/65" role="status">
+          {notice}
+          <button type="button" className="btn-ghost !h-6 !w-6" aria-label="Fechar aviso" onClick={() => setNotice("")}>
+            <HiOutlineXMark className="h-3.5 w-3.5" />
+          </button>
+        </p>
+      ) : null}
       {error ? <p className="mb-3 text-sm text-burgundy">{error}</p> : null}
+      {showArchived || showHidden ? (
+        <p className="mb-2 flex flex-wrap items-center gap-2 text-[12px] text-charcoal/55">
+          {showArchived ? (
+            <button type="button" className="pill !px-2.5 !py-1 !text-[11.5px]" onClick={() => setShowArchived(false)}>
+              Arquivados visíveis <HiOutlineXMark className="h-3 w-3" />
+            </button>
+          ) : null}
+          {showHidden ? (
+            <button type="button" className="pill !px-2.5 !py-1 !text-[11.5px]" onClick={() => setShowHidden(false)}>
+              Ocultos visíveis <HiOutlineXMark className="h-3 w-3" />
+            </button>
+          ) : null}
+        </p>
+      ) : null}
 
       {loading ? (
         <div className="grid gap-4 md:grid-cols-3">
@@ -551,7 +526,7 @@ export default function ProjectsPage() {
           <div className="skeleton h-40" />
         </div>
       ) : view === "lista" ? (
-        <ProjectListView projects={listed} onOpen={openModal} />
+        <ProjectListView projects={listed} onOpen={goToProject} />
       ) : !active.length ? (
         <div className="panel-glass p-8 text-center">
           <HiOutlineSquares2X2 className="mx-auto h-7 w-7 text-charcoal/40" aria-hidden />
@@ -574,7 +549,8 @@ export default function ProjectsPage() {
             height={boardHeight}
             collapsed={collapsed}
             onToggleCollapse={toggleCollapse}
-            onSelect={openModal}
+            onSelect={goToProject}
+            onPreview={openModal}
             onMove={(project, stageId, orderedIds) => void move(project, stageId, orderedIds)}
             onReorder={(stageId, orderedIds) => void reorder(stageId, orderedIds)}
             onArchive={(list, archived) => void archive(list, archived)}

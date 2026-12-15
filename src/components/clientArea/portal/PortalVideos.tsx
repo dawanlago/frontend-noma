@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Modal from "@/components/ui/Modal";
-import { TURN_LABELS, VIDEO_STEPS, turnTone, type AreaVideo } from "@/lib/clientArea";
+import { TURN_LABELS, turnTone, type AreaVideo } from "@/lib/clientArea";
 import { EmptyState, StatusBadge, StepBar, usePortal } from "./PortalContext";
 import VideoPlayer from "./VideoPlayer";
 
@@ -19,7 +19,7 @@ export default function PortalVideos() {
   }, [focusId, data.videos, clearFocus]);
 
   const list = useMemo(
-    () => data.videos.filter((video) => (filter === "todos" ? true : filter === "entregues" ? video.step === 4 : video.step < 4)),
+    () => data.videos.filter((video) => (filter === "todos" ? true : filter === "entregues" ? video.done : !video.done)),
     [data.videos, filter],
   );
 
@@ -48,12 +48,12 @@ export default function PortalVideos() {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-charcoal">{video.title}</p>
                     <p className="text-xs text-charcoal/60">
-                      Etapa: {VIDEO_STEPS[video.step]} · {video.next}
+                      Etapa: {video.stepLabel} · {video.next}
                     </p>
                   </div>
                   <StatusBadge tone={turnTone(video.turn)}>{TURN_LABELS[video.turn]}</StatusBadge>
                 </div>
-                <StepBar step={video.step} compact />
+                <StepBar stages={video.stages} step={video.step} done={video.done} compact />
               </button>
             </li>
           ))}
@@ -66,10 +66,10 @@ export default function PortalVideos() {
         {open ? (
           <div className="space-y-4">
             <ol className="space-y-2">
-              {VIDEO_STEPS.map((label, index) => {
-                const state = index < open.step || open.step === 4 ? "done" : index === open.step ? "current" : "todo";
+              {open.stages.map(({ id, name: label }, index) => {
+                const state = index < open.step || open.done ? "done" : index === open.step ? "current" : "todo";
                 return (
-                  <li key={label} className="flex items-center gap-3">
+                  <li key={id} className="flex items-center gap-3">
                     <span
                       className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ${
                         state === "done" ? "bg-tan text-on-accent" : state === "current" ? "bg-tan/20 text-tan" : "bg-charcoal/[0.08] text-charcoal/50"
@@ -97,7 +97,7 @@ export default function PortalVideos() {
               ) : null}
               {open.deliveryId ? (
                 <button type="button" className="btn-primary" onClick={() => { setOpen(null); go("entregas", open.deliveryId!); }}>
-                  {open.step === 4 ? "Vídeo pronto" : "Ver entrega"}
+                  {open.done ? "Vídeo pronto" : "Ver entrega"}
                 </button>
               ) : null}
             </div>

@@ -29,12 +29,34 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+/** Última sessão confirmada pelo servidor, para abrir o painel na hora (e conferir em segundo plano). */
+const SESSION_KEY = "noma:session";
+
+function readSession(token: string): User | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SESSION_KEY) || "null") as { token?: string; user?: User } | null;
+    return saved?.token === token && saved.user ? saved.user : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSession(token: string | null, user: User | null) {
+  try {
+    if (token && user) localStorage.setItem(SESSION_KEY, JSON.stringify({ token, user }));
+    else localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Armazenamento cheio ou bloqueado: só perde o atalho.
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const logout = useCallback(() => {
     localStorage.removeItem(AUTH_TOKEN_KEY);
+    saveSession(null, null);
     void clearOfflineCache();
     setUser(null);
   }, []);
@@ -48,14 +70,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    // Mesma sessão (token) e mesma empresa de antes: mostra o painel já, com os dados salvos,
+    // enquanto o servidor confirma. O servidor continua validando cada chamada.
+    const saved = readSession(token);
+    if (saved && saved.orgId === (localStorage.getItem(ORG_KEY) || saved.orgId)) {
+      setUser(saved);
+      setIsLoading(false);
+    }
+
     try {
       const { data } = await api.get<{ user: User }>("/auth/me");
       // O servidor confirma a empresa ativa (a salva pode ter sido desativada ou o acesso removido).
       if (data.user.orgId) localStorage.setItem(ORG_KEY, data.user.orgId);
+      saveSession(token, data.user);
       setUser(data.user);
-    } catch {
-      localStorage.removeItem(AUTH_TOKEN_KEY);
-      setUser(null);
+    } catch (error) {
+      // Sem conexão com a sessão salva: segue com ela (o modo offline cuida das telas).
+      const offline = !(error as { response?: unknown })?.response;
+      if (!(offline && saved)) {
+        localStorage.removeItem(AUTH_TOKEN_KEY);
+        saveSession(null, null);
+        setUser(null);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -73,6 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     localStorage.setItem(AUTH_TOKEN_KEY, data.token);
     if (data.user.orgId) localStorage.setItem(ORG_KEY, data.user.orgId);
+    saveSession(data.token, data.user);
     setUser(data.user);
   }, []);
 

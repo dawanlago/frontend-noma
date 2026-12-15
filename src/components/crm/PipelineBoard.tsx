@@ -26,10 +26,15 @@ interface PipelineBoardProps {
 
 const DRAG_TYPE = "text/plain";
 
-/** A partir desta largura o quadro é fixo: ocupa a altura que sobra na janela e cada coluna rola por dentro. */
+/**
+ * A partir desta largura o quadro segue o Trello: cada coluna tem a altura do próprio conteúdo e cresce
+ * até a altura da tela; daí em diante a lista de cartões rola por dentro.
+ */
 const FIXED_BOARD_QUERY = "(min-width: 701px)";
-/** Altura mínima do quadro fixo (janelas muito baixas: a página volta a rolar em vez de esmagar as colunas). */
+/** Altura mínima do quadro (janelas muito baixas: a página volta a rolar em vez de esmagar as colunas). */
 const MIN_BOARD_HEIGHT = 280;
+/** Folga entre a barra do topo (fixa no desktop) e o topo das colunas quando o quadro ocupa a tela. */
+const TOP_GAP = 12;
 /** Faixa perto da borda que faz o quadro/coluna rolar sozinho ao arrastar um cartão. */
 const EDGE = 64;
 
@@ -37,8 +42,10 @@ const EDGE = 64;
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /** Soma do espaço que fica abaixo do elemento até o fim da página (paddings e bordas dos pais). */
-function spaceBelow(element: HTMLElement) {
-  let total = parseFloat(getComputedStyle(element).marginBottom) || 0;
+function spaceBelow(element: HTMLElement, includeOwnPadding = false) {
+  const own = getComputedStyle(element);
+  let total = parseFloat(own.marginBottom) || 0;
+  if (includeOwnPadding) total += (parseFloat(own.paddingBottom) || 0) + (parseFloat(own.borderBottomWidth) || 0);
   let node = element.parentElement;
   while (node && node !== document.documentElement) {
     const style = getComputedStyle(node);
@@ -48,14 +55,28 @@ function spaceBelow(element: HTMLElement) {
   return total;
 }
 
+/** Altura da barra do topo quando ela fica presa (desktop); 0 quando ela rola junto com a página. */
+function appTopOffset() {
+  const value = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--app-top"));
+  return Number.isFinite(value) ? value : 0;
+}
+
+interface BoardLayout {
+  /** Altura mínima do quadro: o que sobra na janela abaixo dele (as colunas viram alvo de soltura até o fim). */
+  minHeight: number;
+  /** Altura máxima de cada coluna: a tela inteira abaixo da barra do topo. */
+  columnMax: number;
+  /** Margem negativa que alinha o fim do quadro ao fim do menu lateral. */
+  pull: number;
+}
+
 /**
- * Altura do quadro fixo (telas a partir de 701 px): o que sobra na janela abaixo do topo do quadro.
- * Com o menu lateral à vista, o fim do quadro fica alinhado ao fim dele (o quadro avança sobre o
- * respiro inferior da página com uma margem negativa, para não empurrar o painel para baixo).
+ * Medidas do quadro (telas a partir de 701 px). Não depende da rolagem: usa a posição do quadro no
+ * documento, então medir de novo com a página rolada dá o mesmo resultado.
  * Abaixo de 701 px devolve undefined e o quadro mantém o comportamento do celular.
  */
-function useFixedBoardHeight(rootRef: RefObject<HTMLDivElement>, boardRef: RefObject<HTMLDivElement>) {
-  const [layout, setLayout] = useState<{ height: number; pull: number } | undefined>(undefined);
+function useBoardLayout(rootRef: RefObject<HTMLDivElement>, boardRef: RefObject<HTMLDivElement>) {
+  const [layout, setLayout] = useState<BoardLayout | undefined>(undefined);
 
   const measure = useCallback(() => {
     const root = rootRef.current;
@@ -69,21 +90,24 @@ function useFixedBoardHeight(rootRef: RefObject<HTMLDivElement>, boardRef: RefOb
     const top = boardRect.top + window.scrollY;
     // O que vem abaixo do quadro dentro dele (a barra de rolagem lateral presa ao rodapé).
     const below = Math.max(0, rootRect.bottom - boardRect.bottom);
-    const currentPull = -(parseFloat(getComputedStyle(root).marginBottom) || 0);
-    let bottom = window.innerHeight - (spaceBelow(root) + currentPull);
+    let gapBelow = spaceBelow(root);
     let pull = 0;
     const aside = document.querySelector<HTMLElement>("aside.noma-sidepanel");
     const panel = aside?.parentElement;
     if (aside && panel && aside.offsetParent && panel.contains(root)) {
-      // Respiro entre o quadro e o fundo do painel: o quadro avança sobre ele para alinhar com o menu.
+      // Com o menu lateral à vista o quadro avança sobre o respiro inferior da página para terminar
+      // junto com o menu (que vai até o fim do painel).
       for (let node = root.parentElement; node && node !== panel; node = node.parentElement) {
         pull += parseFloat(getComputedStyle(node).paddingBottom) || 0;
       }
-      // O painel já vai até o fim do menu, então alinhar com ele não faz a página crescer.
-      bottom = aside.getBoundingClientRect().bottom + window.scrollY;
+      gapBelow = spaceBelow(panel, true);
     }
-    const height = Math.max(MIN_BOARD_HEIGHT, Math.floor(bottom - top - below));
-    setLayout((current) => (current && current.height === height && current.pull === pull ? current : { height, pull }));
+    const viewport = window.innerHeight;
+    const minHeight = Math.max(MIN_BOARD_HEIGHT, Math.floor(viewport - gapBelow - top - below));
+    const columnMax = Math.max(minHeight, Math.floor(viewport - appTopOffset() - TOP_GAP - gapBelow - below));
+    setLayout((current) =>
+      current && current.minHeight === minHeight && current.columnMax === columnMax && current.pull === pull ? current : { minHeight, columnMax, pull },
+    );
   }, [rootRef, boardRef]);
 
   useIsoLayoutEffect(() => {
@@ -96,8 +120,6 @@ function useFixedBoardHeight(rootRef: RefObject<HTMLDivElement>, boardRef: RefOb
     const observer = new ResizeObserver(onChange);
     const page = rootRef.current?.parentElement;
     if (page) observer.observe(page);
-    const aside = document.querySelector<HTMLElement>("aside.noma-sidepanel");
-    if (aside) observer.observe(aside);
     return () => {
       window.removeEventListener("resize", onChange);
       document.removeEventListener("animationend", onChange, true);
@@ -135,7 +157,7 @@ export default function PipelineBoard({
   const stickyRef = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const fixedLayout = useFixedBoardHeight(rootRef, boardRef);
+  const fixedLayout = useBoardLayout(rootRef, boardRef);
 
   // A barra de abas só ganha fundo quando gruda no topo (antes ela fica sobre o fundo da página).
   useEffect(() => {
@@ -172,6 +194,25 @@ export default function PipelineBoard({
     };
     area.addEventListener("scroll", onScroll, { passive: true });
     return () => area.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Rodinha sobre uma coluna comprida enquanto o quadro ainda não chegou ao topo da tela: primeiro a
+  // página desce até o quadro ficar inteiro à vista, só depois a lista da coluna rola por dentro.
+  useEffect(() => {
+    const board = boardRef.current;
+    if (!board) return;
+    const onWheel = (event: WheelEvent) => {
+      if (event.deltaY <= 0 || event.ctrlKey || !window.matchMedia(FIXED_BOARD_QUERY).matches) return;
+      const list = (event.target as HTMLElement).closest<HTMLElement>("[data-column-scroll]");
+      if (!list || list.scrollHeight <= list.clientHeight) return;
+      const room = board.getBoundingClientRect().top - (appTopOffset() + TOP_GAP);
+      const pageCanScroll = window.scrollY + window.innerHeight < document.documentElement.scrollHeight - 1;
+      if (room <= 1 || !pageCanScroll) return;
+      event.preventDefault();
+      window.scrollBy({ top: Math.min(room, event.deltaY) });
+    };
+    board.addEventListener("wheel", onWheel, { passive: false });
+    return () => board.removeEventListener("wheel", onWheel);
   }, []);
 
   // Mantém a aba ativa à vista na barra de abas.
@@ -262,7 +303,7 @@ export default function PipelineBoard({
       <div
         ref={boardRef}
         onDragOver={autoScroll}
-        style={fixedLayout ? { height: fixedLayout.height } : undefined}
+        style={fixedLayout ? { minHeight: fixedLayout.minHeight } : undefined}
         className="noma-stagger flex min-w-full snap-x snap-mandatory gap-2 min-[701px]:snap-none min-[701px]:gap-3"
       >
         {columns.map((column) => {
@@ -279,12 +320,18 @@ export default function PipelineBoard({
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOverStage(null);
               }}
               onDrop={(event) => handleDrop(event, column.stage._id)}
-              // Celular: colunas de 85vw com encaixe. Telas largas: todas com a mesma largura e a altura do quadro.
-              className={`flex min-h-[calc(100vh-240px)] w-[85vw] min-w-[85vw] shrink-0 snap-start flex-col rounded-3xl border p-1 transition duration-150 min-[701px]:h-full min-[701px]:min-h-0 min-[701px]:w-[288px] min-[701px]:min-w-[288px] min-[701px]:flex-1 min-[701px]:basis-0 min-[701px]:p-1.5 ${
-                isOver ? "border-tan/60 bg-tan/[0.06] ring-2 ring-tan/15" : "border-transparent"
-              }`}
+              // A faixa da coluna vai até o fim do quadro (dá para soltar abaixo da caixa); a caixa tem a
+              // altura do conteúdo e cresce até a tela, como no Trello.
+              // Celular: colunas de 85vw com encaixe. Telas largas: todas com a mesma largura.
+              className="flex w-[85vw] min-w-[85vw] shrink-0 snap-start flex-col min-[701px]:w-[288px] min-[701px]:min-w-[288px] min-[701px]:flex-1 min-[701px]:basis-0"
             >
-              <header className="mb-2 shrink-0 px-1.5 min-[701px]:mb-3">
+              <div
+                style={fixedLayout ? { maxHeight: fixedLayout.columnMax } : undefined}
+                className={`flex min-h-0 flex-col rounded-3xl border bg-charcoal/[0.035] p-1.5 transition duration-150 min-[701px]:p-2 ${
+                  isOver ? "border-tan/60 bg-tan/[0.06] ring-2 ring-tan/15" : "border-charcoal/[0.05]"
+                }`}
+              >
+              <header className="mb-2 shrink-0 px-1.5 pt-1 min-[701px]:mb-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="truncate text-sm font-semibold text-charcoal">{column.stage.name}</h3>
                   <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-charcoal/[0.1] px-1.5 text-[11px] font-semibold tabular-nums text-charcoal/75">
@@ -295,7 +342,7 @@ export default function PipelineBoard({
               </header>
               <div
                 data-column-scroll
-                className="-mx-1 flex min-h-[140px] flex-none flex-col gap-2.5 px-1 min-[701px]:flex-1 min-[701px]:min-h-0 min-[701px]:overflow-y-auto min-[701px]:overscroll-contain min-[701px]:pb-1 [scrollbar-width:thin]"
+                className="-mx-1 flex min-h-0 flex-col gap-2.5 px-1 min-[701px]:flex-initial min-[701px]:overflow-y-auto min-[701px]:pb-1 [scrollbar-width:thin]"
               >
                 {column.leads.map((lead) => (
                   <LeadCard
@@ -320,7 +367,7 @@ export default function PipelineBoard({
                 ))}
                 {column.leads.length === 0 ? (
                   <div
-                    className={`flex flex-1 items-center justify-center rounded-2xl border border-dashed px-3 py-6 text-center text-xs ${
+                    className={`flex min-h-[88px] items-center justify-center rounded-2xl border border-dashed px-3 py-5 text-center text-xs ${
                       isOver ? "border-tan/50 text-tan" : "border-charcoal/15 text-charcoal/50"
                     }`}
                   >
@@ -332,11 +379,12 @@ export default function PipelineBoard({
                 <button
                   type="button"
                   onClick={() => onCreate(column.stage._id)}
-                  className="mt-2 flex w-full shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-dashed border-charcoal/15 px-3 py-2 text-[12.5px] font-medium text-charcoal/60 transition hover:border-tan/50 hover:bg-tan/[0.06] hover:text-charcoal"
+                  className="mt-2 flex w-full shrink-0 items-center justify-center gap-1.5 rounded-2xl px-3 py-2 text-[12.5px] font-medium text-charcoal/60 transition hover:bg-charcoal/[0.07] hover:text-charcoal"
                 >
                   <HiOutlinePlus className="h-4 w-4" /> Nova negociação
                 </button>
               ) : null}
+              </div>
             </section>
           );
         })}

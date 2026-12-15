@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { HiOutlineLink, HiOutlinePaperClip, HiOutlineXMark } from "react-icons/hi2";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
+import { HiOutlineEllipsisHorizontal, HiOutlineLink, HiOutlinePaperClip, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
 import ChecklistTemplates, { loadChecklistTemplates, suggestedTemplate } from "@/components/notes/ChecklistTemplates";
 import NoteDemandsPanel from "@/components/notes/NoteDemandsPanel";
 import LeadMentions from "@/components/notes/LeadMentions";
@@ -258,6 +260,11 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
   const myPermission: NotePermission =
     isOwner || note?.shares.find((share) => share.userId === currentUserId)?.permission === "edit" || (note?.shared && currentSpace?.canWrite) ? "edit" : "view";
   const canEdit = myPermission === "edit" && conflict === false && editing;
+  // Excluir: quem escreveu; numa página publicada num espaço, também quem administra o espaço
+  // (admin da empresa ou quem criou o espaço: `canManage`). Mesma regra do backend.
+  const noteSpace = note?.spaceId ? spaces.find((space) => space._id === note.spaceId) : undefined;
+  const canDelete = Boolean(note) && (isOwner || Boolean(note?.shared && noteSpace?.canManage));
+  const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
   // Só entram os espaços em que a pessoa pode publicar (quem é Só leitura não cria páginas lá).
   const memberSpaces = spaces.filter((space) => space.canWrite !== false && (space.isMember || space.canManage || space.myRole === "admin") || space._id === draft.spaceId);
 
@@ -593,8 +600,18 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
   }
 
   async function deleteNote() {
-    if (!note || !isOwner) return;
-    const ok = await confirmDialog({ title: `Excluir ${draft.kind === "parecer" ? "este parecer" : draft.kind === "documento" ? "este documento" : "esta página"}?`, message: "Essa ação não pode ser desfeita.", confirmLabel: "Excluir", danger: true });
+    if (!note || !canDelete) return;
+    const what = draft.kind === "parecer" ? "este parecer" : draft.kind === "documento" ? "este documento" : "esta página";
+    const ok = await confirmDialog(
+      isOwner
+        ? { title: `Excluir ${what}?`, message: "Essa ação não pode ser desfeita.", confirmLabel: "Excluir", danger: true }
+        : {
+            title: `Esta nota é de ${note.ownerName || "outra pessoa"}. Excluir mesmo assim?`,
+            message: "Você administra este espaço, por isso pode excluí-la. Essa ação não pode ser desfeita.",
+            confirmLabel: "Excluir mesmo assim",
+            danger: true,
+          },
+    );
     if (!ok) return;
     void run(async () => {
       pendingRef.current = null;
@@ -648,7 +665,42 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
           <span aria-hidden>›</span>
           <span className="truncate text-charcoal/75">{titleText}</span>
         </nav>
-        {actions ? <div className="flex flex-wrap items-center gap-1.5">{actions}</div> : null}
+        {actions || canDelete ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {actions}
+            {canDelete ? (
+              <>
+                <button
+                  type="button"
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-charcoal/60 transition hover:bg-charcoal/[0.07] hover:text-charcoal"
+                  aria-label="Mais opções da página"
+                  aria-haspopup="menu"
+                  aria-expanded={Boolean(moreAnchor)}
+                  onClick={(event) => setMoreAnchor(event.currentTarget)}
+                >
+                  <HiOutlineEllipsisHorizontal className="h-5 w-5" />
+                </button>
+                <Menu
+                  anchorEl={moreAnchor}
+                  open={Boolean(moreAnchor)}
+                  onClose={() => setMoreAnchor(null)}
+                  anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                  transformOrigin={{ vertical: "top", horizontal: "right" }}
+                >
+                  <MenuItem
+                    className="!text-burgundy"
+                    onClick={() => {
+                      setMoreAnchor(null);
+                      void deleteNote();
+                    }}
+                  >
+                    <HiOutlineTrash className="mr-2.5 h-4 w-4" /> Excluir {isParecer ? "parecer" : draft.kind === "documento" ? "documento" : "página"}
+                  </MenuItem>
+                </Menu>
+              </>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {canEdit ? (
@@ -1039,7 +1091,7 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
 
       {canEdit ? (
         <div className="mt-6 flex flex-wrap items-center justify-end gap-2 border-t border-charcoal/[0.07] pt-4">
-          {note && isOwner ? (
+          {note && canDelete ? (
             <button type="button" className="btn-ghost mr-auto text-burgundy" onClick={() => void deleteNote()}>
               Excluir página
             </button>

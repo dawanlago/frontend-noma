@@ -191,6 +191,8 @@ export interface LinkedDoc {
 export type ProjectTask = Task & {
   projectId?: string;
   phaseId?: string;
+  /** Ordem manual na coluna (etapa) da página do projeto. */
+  boardPosition?: number;
   ownerAvatar?: string;
   /** Roteiro ligado à demanda. */
   scriptId?: string;

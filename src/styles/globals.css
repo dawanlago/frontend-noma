@@ -67,6 +67,20 @@ body {
   overflow-x: clip;
 }
 
+/* Altura da barra do topo quando ela fica presa (desktop, a partir de 1024 px). Barras e painéis
+   presos das páginas usam "top: var(--app-top)" para parar logo abaixo dela; no celular vale 0. */
+:root {
+  --app-top: 0px;
+}
+@media (min-width: 1024px) {
+  :root {
+    --app-top: 72px;
+  }
+  html {
+    scroll-padding-top: calc(var(--app-top) + 12px);
+  }
+}
+
 /* iPhone/Android: campos com fonte menor que 16px fazem o navegador dar zoom e rolar a tela ao
    focar. Em telas de toque os campos usam 16px; no computador o visual não muda. */
 @media (hover: none) and (pointer: coarse) {
@@ -458,4 +472,14 @@ input[type="month"]::-webkit-calendar-picker-indicator {
 :root:not([data-theme="dark"]) .noma-only-dark,
 [data-theme="dark"] .noma-only-light {
   display: none !important;
+}
+
+/* Barra do topo presa no desktop: leva a mesma moldura (fixa na janela) para o conteúdo sumir por baixo dela. */
+@media (min-width: 1024px) {
+  .noma-topbar {
+    background-color: var(--frame-bg);
+    background-image: var(--frame-image);
+    background-attachment: fixed;
+    background-repeat: no-repeat;
+  }
 }
