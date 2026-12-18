@@ -321,7 +321,8 @@ export default function DemandOverviewPage() {
     canDrop: (_id, _from, to) => columnDefs.some((column) => column._id === to && column.kind === "manual"),
   });
 
-  const height = useFillHeight(wrapRef, [demands === null, error, focus]);
+  // 46 = margens do layout embaixo do quadro: a página não rola, só as colunas.
+  const height = useFillHeight(wrapRef, [demands === null, error, focus], { bottom: 46 });
 
   // ?status= (Meu painel): rola até a coluna e destaca.
   useEffect(() => {
