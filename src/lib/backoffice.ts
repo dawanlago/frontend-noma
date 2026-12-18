@@ -61,13 +61,29 @@ export interface BoUser {
   createdAt: string;
 }
 
+export type AccountState = "active" | "blocked" | "ended" | "inactive";
+
 export interface BoOrg {
   _id: string;
   name: string;
+  kind: "empresa" | "pessoal";
   isActive: boolean;
   isPrimary: boolean;
   external: boolean;
+  contact: { name: string; email: string; phone: string };
+  createdAt: string;
   users: number;
+  state: AccountState;
+  courtesy: { endsAt: string } | null;
+  overdue: Total;
+  open: Total;
+}
+
+export interface BoOrgDetail extends BoOrg {
+  people: { _id: string; name: string; email: string; role: string; isActive: boolean; lastSeenAt: string | null; canInvite: boolean }[];
+  charges: BoCharge[];
+  courtesies: BoCourtesy[];
+  receivedCents: number;
 }
 
 export type ChargeState = "open" | "overdue" | "paid" | "canceled";
@@ -195,6 +211,10 @@ export const backofficeApi = {
   users: async (params: { q?: string; accountId?: string; status?: string; page?: number; limit?: number }) =>
     (await http.get<{ data: BoUser[]; total: number; page: number; limit: number }>("/backoffice/users", { params })).data,
   accounts: () => get<BoOrg[]>("/backoffice/accounts"),
+  account: (id: string) => get<BoOrgDetail>(`/backoffice/accounts/${id}`),
+  createAccount: (body: Record<string, unknown>) => send<{ _id: string; invite: string; emailed: boolean }>("post", "/backoffice/accounts", body),
+  updateAccount: (id: string, body: Record<string, unknown>) => send("patch", `/backoffice/accounts/${id}`, body),
+  invitePerson: (accountId: string, userId: string) => send<{ invite: string }>("post", `/backoffice/accounts/${accountId}/users/${userId}/invite`),
   charges: () => get<BoCharge[]>("/backoffice/charges"),
   createCharges: (body: Record<string, unknown>) => send<BoCharge[]>("post", "/backoffice/charges", body),
   updateCharge: (id: string, body: Record<string, unknown>) => send<BoCharge>("patch", `/backoffice/charges/${id}`, body),

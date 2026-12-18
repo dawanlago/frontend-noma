@@ -5,6 +5,7 @@ import { useRouter } from "next/router";
 import {
   HiOutlineArrowRightOnRectangle,
   HiOutlineBanknotes,
+  HiOutlineBuildingOffice2,
   HiOutlineChartBarSquare,
   HiOutlineCog6Tooth,
   HiOutlineGift,
@@ -19,6 +20,7 @@ import { getInitials } from "@/utils/format";
 
 const NAV = [
   { href: "/backoffice", label: "Painel", icon: HiOutlineSquares2X2 },
+  { href: "/backoffice/contas", label: "Contas", icon: HiOutlineBuildingOffice2 },
   { href: "/backoffice/usuarios", label: "Usuários", icon: HiOutlineUsers },
   { href: "/backoffice/cobrancas", label: "Cobranças", icon: HiOutlineBanknotes },
   { href: "/backoffice/cortesias", label: "Cortesias", icon: HiOutlineGift },

@@ -1,14 +1,13 @@
 import { useState } from "react";
-import { HiOutlineClipboardDocument, HiOutlinePlus } from "react-icons/hi2";
+import { HiOutlinePlus } from "react-icons/hi2";
 import BackofficeShell from "@/components/backoffice/BackofficeShell";
 import CourtesyForm from "@/components/backoffice/CourtesyForm";
+import InviteModal from "@/components/backoffice/InviteModal";
 import { CourtesyChip, Empty, LoadError, useLoad } from "@/components/backoffice/parts";
 import { confirmDialog } from "@/components/ui/DialogHost";
-import Modal from "@/components/ui/Modal";
 import { showToast } from "@/components/ui/Toast";
 import { backofficeApi, type BoCourtesy } from "@/lib/backoffice";
 import { apiError } from "@/lib/errors";
-import { copyText } from "@/utils/document";
 import { formatDateOnly } from "@/utils/format";
 
 const load = async () => {
@@ -126,17 +125,7 @@ function Courtesies({ creating, closeCreate }: { creating: boolean; closeCreate:
           }}
         />
       ) : null}
-      {invite ? (
-        <Modal open title="Convite pronto" description={invite.emailed ? `O convite foi enviado por e-mail para ${invite.name}.` : `Mande este link para ${invite.name}.`} onClose={() => setInvite(null)}>
-          <p className="mb-3 text-[13px] text-charcoal/65">Quem abrir o link cria a senha da conta. Ele vale por 7 dias e funciona uma vez.</p>
-          <div className="flex items-center gap-2">
-            <input readOnly className="input-search" value={invite.link} aria-label="Link do convite" onFocus={(event) => event.target.select()} />
-            <button type="button" className="btn-primary shrink-0" onClick={() => void copyText(invite.link).then(() => showToast({ message: "Link copiado." }))}>
-              <HiOutlineClipboardDocument className="h-4 w-4" /> Copiar
-            </button>
-          </div>
-        </Modal>
-      ) : null}
+      {invite ? <InviteModal {...invite} onClose={() => setInvite(null)} /> : null}
     </>
   );
 }

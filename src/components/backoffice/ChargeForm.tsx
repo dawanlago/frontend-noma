@@ -9,11 +9,11 @@ import { apiError } from "@/lib/errors";
 import { maskCurrencyBRL, parseCurrencyBRL, todayISO } from "@/utils/format";
 
 /** Gerar cobrança (uma ou várias mensalidades) ou editar uma em aberto. */
-export default function ChargeForm({ charge, accounts, onClose, onSaved }: { charge: BoCharge | null; accounts: BoOrg[]; onClose: () => void; onSaved: (message: string) => void }) {
+export default function ChargeForm({ charge, account, accounts, onClose, onSaved }: { charge: BoCharge | null; /** Conta já escolhida (ficha da conta). */ account?: BoOrg; accounts: BoOrg[]; onClose: () => void; onSaved: (message: string) => void }) {
   const [form, setForm] = useState({
-    accountId: charge?.accountId || "",
-    customerName: charge?.customerName || "",
-    customerEmail: charge?.customerEmail || "",
+    accountId: charge?.accountId || account?._id || "",
+    customerName: charge?.customerName || account?.name || "",
+    customerEmail: charge?.customerEmail || account?.contact.email || "",
     description: charge?.description || "",
     amount: charge ? maskCurrencyBRL(charge.amountCents / 100) : "",
     dueDate: charge?.dueDate || todayISO(),
@@ -75,7 +75,7 @@ export default function ChargeForm({ charge, accounts, onClose, onSaved }: { cha
             placeholder="Sem vínculo"
             onChange={(accountId) => {
               const org = accounts.find((item) => item._id === accountId);
-              set({ accountId, customerName: form.customerName || org?.name || "" });
+              set({ accountId, customerName: form.customerName || org?.name || "", customerEmail: form.customerEmail || org?.contact.email || "" });
             }}
             options={[{ value: "", label: "Sem vínculo" }, ...accounts.map((org) => ({ value: org._id, label: org.name }))]}
           />

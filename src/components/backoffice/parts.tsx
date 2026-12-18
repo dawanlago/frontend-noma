@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { HiOutlineCheckCircle, HiOutlineClock, HiOutlineExclamationTriangle, HiOutlineGift, HiOutlineNoSymbol } from "react-icons/hi2";
-import { formatCents, monthName, type ChargeState, type CourtesyState, type RevenueRow } from "@/lib/backoffice";
+import { formatCents, monthName, type AccountState, type ChargeState, type CourtesyState, type RevenueRow } from "@/lib/backoffice";
 import { apiError } from "@/lib/errors";
 
 /** Carrega dados da tela, com erro e recarga. */
@@ -79,6 +79,13 @@ const COURTESY = {
   revoked: { label: "Encerrada", tone: CHIP.off, icon: HiOutlineNoSymbol },
 } as const;
 
+const ACCOUNT = {
+  active: { label: "Liberada", tone: CHIP.ok, icon: HiOutlineCheckCircle },
+  ended: { label: "Cortesia terminou", tone: CHIP.bad, icon: HiOutlineExclamationTriangle },
+  blocked: { label: "Bloqueada", tone: CHIP.bad, icon: HiOutlineNoSymbol },
+  inactive: { label: "Desativada", tone: CHIP.off, icon: HiOutlineNoSymbol },
+} as const;
+
 /** Situação com ícone + texto (nunca só a cor). */
 function Chip({ label, tone, icon: Icon }: { label: string; tone: string; icon: typeof HiOutlineClock }) {
   return (
@@ -89,6 +96,7 @@ function Chip({ label, tone, icon: Icon }: { label: string; tone: string; icon: 
 }
 export const ChargeChip = ({ state }: { state: ChargeState }) => <Chip {...CHARGE[state]} />;
 export const CourtesyChip = ({ state }: { state: CourtesyState }) => <Chip {...COURTESY[state]} />;
+export const AccountChip = ({ state }: { state: AccountState }) => <Chip {...ACCOUNT[state]} />;
 export const chargeLabel = (state: ChargeState) => CHARGE[state].label;
 
 /** Teto "redondo" do eixo: 1, 2, 2,5 ou 5 × 10ⁿ. */
@@ -241,6 +249,31 @@ export function RankBars({ rows, empty }: { rows: { name: string; count: number;
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Escolha entre poucas opções, em pílulas. */
+export function Segment({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void }) {
+  return (
+    <div className="seg w-full" role="radiogroup" aria-label={label}>
+      {options.map((option) => (
+        <button key={option.value} type="button" role="radio" aria-checked={value === option.value} className="seg-item flex-1" onClick={() => onChange(option.value)}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Check({ checked, disabled, onChange, label, hint }: { checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void; label: string; hint?: string }) {
+  return (
+    <label className="flex items-start gap-2.5 text-[13px] text-charcoal">
+      <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[hsl(var(--c-tan))]" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+      <span>
+        {label}
+        {hint ? <span className="block text-xs text-charcoal/55">{hint}</span> : null}
+      </span>
+    </label>
   );
 }
 

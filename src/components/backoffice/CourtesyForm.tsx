@@ -1,23 +1,11 @@
 import { useState, type FormEvent } from "react";
-import { FormError, fieldClass, fieldLabel } from "@/components/backoffice/parts";
+import { FormError, Segment, fieldClass, fieldLabel } from "@/components/backoffice/parts";
 import DateInput from "@/components/ui/DateInput";
 import Modal from "@/components/ui/Modal";
 import Select from "@/components/ui/Select";
 import { backofficeApi, type BoCourtesy, type BoOrg } from "@/lib/backoffice";
 import { apiError } from "@/lib/errors";
 import { todayISO } from "@/utils/format";
-
-function Segment({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void }) {
-  return (
-    <div className="seg w-full" role="radiogroup" aria-label={label}>
-      {options.map((option) => (
-        <button key={option.value} type="button" role="radio" aria-checked={value === option.value} className="seg-item flex-1" onClick={() => onChange(option.value)}>
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 /** Nova cortesia (conta nova ou existente) ou mudança da validade de uma que já existe. */
 export default function CourtesyForm({
