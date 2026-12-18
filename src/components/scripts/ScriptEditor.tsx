@@ -15,6 +15,7 @@ import { scriptsApi } from "@/lib/scripts/api";
 import ExportScriptModal from "./ExportScriptModal";
 import SceneListEditor, { Area } from "./SceneListEditor";
 import ScriptLinkFields from "./ScriptLinkFields";
+import { QuickRead } from "./ScriptQuickView";
 import ShareScriptModal from "./ShareScriptModal";
 import { normalize, titleOf, totalDuration, type ScriptData } from "@/lib/scripts/model";
 
@@ -27,8 +28,8 @@ interface ScriptEditorProps {
 
 /** Editor de roteiro: dados gerais, briefing vinculado e a lista de cenas. */
 export default function ScriptEditor({ id, onBack, onDuplicate, onDelete }: ScriptEditorProps) {
-  const { user } = useAuth();
-  const { data, setData, isLoading, error, saveState, ownerName, flush } = useToolDocument<ScriptData>({
+  const { user, can } = useAuth();
+  const { data, setData, isLoading, error, saveState, ownerName, access, flush } = useToolDocument<ScriptData>({
     api: scriptsApi,
     id,
     normalize,
@@ -60,7 +61,7 @@ export default function ScriptEditor({ id, onBack, onDuplicate, onDelete }: Scri
     );
   }
 
-  const showOwner = user?.role === "admin" && ownerName && ownerName !== user.name;
+  const showOwner = (user?.role === "admin" || access === "edit") && ownerName && ownerName !== user?.name;
   const briefing = briefings?.find((doc) => doc._id === data.briefingId);
   const briefingTitle = briefing?.title || "";
   const briefingOptions = [
@@ -82,6 +83,37 @@ export default function ScriptEditor({ id, onBack, onDuplicate, onDelete }: Scri
     }
   }
 
+  const isOwner = access === "owner";
+  const backLabel = can("roteiros") ? "← Meus roteiros" : "← Início";
+
+  // Liberado só para leitura.
+  if (access === "view") {
+    return (
+      <>
+        <Head>
+          <title>{`Roteiro — ${titleOf(data)} | Noma`}</title>
+        </Head>
+        <PageHeader
+          eyebrow={ownerName ? `Compartilhado por ${ownerName} · só leitura` : "Só leitura"}
+          title={titleOf(data)}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="btn-secondary" onClick={onBack}>
+                {backLabel}
+              </button>
+              <button type="button" className="btn-primary" onClick={() => setExportOpen(true)}>
+                Exportar roteiro
+              </button>
+            </div>
+          }
+        />
+        <div className="card p-4 sm:p-6">
+          <QuickRead data={data} briefingTitle={briefingTitle} />
+        </div>
+        <ExportScriptModal open={exportOpen} data={data} briefingTitle={briefingTitle} onClose={() => setExportOpen(false)} />
+      </>
+    );
+  }
 
   return (
     <>
@@ -97,18 +129,24 @@ export default function ScriptEditor({ id, onBack, onDuplicate, onDelete }: Scri
             <SaveStatus state={saveState} />
             {showOwner ? <span className="chip bg-gold/10 text-gold">Documento de {ownerName}</span> : null}
             <button type="button" className="btn-secondary" onClick={() => void run(async () => onBack())}>
-              ← Meus roteiros
+              {backLabel}
             </button>
-            <button type="button" className="btn-secondary" onClick={() => setShareOpen(true)}>
-              <HiOutlineLink className="h-4 w-4" />
-              Compartilhar
-            </button>
-            <button type="button" className="btn-secondary" disabled={busy} onClick={() => void run(onDuplicate)}>
-              Duplicar
-            </button>
-            <button type="button" className="btn-secondary !text-burgundy" disabled={busy} onClick={() => void run(onDelete)}>
-              Excluir
-            </button>
+            {isOwner ? (
+              <button type="button" className="btn-secondary" onClick={() => setShareOpen(true)}>
+                <HiOutlineLink className="h-4 w-4" />
+                Compartilhar
+              </button>
+            ) : null}
+            {can("roteiros") ? (
+              <button type="button" className="btn-secondary" disabled={busy} onClick={() => void run(onDuplicate)}>
+                Duplicar
+              </button>
+            ) : null}
+            {isOwner ? (
+              <button type="button" className="btn-secondary !text-burgundy" disabled={busy} onClick={() => void run(onDelete)}>
+                Excluir
+              </button>
+            ) : null}
           </div>
         }
       />
@@ -168,11 +206,15 @@ export default function ScriptEditor({ id, onBack, onDuplicate, onDelete }: Scri
             Exportar roteiro
           </button>
           <p className="text-xs text-charcoal/50">PDF, Word, texto ou WhatsApp — com prévia antes de gerar.</p>
-          <button type="button" className="btn-secondary w-full justify-center" onClick={() => setShareOpen(true)}>
-            <HiOutlineLink className="h-4 w-4" />
-            Compartilhar link
-          </button>
-          <p className="text-xs text-charcoal/50">Link só de leitura que acompanha as alterações em tempo real.</p>
+          {isOwner ? (
+            <>
+              <button type="button" className="btn-secondary w-full justify-center" onClick={() => setShareOpen(true)}>
+                <HiOutlineLink className="h-4 w-4" />
+                Compartilhar
+              </button>
+              <p className="text-xs text-charcoal/50">Com pessoas da equipe ou por um link só de leitura.</p>
+            </>
+          ) : null}
         </aside>
       </div>
       <ExportScriptModal open={exportOpen} data={data} briefingTitle={briefingTitle} onClose={() => setExportOpen(false)} />

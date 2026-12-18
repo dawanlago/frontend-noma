@@ -134,6 +134,8 @@ export function eventAvailability(date: string, availability: FormAvailability |
 /** Telefone brasileiro: DDD + número (10 ou 11 dígitos), com ou sem +55. */
 export function isValidPhone(value: string) {
   let digits = value.replace(/\D/g, "");
+  // Outro país: "+DDI número".
+  if (value.trim().startsWith("+") && !digits.startsWith("55")) return digits.length >= 8 && digits.length <= 15;
   if ((digits.length === 12 || digits.length === 13) && digits.startsWith("55")) digits = digits.slice(2);
   return /^[1-9]{2}\d{8,9}$/.test(digits) && (digits.length === 10 || digits[2] === "9");
 }

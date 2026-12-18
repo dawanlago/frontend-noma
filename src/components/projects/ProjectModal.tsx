@@ -197,7 +197,7 @@ function DemandsSection({ project, detail, error }: { project: Project; detail: 
         <p className="mt-3 text-[13px] text-charcoal/55">
           Nenhuma demanda ainda.{" "}
           <Link href={`/projetos/${project._id}`} className="font-semibold text-tan hover:underline">
-            Criar na página do projeto →
+            Criar no quadro →
           </Link>
         </p>
       ) : (
@@ -498,7 +498,7 @@ export default function ProjectModal({ projectId, project, stages, stageId, tota
                     </button>
                   ) : null}
                   <Link href={href} className="btn-secondary col-span-2 w-full !justify-start md:col-span-1">
-                    <HiOutlineArrowTopRightOnSquare className="h-4 w-4" /> Abrir página do projeto
+                    <HiOutlineArrowTopRightOnSquare className="h-4 w-4" /> Abrir quadro
                   </Link>
                 </div>
                 {current.hiddenFromBoard ? <p className="mt-2 text-[12px] text-charcoal/55">Este cartão está oculto do quadro.</p> : null}

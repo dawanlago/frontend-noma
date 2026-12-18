@@ -1,20 +1,21 @@
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useState } from "react";
 import { HiCheck, HiOutlineEye, HiOutlineLockClosed } from "react-icons/hi2";
 import {
+  ALL_SECTIONS as ALL,
   PROJECT_SECTIONS,
+  expandSections,
   type MemberAccess,
   type ProjectSection,
 } from "@/lib/projects";
-
-const ALL: ProjectSection[] = PROJECT_SECTIONS.map((item) => item.value);
+import Modal from "@/components/ui/Modal";
 
 /** Seções que a pessoa vê (sem entrada = tudo). */
 export function memberSections(
   access: MemberAccess[] | undefined,
   userId: string,
 ): ProjectSection[] {
-  return access?.find((item) => item.userId === userId)?.sections || ALL;
+  const saved = access?.find((item) => item.userId === userId)?.sections;
+  return saved ? expandSections(saved) : ALL;
 }
 
 /** Nova lista de acesso com as seções desta pessoa (tudo marcado = sai da lista). */
@@ -31,7 +32,7 @@ export function withMemberSections(
 
 /**
  * Equipe → "O que vê": escolhe as seções do projeto que a pessoa da equipe enxerga
- * (financeiro, documentos e arquivos, informações, todas as demandas ou só as dela, atualizações).
+ * (cada ferramenta é liberada sozinha; sem "Todas as demandas", só as dela).
  */
 export function MemberAccessButton({
   name,
@@ -45,18 +46,10 @@ export function MemberAccessButton({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<ProjectSection[]>(sections);
   const [saving, setSaving] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
   const limited = sections.length < ALL.length;
 
   useEffect(() => {
-    if (!open) return;
-    setDraft(sections);
-    box.current?.focus();
-    const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
+    if (open) setDraft(sections);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -93,28 +86,30 @@ export function MemberAccessButton({
           {limited ? "Limitado" : "Vê tudo"}
         </span>
       </button>
-      {open
-        ? createPortal(
-            <>
-              <div
-                className="fixed inset-0 z-[60] bg-charcoal/30"
-                aria-hidden
-                onClick={() => setOpen(false)}
-              />
-              <div
-                ref={box}
-                tabIndex={-1}
-                role="dialog"
-                aria-modal="true"
-                aria-label={`O que ${name} vê`}
-                className="fixed left-1/2 top-1/2 z-[61] w-[min(92vw,320px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-charcoal/[0.08] bg-surface p-4 shadow-xl"
-              >
-                <p className="text-[13px] font-semibold text-charcoal">
-                  O que {name} vê
-                </p>
-                <p className="mb-2 text-[11.5px] text-charcoal/50">
-                  Responsável, supervisão e administradores sempre veem tudo.
-                </p>
+      <Modal
+        open={open}
+        title={`O que ${name} vê`}
+        description="Responsável, supervisão e administradores sempre veem tudo."
+        onClose={() => setOpen(false)}
+        footer={
+          <>
+            <button type="button" className="btn-secondary" onClick={() => setOpen(false)}>
+              Cancelar
+            </button>
+            <button type="button" className="btn-primary" onClick={() => void save()} disabled={saving}>
+              {saving ? "Salvando…" : "Salvar"}
+            </button>
+          </>
+        }
+      >
+                <div className="mb-1 flex gap-3 text-[11.5px] font-semibold text-tan">
+                  <button type="button" className="hover:underline" onClick={() => setDraft(ALL)}>
+                    Marcar tudo
+                  </button>
+                  <button type="button" className="hover:underline" onClick={() => setDraft([])}>
+                    Desmarcar tudo
+                  </button>
+                </div>
                 <ul className="space-y-0.5">
                   {PROJECT_SECTIONS.map((item) => {
                     const checked = draft.includes(item.value);
@@ -154,28 +149,7 @@ export function MemberAccessButton({
                     );
                   })}
                 </ul>
-                <div className="mt-2 flex justify-end gap-2">
-                  <button
-                    type="button"
-                    className="btn-secondary !rounded-full !px-3 text-[12.5px]"
-                    onClick={() => setOpen(false)}
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-primary !rounded-full !px-3 text-[12.5px]"
-                    onClick={() => void save()}
-                    disabled={saving}
-                  >
-                    {saving ? "Salvando…" : "Salvar"}
-                  </button>
-                </div>
-              </div>
-            </>,
-            document.body,
-          )
-        : null}
+      </Modal>
     </div>
   );
 }

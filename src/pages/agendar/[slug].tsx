@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import PhoneInput from "@/components/ui/PhoneInput";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import { HiOutlineCalendarDays, HiOutlineCheckCircle, HiOutlineClock, HiOutlineMapPin } from "react-icons/hi2";
@@ -160,7 +161,7 @@ export default function BookingPage() {
                         </label>
                         <label className="grid gap-1.5 text-sm font-semibold text-charcoal">
                           WhatsApp
-                          <input className="input-search font-normal" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+                          <PhoneInput className="input-search font-normal" value={form.phone} onChange={(phone) => setForm({ ...form, phone })} />
                         </label>
                       </div>
                       <label className="grid gap-1.5 text-sm font-semibold text-charcoal">

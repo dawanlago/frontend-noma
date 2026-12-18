@@ -61,7 +61,7 @@ export default function BoardStagesModal({
       open={open}
       onClose={onClose}
       title="Etapas do quadro"
-      description="Colunas do quadro de projetos. Mover um cartão para a etapa de entrega conclui o projeto."
+      description="Colunas do CRM de quadros. Mover um cartão para a etapa de entrega conclui o projeto."
       footer={
         <>
           <button type="button" className="btn-secondary" onClick={onClose}>

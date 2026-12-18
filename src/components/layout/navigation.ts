@@ -118,7 +118,7 @@ export const groups: NavGroup[] = [
     modes: ["operacional"],
     items: [
       { href: "/projetos", label: "Projetos", icon: AccountTreeOutlined, module: "projetos" },
-      { href: "/roteiros", label: "Roteiros", icon: MovieCreationOutlined, module: "briefing" },
+      { href: "/roteiros", label: "Roteiros", icon: MovieCreationOutlined, module: "roteiros" },
       { href: "/briefing", label: "Briefing", icon: AssignmentOutlined, module: "briefing" },
       { href: "/registro-de-tempo", label: "Registro de tempo", icon: TimerOutlined },
       {

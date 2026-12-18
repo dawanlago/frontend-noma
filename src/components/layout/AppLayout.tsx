@@ -5,6 +5,9 @@ import TopBar from "./TopBar";
 import NotesLauncher from "@/components/notes/NotesLauncher";
 import { TimerProvider } from "@/contexts/TimerContext";
 
+/** Quadros: usam a largura toda e menos margem em cima (mais espaço para as etapas). */
+const BOARD_PAGES = new Set(["/projetos", "/projetos/[id]", "/projetos/visao-geral"]);
+
 interface AppLayoutProps {
   children: ReactNode;
 }
@@ -16,6 +19,7 @@ interface AppLayoutProps {
  */
 export default function AppLayout({ children }: AppLayoutProps) {
   const router = useRouter();
+  const isBoard = BOARD_PAGES.has(router.pathname);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   useEffect(() => {
@@ -29,9 +33,9 @@ export default function AppLayout({ children }: AppLayoutProps) {
       <main className="flex min-w-0 flex-1 flex-col sm:px-4 sm:pb-4 lg:px-6 lg:pb-6">
         <div className="noma-panel flex min-w-0 flex-1 lg:p-3">
           <Sidebar open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
-          <div className="min-w-0 flex-1 overflow-x-clip px-3 py-4 sm:px-6 sm:py-6 lg:px-7">
+          <div className={`min-w-0 flex-1 overflow-x-clip ${isBoard ? "px-3 pb-2 pt-2 sm:px-4" : "px-3 py-4 sm:px-6 sm:py-6 lg:px-7"}`}>
             {/* Remonta ao trocar de página, mas não quando só a query muda (ex.: /crm?novo=1 abre o modal e limpa a URL). */}
-            <div key={router.pathname} className="noma-page-enter mx-auto w-full min-w-0 max-w-[1360px]">
+            <div key={router.pathname} className={`noma-page-enter mx-auto w-full min-w-0 ${isBoard ? "" : "max-w-[1360px]"}`}>
               {children}
             </div>
           </div>

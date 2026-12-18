@@ -41,8 +41,10 @@ export default function ScriptQuickView({ id, onClose, onOpenFull, onSaved, star
 }
 
 function QuickViewBody({ id, open, onClose, onOpenFull, onSaved, startEditing }: Omit<ScriptQuickViewProps, "id"> & { id: string; open: boolean }) {
-  const { data, setData, isLoading, error, saveState, ownerName, flush } = useToolDocument<ScriptData>({ api: scriptsApi, id, normalize, titleOf });
-  const [editing, setEditing] = useState(Boolean(startEditing));
+  const { data, setData, isLoading, error, saveState, ownerName, access, flush } = useToolDocument<ScriptData>({ api: scriptsApi, id, normalize, titleOf });
+  const readOnly = access === "view";
+  const [wantsEdit, setEditing] = useState(Boolean(startEditing));
+  const editing = wantsEdit && !readOnly;
   const [exportOpen, setExportOpen] = useState(false);
   const router = useRouter();
   const saved = useRef(false);
@@ -104,7 +106,8 @@ function QuickViewBody({ id, open, onClose, onOpenFull, onSaved, startEditing }:
         ) : (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="seg" role="radiogroup" aria-label="Modo">
+              {readOnly ? <span className="chip bg-charcoal/[0.06] text-charcoal/65">Só leitura</span> : null}
+              <div className={readOnly ? "hidden" : "seg"} role="radiogroup" aria-label="Modo">
                 <button type="button" role="radio" aria-checked={!editing} className="seg-item inline-flex items-center gap-1.5" onClick={() => setEditing(false)}>
                   <HiOutlineEye className="h-4 w-4" />
                   Visualizar
@@ -149,7 +152,7 @@ function QuickEdit({ data, setData }: { data: ScriptData; setData: (updater: (cu
   );
 }
 
-function QuickRead({ data, briefingTitle }: { data: ScriptData; briefingTitle: string }) {
+export function QuickRead({ data, briefingTitle }: { data: ScriptData; briefingTitle: string }) {
   const total = useMemo(() => totalDuration(data.scenes), [data.scenes]);
   const times = useMemo(() => sceneTimecodes(data), [data]);
   const meta = [
@@ -224,7 +227,7 @@ function QuickRead({ data, briefingTitle }: { data: ScriptData; briefingTitle: s
           })}
         </ol>
       ) : (
-        <p className="card-muted px-4 py-6 text-center text-sm text-charcoal/55">Nenhuma cena ainda. Use “Editar” para começar.</p>
+        <p className="card-muted px-4 py-6 text-center text-sm text-charcoal/55">Nenhuma cena ainda.</p>
       )}
 
       {data.notes.trim() ? (

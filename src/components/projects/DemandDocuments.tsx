@@ -59,7 +59,8 @@ export default function DemandDocuments({ project, taskId }: { project: ProjectD
     }
   }
 
-  const canOpenScripts = can("briefing");
+  // Quem tem "Roteiro" liberado no projeto lê o roteiro mesmo sem a ferramenta Roteiros.
+  const canOpenScripts = true;
   const projectDocs = [
     { label: "Proposta", doc: project.proposal, href: (id: string) => `/propostas?id=${id}`, canOpen: can("propostas") },
     { label: "Briefing", doc: project.briefing, href: (id: string) => `/briefing?id=${id}`, canOpen: can("briefing") },

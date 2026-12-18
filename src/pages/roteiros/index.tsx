@@ -1,18 +1,21 @@
 import { useRouter } from "next/router";
 import ScriptEditor from "@/components/scripts/ScriptEditor";
 import ScriptList from "@/components/scripts/ScriptList";
+import { useAuth } from "@/contexts/AuthContext";
 import { alertDialog, confirmDialog } from "@/components/ui/DialogHost";
 import { apiError } from "@/lib/errors";
 import { scriptsApi } from "@/lib/scripts/api";
 
 export default function ScriptsPage() {
   const router = useRouter();
+  const { can } = useAuth();
   const id = typeof router.query.id === "string" ? router.query.id : null;
 
   if (!router.isReady) return null;
 
   const open = (docId: string) => void router.push({ pathname: router.pathname, query: { id: docId } });
-  const back = () => void router.push(router.pathname);
+  // Quem só recebeu o roteiro (sem a ferramenta) volta para o início.
+  const back = () => void router.push(can("roteiros") ? router.pathname : "/");
 
   if (!id) return <ScriptList onOpen={open} />;
 

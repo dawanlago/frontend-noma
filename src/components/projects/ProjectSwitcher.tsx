@@ -67,12 +67,12 @@ export default function ProjectSwitcher({ projectId, name }: { projectId: string
         className="group flex min-w-0 max-w-full items-center gap-1 rounded-lg px-1.5 py-1 text-left transition hover:bg-charcoal/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-tan/40"
         aria-haspopup="listbox"
         aria-expanded={open}
-        title="Trocar de projeto"
+        title="Mudar de quadro"
         onClick={(event) => setAnchor(event.currentTarget)}
       >
         <span className="min-w-0 truncate text-[15px] font-semibold tracking-tight text-charcoal">{name}</span>
         <HiOutlineChevronDown className={`h-4 w-4 shrink-0 text-charcoal/50 transition group-hover:text-charcoal ${open ? "rotate-180" : ""}`} aria-hidden />
-        <span className="sr-only">Trocar de projeto</span>
+        <span className="sr-only">Mudar de quadro</span>
       </button>
       <Popover
         open={open}
@@ -84,7 +84,7 @@ export default function ProjectSwitcher({ projectId, name }: { projectId: string
       >
         <div className="p-2">
           <label className="relative block">
-            <span className="sr-only">Buscar projeto</span>
+            <span className="sr-only">Buscar quadro</span>
             <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal/45" aria-hidden />
             <input
               autoFocus
@@ -94,7 +94,7 @@ export default function ProjectSwitcher({ projectId, name }: { projectId: string
               aria-controls="project-switcher-list"
               aria-activedescendant={options[active] ? `project-option-${options[active]._id}` : undefined}
               className="input-search !py-1.5 !pl-9"
-              placeholder="Buscar projeto ou cliente"
+              placeholder="Buscar quadro ou cliente"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
@@ -115,7 +115,7 @@ export default function ProjectSwitcher({ projectId, name }: { projectId: string
             {projects === null ? (
               <li className="px-3 py-3 text-[12.5px] text-charcoal/50">Carregando…</li>
             ) : !options.length ? (
-              <li className="px-3 py-3 text-[12.5px] text-charcoal/50">Nenhum projeto encontrado.</li>
+              <li className="px-3 py-3 text-[12.5px] text-charcoal/50">Nenhum quadro encontrado.</li>
             ) : (
               options.map((project, index) => {
                 const current = project._id === projectId;
@@ -134,7 +134,7 @@ export default function ProjectSwitcher({ projectId, name }: { projectId: string
                       <span className={`block truncate text-[13px] ${current ? "font-semibold text-charcoal" : "text-charcoal"}`}>{project.name}</span>
                       {project.clientName ? <span className="block truncate text-[11.5px] text-charcoal/50">{project.clientName}</span> : null}
                     </span>
-                    {current ? <HiOutlineCheck className="h-4 w-4 shrink-0 text-tan" aria-label="projeto atual" /> : null}
+                    {current ? <HiOutlineCheck className="h-4 w-4 shrink-0 text-tan" aria-label="quadro atual" /> : null}
                     {project.status === "concluido" ? <span className="shrink-0 text-[10.5px] text-charcoal/45">concluído</span> : null}
                   </li>
                 );

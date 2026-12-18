@@ -24,6 +24,7 @@ interface Options<T> {
 export function useToolDocument<T>({ api, id, normalize, titleOf, delay = 700 }: Options<T>) {
   const [data, setDataState] = useState<T | null>(null);
   const [ownerName, setOwnerName] = useState("");
+  const [access, setAccess] = useState<ToolDocument["access"]>("owner");
   const [isLoading, setIsLoading] = useState(Boolean(id));
   const [error, setError] = useState("");
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -47,6 +48,7 @@ export function useToolDocument<T>({ api, id, normalize, titleOf, delay = 700 }:
         if (cancelled) return;
         setDataState(refs.current.normalize(doc.data || {}));
         setOwnerName(doc.ownerName || "");
+        setAccess(doc.access || "owner");
         setSaveState("idle");
       })
       .catch(() => !cancelled && setError("Não foi possível abrir este documento."))
@@ -88,5 +90,5 @@ export function useToolDocument<T>({ api, id, normalize, titleOf, delay = 700 }:
   // Salva o que estiver pendente ao sair da página.
   useEffect(() => () => void flush(), [flush]);
 
-  return { data, setData, isLoading, error, saveState, ownerName, flush };
+  return { data, setData, isLoading, error, saveState, ownerName, access, flush };
 }

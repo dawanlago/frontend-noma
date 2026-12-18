@@ -1,4 +1,5 @@
 import { useState } from "react";
+import PhoneInput from "@/components/ui/PhoneInput";
 import { HiOutlinePaperClip, HiOutlineTrash } from "react-icons/hi2";
 import { areaAdminApi, type AreaPlan } from "@/lib/clientArea";
 import { Field, attempt, type SectionProps } from "./shared";
@@ -58,7 +59,7 @@ export default function AgreementsSection({ areaId, detail, reload }: SectionPro
                     <HiOutlineTrash className="h-4 w-4" />
                   </button>
                 </div>
-                <input className="input-search py-1.5" placeholder="Telefone" value={contact.phone} onChange={(event) => set({ phone: event.target.value })} />
+                <PhoneInput className="input-search py-1.5" placeholder="Telefone" aria-label="Telefone" value={contact.phone} onChange={(phone) => set({ phone })} />
                 <input className="input-search py-1.5" placeholder="E-mail" value={contact.email} onChange={(event) => set({ email: event.target.value })} />
               </div>
             );

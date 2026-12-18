@@ -21,6 +21,8 @@ export type TaskPayload = Partial<{
   time: string;
   duration: number;
   done: boolean;
+  /** Com `done`: a demanda fica na etapa em que está. */
+  stay: boolean;
   notes: string;
   ownerId: string;
   assigneeIds: string[];
@@ -43,9 +45,14 @@ export type TaskPayload = Partial<{
   scriptUrl: string;
   briefingUrl: string;
   finalUrl: string;
-  /** false = a atividade ligada ao projeto não aparece no CRM de projetos (colunas, progresso, visão geral). */
+  /** false = a atividade ligada ao projeto não aparece no quadro do projeto (colunas, progresso, visão geral). */
   hiddenFromProjectBoard: boolean;
 }>;
+
+/** Endereço da demanda no quadro do projeto: abre direto no cartão (fora do quadro, só o projeto). */
+export function taskBoardHref(task: Pick<Task, "_id" | "projectId" | "hiddenFromProjectBoard">) {
+  return `/projetos/${task.projectId}${task.hiddenFromProjectBoard ? "" : `?demanda=${task._id}`}`;
+}
 
 /** Atividades com membros, comentários e detalhe (o CRUD simples segue em `resources.tasks`). */
 export const tasksApi = {

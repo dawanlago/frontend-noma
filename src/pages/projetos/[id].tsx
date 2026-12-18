@@ -2,18 +2,27 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
+import Popover from "@mui/material/Popover";
 import {
   HiCheck,
   HiOutlineArrowPath,
   HiOutlineArrowTopRightOnSquare,
+  HiOutlineArrowDownTray,
   HiOutlineArrowUpTray,
+  HiOutlineChatBubbleBottomCenterText,
+  HiOutlineCheckCircle,
   HiOutlineDocumentDuplicate,
+  HiOutlineDocumentText,
   HiOutlineEye,
+  HiOutlineFunnel,
+  HiOutlineInformationCircle,
+  HiOutlinePaperClip,
   HiOutlinePencilSquare,
+  HiOutlinePhoto,
   HiOutlinePlus,
   HiOutlineTag,
   HiOutlineTrash,
-  HiOutlineUserGroup,
+  HiOutlineUserPlus,
   HiOutlineXMark,
 } from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
@@ -22,18 +31,26 @@ import SaveTemplateDialog from "@/components/projects/SaveTemplateDialog";
 import DemandModal, { DifficultyStars } from "@/components/projects/DemandModal";
 import FilesPanel from "@/components/projects/FilesPanel";
 import { MemberAccessButton, memberSections, withMemberSections } from "@/components/projects/MemberAccess";
+import BoardWorkspace, { DOCK_SPACE, useBoardPanels } from "@/components/projects/BoardWorkspace";
+import { CoverDialog } from "@/components/projects/BoardCover";
+import { finishPayload } from "@/components/projects/FinishDialog";
 import CardSortSelect from "@/components/projects/CardSortSelect";
 import InlineTitle from "@/components/projects/InlineTitle";
 import TaskLabels, { TaskLabelManager } from "@/components/projects/TaskLabels";
 import RecordNotes from "@/components/notes/RecordNotes";
+import { AvatarStack, taskPeople } from "@/components/tasks/TaskBits";
 import { StepsIndicator } from "@/components/tasks/TaskSteps";
 import { confirmDialog } from "@/components/ui/DialogHost";
+import Modal from "@/components/ui/Modal";
 import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
+import { rememberBoard } from "@/lib/boards";
 import { apiError } from "@/lib/errors";
 import ComplexityStars from "@/components/projects/ComplexityStars";
 import { LAST_PROJECT_KEY, boardApi, readCardSort, saveCardSort, sortCards, type BoardStage, type CardSort } from "@/lib/projectBoard";
 import {
+  ALL_SECTIONS,
+  FINISH_STAY,
   PROJECT_STATUSES,
   contractLabel,
   projectsApi,
@@ -60,6 +77,8 @@ import { formatDateOnly, todayISO } from "@/utils/format";
 const NO_PHASE = "sem-etapa";
 /** Opção "todas" do filtro de etiqueta (o Select trata "" como vazio). */
 const ALL_LABELS = "*";
+/** "Perguntar sempre" no destino das concluídas (mesmo motivo). */
+const ASK_FINISH = "*";
 
 /** Equipe do projeto (`memberIds`), quando o servidor já guarda a equipe além de responsável e supervisão. */
 type ProjectWithTeam = ProjectDetail & { memberIds?: string[] };
@@ -95,7 +114,7 @@ function TaskCard({
 }) {
   const today = todayISO();
   const late = !task.done && task.dueDate && task.dueDate < today;
-  const people = [task.ownerName, ...(task.assignees || []).map((person) => person.name)].filter(Boolean);
+  const people = taskPeople(task);
   return (
     <article
       {...dragProps}
@@ -141,7 +160,14 @@ function TaskCard({
         </button>
       </div>
       <div className="mt-2 flex items-center justify-between gap-2 pl-[28px] text-[11.5px] text-charcoal/50">
-        <span className="min-w-0 truncate">{people.join(", ") || "Sem responsável"}</span>
+        {people.length ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <AvatarStack people={people} max={4} size={22} />
+            {people.length === 1 ? <span className="min-w-0 truncate">{people[0].name}</span> : null}
+          </span>
+        ) : (
+          <span>Sem responsável</span>
+        )}
         {task.dueDate ? (
           <span className={`shrink-0 tabular-nums ${task.done ? "" : late ? "font-semibold text-burgundy" : task.dueDate === today ? "font-semibold text-gold" : ""}`}>
             {formatDateOnly(task.dueDate)}
@@ -468,6 +494,18 @@ function DocumentLink({
   );
 }
 
+type Panel = "" | "sobre" | "equipe" | "documentos" | "anotacoes" | "arquivos";
+
+/** Ícone da barra do quadro que abre um painel lateral. */
+function TopIcon({ label, count, onClick, children }: { label: string; count?: number; onClick: (event: React.MouseEvent<HTMLButtonElement>) => void; children: React.ReactNode }) {
+  return (
+    <button type="button" className="btn-ghost relative !h-9 !w-9 shrink-0" aria-label={count ? `${label} (${count})` : label} title={label} aria-haspopup="dialog" onClick={onClick}>
+      {children}
+      {count ? <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-tan px-1 text-[9.5px] font-semibold tabular-nums text-on-accent">{count}</span> : null}
+    </button>
+  );
+}
+
 interface TeamPerson {
   id: string;
   name: string;
@@ -493,7 +531,14 @@ export default function ProjectDetailPage() {
   const [demandTemplates, setDemandTemplates] = useState<DemandTemplate[]>([]);
   const [importOpen, setImportOpen] = useState(false);
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
-  const [addingPerson, setAddingPerson] = useState(false);
+  const [panel, setPanel] = useState<Panel>("");
+  const [filtersAnchor, setFiltersAnchor] = useState<HTMLElement | null>(null);
+  const [coverOpen, setCoverOpen] = useState(false);
+  const [finishOpen, setFinishOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  // Barra flutuante: caixa de entrada, planejador e quadro.
+  const workspace = useBoardPanels();
+  const [inboxOver, setInboxOver] = useState<{ col: string; index: number } | null>(null);
   // Arrastar demandas entre as colunas (etapas) e mudar a ordem (BoardKit). Coluna "sem-etapa" = sem etapa.
   const boardRef = useRef<HTMLDivElement>(null);
   const dropHandler = useRef<(drop: BoardDrop) => void>(() => undefined);
@@ -514,6 +559,7 @@ export default function ProjectDetailPage() {
   // "Página do projeto" na barra do quadro volta para este projeto.
   useEffect(() => {
     if (!projectId) return;
+    rememberBoard(projectId);
     try {
       localStorage.setItem(LAST_PROJECT_KEY, projectId);
     } catch {
@@ -632,7 +678,7 @@ export default function ProjectDetailPage() {
   }, []);
 
   // Colunas crescem com as demandas até o fim da tela (como no Trello) e rolam por dentro.
-  const columnHeight = useFillHeight(boardRef, [Boolean(project), error, notice, saved]);
+  const columnHeight = useFillHeight(boardRef, [Boolean(project), error, notice, saved, workspace.panels.board], { bottom: DOCK_SPACE });
   const collapseKey = `noma:projeto:${id}:recolhidas`;
   useEffect(() => {
     if (!id) return;
@@ -695,16 +741,44 @@ export default function ProjectDetailPage() {
     void update({ phases });
   }
 
-  function updateTask(task: ProjectTask, patch: Partial<ProjectTask>) {
+  function updateTask(task: ProjectTask, patch: Partial<ProjectTask>, stay = false) {
     // Mostra na hora; o progresso volta recalculado do servidor.
     setProject((current) => (current ? { ...current, tasks: current.tasks.map((item) => (item._id === task._id ? { ...item, ...patch } : item)) } : current));
     void run(async () => {
       await projectsApi.updateTask(project!._id, task._id, {
         ...(patch.done !== undefined ? { done: patch.done } : {}),
         ...(patch.phaseId !== undefined ? { phaseId: patch.phaseId } : {}),
+        ...(stay ? { stay: true } : {}),
       });
       announceTaskChange({ taskId: task._id, projectId: project!._id });
     }, "Não foi possível atualizar a demanda.");
+  }
+
+  /** Concluir leva o cartão para a etapa escolhida (pergunta se o quadro não tem um destino fixo). */
+  async function toggleDone(task: ProjectTask) {
+    if (task.done) {
+      updateTask(task, { done: false });
+      return;
+    }
+    const payload = await finishPayload({ projectId: project!._id, phases: project!.phases, phaseId: task.phaseId, finish: project!.finishPhaseId });
+    if (payload) updateTask(task, { done: true, ...(payload.phaseId ? { phaseId: payload.phaseId } : {}) }, payload.stay);
+  }
+
+  async function exportDemands() {
+    setExporting(true);
+    setNotice("");
+    try {
+      const url = URL.createObjectURL(await projectsApi.exportDemands(project!._id));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Demandas - ${project!.name.replace(/[\\/:*?"<>|]+/g, " ").trim()}.xlsx`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (err) {
+      setNotice(apiError(err, "Não foi possível exportar as demandas."));
+    } finally {
+      setExporting(false);
+    }
   }
 
   function changeDemandSort(next: CardSort) {
@@ -791,7 +865,9 @@ export default function ProjectDetailPage() {
   const hasTeamField = Array.isArray(project.memberIds);
   const memberIds = project.memberIds || [];
   // O que quem está logado vê neste projeto (Equipe → "O que vê"); sem a informação, tudo.
-  const sections = project.access?.sections || ["financeiro", "documentos", "informacoes", "demandas", "atualizacoes"];
+  const sections = project.access?.sections || ALL_SECTIONS;
+
+  const hasDocs = sections.includes("proposta") || sections.includes("briefing") || sections.includes("roteiro");
 
   const team: TeamPerson[] = [
     { id: project.ownerId, name: project.ownerName || "Responsável", avatar: project.ownerAvatar, role: "responsável" },
@@ -820,12 +896,11 @@ export default function ProjectDetailPage() {
   const addable = users.filter((item) => !teamIds.has(item._id)).map((item) => ({ value: item._id, label: item.name }));
 
   function addPerson(userId: string) {
-    setAddingPerson(false);
     if (!userId) return;
     // Com equipe no servidor, entra na equipe; sem ela, a primeira pessoa vira a supervisão.
     if (hasTeamField) void update({ memberIds: [...memberIds, userId] });
     else if (!project!.supervisorId) void update({ supervisorId: userId });
-    else setNotice("Este projeto já tem responsável e supervisão. Use “Editar” para ajustar a equipe.");
+    else setNotice("Este projeto já tem responsável e supervisão. Use “Editar quadro” para ajustar a equipe.");
   }
 
   // "Usar modelo": só as demandas salvas como modelo (qualquer projeto visível). As demandas
@@ -855,79 +930,85 @@ export default function ProjectDetailPage() {
         <title>{`${project.name} | Projetos | Noma`}</title>
       </Head>
 
-      {/* Cabeçalho numa linha (fixo ao rolar): abas, troca de projeto, progresso e ações. */}
-      <div className="sticky top-0 z-20 -mx-3 mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-charcoal/[0.08] bg-canvas/95 px-3 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-7 lg:top-[var(--app-top)] lg:px-7">
+      {/* Barra do quadro (estilo Trello): nome à esquerda, ícones à direita. Sem faixa de fundo. */}
+      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
         <ProjectsNav current="projeto" projectId={project._id} />
-        <div className="flex min-w-[200px] flex-1 items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 max-sm:basis-full">
           <div className="min-w-0 shrink">
             <ProjectSwitcher projectId={project._id} name={project.name} />
           </div>
           <div
-          className="flex w-28 shrink-0 items-center gap-2"
-          title={`${project.progress.tasksDone} de ${project.progress.tasksTotal} demandas concluídas · média das etapas pelo peso`}
-        >
-          <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-charcoal/[0.08]" role="progressbar" aria-label="Progresso do projeto" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
-            <div className={`h-full rounded-full ${progress >= 100 ? "bg-sage" : project.late ? "bg-burgundy" : "bg-tan"} transition-[width] duration-500`} style={{ width: `${progress}%` }} />
+            className="flex w-24 shrink-0 items-center gap-2"
+            title={`${project.progress.tasksDone} de ${project.progress.tasksTotal} demandas concluídas · média das etapas pelo peso`}
+          >
+            <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-charcoal/[0.1]" role="progressbar" aria-label="Progresso do projeto" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
+              <div className={`h-full rounded-full ${progress >= 100 ? "bg-sage" : project.late ? "bg-burgundy" : "bg-tan"} transition-[width] duration-500`} style={{ width: `${progress}%` }} />
+            </div>
+            <span className="text-[11.5px] font-semibold tabular-nums text-charcoal/70">{progress}%</span>
           </div>
-          <span className="text-[12px] font-semibold tabular-nums text-charcoal">{progress}%</span>
-          </div>
+          {project.late ? <span className="shrink-0 text-[11.5px] font-semibold text-burgundy max-sm:hidden">Atrasado</span> : null}
         </div>
-        <div className="flex items-center gap-2 max-sm:w-full lg:ml-auto">
-          <div className="w-36 min-w-0 max-sm:flex-1 lg:max-xl:w-32" aria-label="Situação do projeto">
-            <Select value={project.status} onChange={(value) => void update({ status: value as ProjectStatus })} options={PROJECT_STATUSES} />
-          </div>
+        <div className="flex shrink-0 items-center gap-0.5 max-sm:w-full max-sm:justify-between">
+          <button type="button" className="mr-1 shrink-0 rounded-full p-0.5 transition hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-tan/40" aria-label={`Equipe do quadro: ${team.map((person) => person.name).join(", ")}`} onClick={() => setPanel("equipe")}>
+            <AvatarStack people={team.map((person) => ({ _id: person.id, name: person.name, avatarUrl: person.avatar || "" }))} max={4} size={28} />
+          </button>
+          <TopIcon label="Filtrar e ordenar" count={Number(Boolean(labelFilter)) + Number(demandSort !== "manual")} onClick={(event) => setFiltersAnchor(event.currentTarget)}>
+            <HiOutlineFunnel className="h-[18px] w-[18px]" />
+          </TopIcon>
+          {hasDocs ? (
+            <TopIcon label="Documentos" onClick={() => setPanel("documentos")}>
+              <HiOutlineDocumentText className="h-[18px] w-[18px]" />
+            </TopIcon>
+          ) : null}
+          <TopIcon label="Anotações" onClick={() => setPanel("anotacoes")}>
+            <HiOutlineChatBubbleBottomCenterText className="h-[18px] w-[18px]" />
+          </TopIcon>
+          {sections.includes("arquivos") ? (
+            <TopIcon label="Arquivos" count={project.files?.length || 0} onClick={() => setPanel("arquivos")}>
+              <HiOutlinePaperClip className="h-[18px] w-[18px]" />
+            </TopIcon>
+          ) : null}
+          <TopIcon label="Sobre o quadro" onClick={() => setPanel("sobre")}>
+            <HiOutlineInformationCircle className="h-[18px] w-[18px]" />
+          </TopIcon>
+          <button type="button" className="btn-primary mx-1 shrink-0 !px-3 !py-1.5 text-[12.5px]" aria-label="Compartilhar" onClick={() => setPanel("equipe")}>
+            <HiOutlineUserPlus className="h-4 w-4" /> <span className="max-sm:hidden">Compartilhar</span>
+          </button>
           <OverflowMenu
+            plain
             items={[
+              { label: "Editar quadro", icon: <HiOutlinePencilSquare className="h-4 w-4" />, onClick: () => void router.push(`/projetos/${project._id}/editar`) },
+              { label: "Trocar capa", icon: <HiOutlinePhoto className="h-4 w-4" />, onClick: () => setCoverOpen(true) },
+              { label: "Destino ao concluir", icon: <HiOutlineCheckCircle className="h-4 w-4" />, onClick: () => setFinishOpen(true) },
+              { label: exporting ? "Exportando…" : "Exportar demandas (planilha)", icon: <HiOutlineArrowDownTray className="h-4 w-4" />, onClick: () => void exportDemands() },
               { label: "Importar demandas", icon: <HiOutlineArrowUpTray className="h-4 w-4" />, onClick: () => setImportOpen(true) },
               { label: "Salvar como modelo", icon: <HiOutlineDocumentDuplicate className="h-4 w-4" />, onClick: () => setSaveTemplateOpen(true) },
               { label: "Gerenciar etiquetas", icon: <HiOutlineTag className="h-4 w-4" />, onClick: () => setLabelsOpen(true) },
-              project.hiddenFromBoard
-                ? { label: "Mostrar no quadro de projetos", icon: <HiOutlineEye className="h-4 w-4" />, onClick: () => void update({ hiddenFromBoard: false }) }
-                : null,
-              { label: "Equipe, documentos e anotações", icon: <HiOutlineUserGroup className="h-4 w-4" />, onClick: () => document.getElementById("detalhes-do-projeto")?.scrollIntoView({ behavior: "smooth" }) },
+              project.hiddenFromBoard ? { label: "Mostrar no CRM de quadros", icon: <HiOutlineEye className="h-4 w-4" />, onClick: () => void update({ hiddenFromBoard: false }) } : null,
             ]}
           />
-          <Link href={`/projetos/${project._id}/editar`} className="btn-secondary shrink-0 !py-1.5" title="Editar projeto">
-            <HiOutlinePencilSquare className="h-4 w-4" /> <span className="max-xl:sr-only">Editar</span>
-          </Link>
         </div>
       </div>
 
-      {/* Linha de detalhes + filtros das demandas (compacta). */}
-      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-charcoal/60">
-        {project.companyId ? (
-          <Link href={`/empresas/${project.companyId}`} className="font-medium text-tan hover:underline">
-            {project.clientName}
-          </Link>
-        ) : project.contactId ? (
-          <Link href={`/contatos/${project.contactId}`} className="font-medium text-tan hover:underline">
-            {project.clientName}
-          </Link>
-        ) : (
-          <span className="font-medium text-tan">{project.clientName || "Sem cliente"}</span>
-        )}
-        {project.lead ? (
-          <Link href={`/crm/${project.lead._id}`} className="hover:underline" title="Negociação no CRM">
-            Negociação: {project.lead.name}
-          </Link>
-        ) : null}
-        <span>{contractLabel(project)}</span>
-        {stageName ? <span title="Etapa no CRM de projetos">Pipeline: {stageName}</span> : null}
-        {project.late ? <span className="font-semibold text-burgundy">Atrasado</span> : null}
-        {project.dueDate && project.durationValue ? <span className={project.late ? "text-burgundy" : ""}>Deadline {formatDateOnly(project.dueDate)}</span> : null}
-        <span className="flex items-center gap-1" title="Complexidade do projeto">
-          <ComplexityStars value={project.complexity || 0} onChange={(complexity) => void update({ complexity })} />
-        </span>
-        {project.hiddenFromBoard ? <span className="text-charcoal/45">· oculto do quadro</span> : null}
-        <div className="flex min-w-0 items-center gap-2 max-sm:w-full sm:ml-auto">
-          {labelOptions.length > 1 ? (
-            <div className="w-40 min-w-0 max-sm:flex-1" aria-label="Filtrar por etiqueta">
-              <Select value={labelFilter || ALL_LABELS} onChange={(value) => setLabelFilter(value === ALL_LABELS ? "" : value)} options={labelOptions} />
-            </div>
-          ) : null}
-          <CardSortSelect value={demandSort} onChange={changeDemandSort} className="min-w-0 max-sm:flex-1 [&>span]:hidden 2xl:[&>span]:flex" />
+      <Popover
+        open={Boolean(filtersAnchor)}
+        anchorEl={filtersAnchor}
+        onClose={() => setFiltersAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+        slotProps={{ paper: { className: "!rounded-2xl", style: { width: 280, maxWidth: "calc(100vw - 24px)" } } }}
+      >
+        <div className="space-y-3 p-3">
+          <div aria-label="Filtrar por etiqueta">
+            <p className="label-caps mb-1">Etiqueta</p>
+            <Select value={labelFilter || ALL_LABELS} onChange={(value) => setLabelFilter(value === ALL_LABELS ? "" : value)} options={labelOptions} />
+          </div>
+          <div>
+            <p className="label-caps mb-1">Ordenar por</p>
+            <CardSortSelect value={demandSort} onChange={changeDemandSort} className="[&>div]:w-full [&>span]:hidden" />
+          </div>
         </div>
-      </div>
+      </Popover>
 
       {notice ? <p className="mb-2 rounded-lg border border-burgundy/20 bg-burgundy/[0.06] px-3 py-2 text-[13px] text-burgundy">{notice}</p> : null}
       {saved ? (
@@ -942,8 +1023,17 @@ export default function ProjectDetailPage() {
       {labelFilter && !shownTasks.length ? <p className="mb-2 text-[12.5px] text-charcoal/55">Nenhuma demanda com essa etiqueta.</p> : null}
       <TaskLabelManager open={labelsOpen} onClose={() => setLabelsOpen(false)} />
 
-      {/* Etapas do projeto no mesmo formato do CRM de projetos (colunas e cartões iguais). */}
-      <section aria-label="Etapas do projeto" className="mb-6">
+      {/* Etapas do projeto no mesmo formato do CRM de quadros (colunas e cartões iguais). */}
+      <BoardWorkspace
+        state={workspace}
+        projectId={project._id}
+        phases={project.phases}
+        boardTasks={project.tasks}
+        onOpenTask={selectTask}
+        onInboxOver={setInboxOver}
+        onInboxMoved={() => void reload()}
+      >
+      <section aria-label="Etapas do projeto">
         <BoardScroller ref={boardRef} dragging={dragging}>
           {columns.map(({ key, phase, index }) => {
             const item = phase ? project.progress.phases.find((entry) => entry.phaseId === phase._id) : undefined;
@@ -960,7 +1050,7 @@ export default function ProjectDetailPage() {
                 maxHeight={columnHeight}
                 collapsed={collapsed.includes(key)}
                 onToggleCollapse={() => toggleCollapse(key)}
-                highlight={over?.col === key}
+                highlight={(over || inboxOver)?.col === key}
                 headerExtra={
                   phase ? (
                     <span
@@ -1015,7 +1105,7 @@ export default function ProjectDetailPage() {
                 <DropList
                   items={tasks}
                   colId={key}
-                  over={over}
+                  over={over || inboxOver}
                   dragId={dragId}
                   getId={(task) => task._id}
                   empty={<EmptyColumn>{phase ? "Nenhuma demanda" : "Arraste uma demanda para cá"}</EmptyColumn>}
@@ -1025,7 +1115,7 @@ export default function ProjectDetailPage() {
                       task={task}
                       selected={queryDemand === task._id}
                       dragging={dragId === task._id}
-                      onToggle={() => updateTask(task, { done: !task.done })}
+                      onToggle={() => void toggleDone(task)}
                       onSelect={() => undefined}
                       onOpen={() => selectTask(task._id)}
                       onRemove={() => void removeTask(task)}
@@ -1042,6 +1132,7 @@ export default function ProjectDetailPage() {
           <AddPhaseColumn onAdd={addPhase} />
         </BoardScroller>
       </section>
+      </BoardWorkspace>
 
       {queryDemand ? (
         <DemandModal
@@ -1055,9 +1146,10 @@ export default function ProjectDetailPage() {
         />
       ) : null}
 
-      <div id="detalhes-do-projeto" className="grid scroll-mt-24 grid-cols-1 gap-4 lg:grid-cols-3">
-        <section className="card p-4 sm:p-5">
-          <p className="label-caps mb-3">Equipe</p>
+      {/* Painéis abertos pelos ícones do topo. */}
+      <Modal variant="drawer" open={panel === "equipe"} title="Compartilhar o quadro" description="Quem participa e o que cada pessoa vê." onClose={() => setPanel("")}>
+        <div className="space-y-4">
+          <Select value="" placeholder="Adicionar pessoa ao quadro" onChange={addPerson} options={addable} />
           <ul className="space-y-2">
             {team.map((person) => (
               <li key={`${person.role}-${person.id}`} className="group flex items-center gap-2.5">
@@ -1080,30 +1172,12 @@ export default function ProjectDetailPage() {
               </li>
             ))}
           </ul>
-          {addingPerson ? (
-            <div className="mt-3">
-              <Select value="" placeholder="Escolha a pessoa" onChange={addPerson} options={addable} />
-              <button type="button" className="mt-1 text-xs text-charcoal/55 hover:underline" onClick={() => setAddingPerson(false)}>
-                Cancelar
-              </button>
-            </div>
-          ) : (
-            <button type="button" className="mt-3 flex items-center gap-2.5 text-[13px] font-semibold text-tan hover:underline" onClick={() => setAddingPerson(true)}>
-              <span className="flex h-[30px] w-[30px] items-center justify-center rounded-full border border-tan/50">
-                <HiOutlinePlus className="h-4 w-4" />
-              </span>
-              Adicionar pessoa
-            </button>
-          )}
-          <p className="mt-4 text-xs text-charcoal/50">
-            Início {formatDateOnly(project.startDate) || "—"} · {contractLabel(project)}
-            {stageName ? ` · Pipeline: ${stageName}` : ""}
-          </p>
-        </section>
+        </div>
+      </Modal>
 
-        {sections.includes("documentos") ? (
-        <section className="card space-y-2.5 p-4 sm:p-5">
-          <p className="label-caps mb-1">Documentos</p>
+      <Modal variant="drawer" open={panel === "documentos"} title="Documentos" description="Proposta, briefing e roteiro ligados a este quadro." onClose={() => setPanel("")}>
+        <div className="space-y-2.5">
+          {sections.includes("proposta") ? (
           <DocumentLink
             label="Proposta"
             doc={project.proposal}
@@ -1112,6 +1186,8 @@ export default function ProjectDetailPage() {
             canOpen={can("propostas")}
             onLink={(docId) => void update({ proposalId: docId })}
           />
+          ) : null}
+          {sections.includes("briefing") ? (
           <DocumentLink
             label="Briefing"
             doc={project.briefing}
@@ -1120,37 +1196,51 @@ export default function ProjectDetailPage() {
             canOpen={can("briefing")}
             onLink={(docId) => void update({ briefingId: docId })}
           />
+          ) : null}
+          {sections.includes("roteiro") ? (
           <DocumentLink
             label="Roteiro"
             doc={project.script || null}
             href={(docId) => `/roteiros?id=${docId}`}
             options={scripts}
-            canOpen={can("briefing")}
+            canOpen
             onLink={(docId) => void update({ scriptId: docId })}
           />
-        </section>
-        ) : null}
+          ) : null}
+        </div>
+      </Modal>
 
-        {sections.includes("informacoes") ? (
-        <section className="card p-4 sm:p-5">
-          <p className="label-caps mb-2">Anotações do projeto</p>
-          <textarea
-            className="input-search min-h-[110px] resize-y"
-            placeholder="Combinados, links de material, observações da produção"
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-            onBlur={() => {
-              if (notes !== project.notes) void update({ notes });
-            }}
-          />
-          <p className="mt-1 text-[11px] text-charcoal/45">Salva ao sair do campo.</p>
-        </section>
+      <Modal
+        variant="drawer"
+        open={panel === "anotacoes"}
+        title="Anotações"
+        onClose={() => {
+          if (notes !== project.notes) void update({ notes });
+          setPanel("");
+        }}
+      >
+        {sections.includes("anotacoes") ? (
+          <div className="mb-5">
+            <p className="label-caps mb-2">Anotações do quadro</p>
+            <textarea
+              className="input-search min-h-[180px] resize-y"
+              placeholder="Combinados, links de material, observações da produção"
+              aria-label="Anotações do quadro"
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              onBlur={() => {
+                if (notes !== project.notes) void update({ notes });
+              }}
+            />
+            <p className="mt-1 text-[11px] text-charcoal/45">Salva ao sair do campo.</p>
+          </div>
         ) : null}
-      </div>
+        <RecordNotes type="project" id={project._id} />
+      </Modal>
 
-      {sections.includes("documentos") ? (
+      <Modal variant="drawer" open={panel === "arquivos"} title="Arquivos" onClose={() => setPanel("")}>
         <FilesPanel
-          className="card mt-4 p-4 sm:p-5"
+          className=""
           files={project.files || []}
           onChange={(files) => setProject((current) => (current ? { ...current, files } : current))}
           api={{
@@ -1159,11 +1249,82 @@ export default function ProjectDetailPage() {
             remove: (fileId) => projectsApi.removeFile(project._id, fileId),
           }}
         />
-      ) : null}
+      </Modal>
 
-      <div className="mt-4">
-        <RecordNotes type="project" id={project._id} />
-      </div>
+      <Modal variant="drawer" open={panel === "sobre"} title="Sobre o quadro" description={project.name} onClose={() => setPanel("")}>
+        <dl className="space-y-4 text-[13.5px] text-charcoal">
+          <div>
+            <dt className="label-caps mb-1">Situação</dt>
+            <dd>
+              <Select value={project.status} onChange={(value) => void update({ status: value as ProjectStatus })} options={PROJECT_STATUSES} />
+            </dd>
+          </div>
+          {sections.includes("cliente") ? (
+            <div>
+              <dt className="label-caps mb-1">Cliente</dt>
+              <dd>
+                {project.companyId || project.contactId ? (
+                  <Link href={project.companyId ? `/empresas/${project.companyId}` : `/contatos/${project.contactId}`} className="font-medium text-tan hover:underline">
+                    {project.clientName}
+                  </Link>
+                ) : (
+                  project.clientName || "Sem cliente"
+                )}
+              </dd>
+            </div>
+          ) : null}
+          {project.lead ? (
+            <div>
+              <dt className="label-caps mb-1">Negociação</dt>
+              <dd>
+                <Link href={`/crm/${project.lead._id}`} className="font-medium text-tan hover:underline">
+                  {project.lead.name}
+                </Link>
+              </dd>
+            </div>
+          ) : null}
+          <div>
+            <dt className="label-caps mb-1">Contrato</dt>
+            <dd>{contractLabel(project)}</dd>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <dt className="label-caps mb-1">Início</dt>
+              <dd>{formatDateOnly(project.startDate) || "—"}</dd>
+            </div>
+            <div>
+              <dt className="label-caps mb-1">Prazo</dt>
+              <dd className={project.late ? "font-semibold text-burgundy" : ""}>{formatDateOnly(project.dueDate || project.endDate) || "—"}</dd>
+            </div>
+          </div>
+          {stageName ? (
+            <div>
+              <dt className="label-caps mb-1">Etapa no CRM de quadros</dt>
+              <dd>{stageName}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt className="label-caps mb-1">Complexidade</dt>
+            <dd>
+              <ComplexityStars value={project.complexity || 0} onChange={(complexity) => void update({ complexity })} />
+            </dd>
+          </div>
+        </dl>
+      </Modal>
+
+      <Modal open={finishOpen} title="Destino ao concluir" description="Para qual etapa vai o cartão quando a demanda é concluída neste quadro." onClose={() => setFinishOpen(false)}>
+        <Select
+          value={project.finishPhaseId || ASK_FINISH}
+          onChange={(value) => void update({ finishPhaseId: value === ASK_FINISH ? "" : value })}
+          options={[
+            { value: ASK_FINISH, label: "Perguntar sempre" },
+            { value: FINISH_STAY, label: "Manter na etapa em que está" },
+            ...project.phases.map((phase) => ({ value: phase._id, label: phase.name })),
+          ]}
+        />
+        <p className="mt-2 text-[12px] text-charcoal/55">Vale também para demandas concluídas pelas Atividades.</p>
+      </Modal>
+      <CoverDialog project={coverOpen ? project : null} onClose={() => setCoverOpen(false)} onSaved={(_id, cover) => setProject((current) => (current ? { ...current, cover } : current))} />
 
       <DemandImportModal
         open={importOpen}

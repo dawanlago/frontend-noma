@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import ContentCopyRounded from "@mui/icons-material/ContentCopyRounded";
 import OpenInNewRounded from "@mui/icons-material/OpenInNewRounded";
 import { confirmDialog } from "@/components/ui/DialogHost";
+import ScriptPeople from "@/components/scripts/ScriptPeople";
 import Modal from "@/components/ui/Modal";
 import { apiError } from "@/lib/errors";
 import { scriptLinkUrl, scriptsApi, type ScriptShare } from "@/lib/scripts/api";
@@ -16,7 +17,7 @@ interface ShareScriptModalProps {
   beforeCreate?: () => Promise<unknown>;
 }
 
-/** "Compartilhar": link público só de leitura (/r/<token>), que mostra sempre a versão salva mais recente. */
+/** "Compartilhar": pessoas da equipe e link público só de leitura (/r/<token>), que mostra sempre a versão salva mais recente. */
 export default function ShareScriptModal({ id, open, onClose, beforeCreate }: ShareScriptModalProps) {
   const [share, setShare] = useState<ScriptShare | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -96,9 +97,11 @@ export default function ShareScriptModal({ id, open, onClose, beforeCreate }: Sh
       onClose={onClose}
       size="lg"
       title="Compartilhar roteiro"
-      description="Um link só de leitura para o cliente ou a equipe acompanhar o roteiro online. Cada alteração salva aparece no link em segundos."
+      description="Dê acesso a pessoas da equipe ou gere um link só de leitura para o cliente."
     >
       <div className="space-y-5">
+        <ScriptPeople id={id} />
+        <p className="label-caps border-t border-charcoal/[0.08] pt-4">Link público</p>
         {error ? <p className="rounded-xl border border-burgundy/20 bg-burgundy/[0.06] px-4 py-3 text-sm text-burgundy">{error}</p> : null}
 
         {!share && isLoading ? (

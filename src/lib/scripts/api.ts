@@ -44,6 +44,9 @@ export interface PublicScriptResponse {
   brand?: { name: string; logo: string; color: string };
 }
 
+/** Pessoa da equipe com acesso ao roteiro. */
+export type ScriptPerson = { userId: string; level: "view" | "edit" };
+
 const sharePath = (id: string) => `/tools/script/documents/${id}/share`;
 
 /** `resources.tools.scripts` com o tipo dos dados do roteiro. */
@@ -55,6 +58,9 @@ export const scriptsApi = {
   update: (id: string, payload: { title?: string; data?: ScriptData }) => base.update(id, payload) as Promise<ToolDocument<ScriptData>>,
   duplicate: (id: string) => base.duplicate(id) as Promise<ToolDocument<ScriptData>>,
   remove: base.remove,
+  /** Define quem da equipe vê ou edita (substitui a lista). */
+  setPeople: async (id: string, people: ScriptPerson[]) =>
+    (await api.put<{ data: { sharedWith: ScriptPerson[] } }>(`/tools/script/documents/${id}/people`, { people })).data.data.sharedWith,
   share: {
     get: async (id: string) => (await api.get<{ data: ScriptShare }>(sharePath(id))).data.data,
     /** Cria, reativa ou (com `regenerate`) troca o link. */

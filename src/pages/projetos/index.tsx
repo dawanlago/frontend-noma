@@ -15,6 +15,9 @@ import {
 } from "react-icons/hi2";
 import BoardStagesModal from "@/components/projects/BoardStagesModal";
 import { OverflowMenu, useFillHeight } from "@/components/projects/BoardKit";
+import { CoverDialog } from "@/components/projects/BoardCover";
+import BoardWorkspace, { DOCK_SPACE, useBoardPanels } from "@/components/projects/BoardWorkspace";
+import ProjectGallery from "@/components/projects/ProjectGallery";
 import ProjectsNav from "@/components/projects/ProjectsNav";
 import CardSortSelect from "@/components/projects/CardSortSelect";
 import TemplateManager from "@/components/projects/TemplateManager";
@@ -28,7 +31,7 @@ import { LAST_PROJECT_KEY, boardApi, readCardSort, saveCardSort, sortCards, stat
 import { projectsApi, type Project } from "@/lib/projects";
 import { formatDuration, timeApi } from "@/lib/time";
 
-type View = "quadro" | "lista";
+type View = "quadro" | "lista" | "galeria";
 const VIEW_KEY = "noma:projetos:view";
 const SORT_KEY = "noma:projetos:ordem";
 const COLLAPSED_KEY = "noma:projetos:recolhidas";
@@ -78,8 +81,9 @@ export default function ProjectsPage() {
   const [sort, setSort] = useState<CardSort>("manual");
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [notice, setNotice] = useState("");
+  const [coverOf, setCoverOf] = useState<Project | null>(null);
+  const workspace = useBoardPanels();
   const boardRef = useRef<HTMLDivElement>(null);
-  const navRef = useRef<HTMLDivElement>(null);
   // Movimentos em andamento: a atualização automática espera para não desfazer a tela.
   const pending = useRef(0);
 
@@ -118,7 +122,7 @@ export default function ProjectsPage() {
 
   useEffect(() => {
     const saved = readStored(VIEW_KEY);
-    if (saved === "lista" || saved === "quadro") setView(saved);
+    if (saved === "lista" || saved === "quadro" || saved === "galeria") setView(saved);
   }, []);
 
   function changeView(next: View) {
@@ -397,21 +401,18 @@ export default function ProjectsPage() {
   const loading = projects === null;
 
   // Colunas crescem com os cartões até o fim da tela (como no Trello) e rolam por dentro.
-  const boardHeight = useFillHeight(boardRef, [view, loading, error, notice, showArchived, showHidden]);
+  const boardHeight = useFillHeight(boardRef, [view, loading, error, notice, showArchived, showHidden, workspace.panels.board], { bottom: DOCK_SPACE });
 
   const canSeeAll = seesAll("projetos");
 
   return (
     <>
       <Head>
-        <title>CRM de projetos | Noma</title>
+        <title>CRM de quadros | Noma</title>
       </Head>
 
-      {/* Cabeçalho numa linha (fixo ao rolar): abas = título, números, busca, visualização, ordem e ações. */}
-      <div
-        ref={navRef}
-        className="sticky top-0 z-20 -mx-3 mb-3 lg:top-[var(--app-top)] flex flex-wrap items-center gap-2 border-b border-charcoal/[0.08] bg-canvas/95 px-3 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-7 lg:px-7"
-      >
+      {/* Barra do CRM de quadros: abas = título, números, busca, visualização, ordem e ações. */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <ProjectsNav current="crm" />
 
         <p className="hidden shrink-0 text-[12px] tabular-nums text-charcoal/55 min-[1500px]:block" aria-live="polite">
@@ -450,12 +451,13 @@ export default function ProjectsPage() {
           ) : null}
         </label>
 
-        <div className="flex min-w-0 items-center gap-2 max-sm:w-full lg:ml-auto">
-          <div className="seg shrink-0" role="tablist" aria-label="Visualização">
+        <div className="flex min-w-0 items-center gap-2 max-sm:w-full max-sm:flex-wrap lg:ml-auto">
+          <div className="seg shrink-0 max-sm:mr-auto" role="tablist" aria-label="Visualização">
             {(
               [
-                ["quadro", "Quadro"],
+                ["quadro", "Kanban"],
                 ["lista", "Lista"],
+                ["galeria", "Galeria"],
               ] as const
             ).map(([value, label]) => (
               <button key={value} type="button" role="tab" aria-selected={view === value} className="seg-item" onClick={() => changeView(value)}>
@@ -463,14 +465,15 @@ export default function ProjectsPage() {
               </button>
             ))}
           </div>
-          <CardSortSelect value={sort} onChange={changeSort} className="min-w-0 max-sm:flex-1 [&>span]:hidden 2xl:[&>span]:flex" />
+          <CardSortSelect value={sort} onChange={changeSort} className="min-w-0 max-sm:order-last max-sm:basis-full [&>span]:hidden 2xl:[&>span]:flex" />
           <OverflowMenu
+            plain
             items={[
               { label: "Modelos de cartão", icon: <HiOutlineDocumentDuplicate className="h-4 w-4" />, onClick: () => setTemplatesOpen(true) },
               view === "quadro" && canSeeAll
                 ? { label: "Etapas do quadro", icon: <HiOutlineAdjustmentsHorizontal className="h-4 w-4" />, onClick: () => setStagesOpen(true) }
                 : null,
-              view === "quadro"
+              view !== "lista"
                 ? {
                     label: `Mostrar arquivados${archivedCount ? ` (${archivedCount})` : ""}`,
                     icon: <HiOutlineArchiveBox className="h-4 w-4" />,
@@ -478,7 +481,7 @@ export default function ProjectsPage() {
                     onClick: () => setShowArchived((value) => !value),
                   }
                 : null,
-              view === "quadro" && hiddenCount
+              view !== "lista" && hiddenCount
                 ? {
                     label: `Mostrar ocultos (${hiddenCount})`,
                     hint: "Cartões ocultos do quadro (ex.: usados só como modelo)",
@@ -489,8 +492,8 @@ export default function ProjectsPage() {
                 : null,
             ]}
           />
-          <Link href="/projetos/novo" className="btn-primary shrink-0 !py-1.5" title="Novo projeto">
-            <HiOutlinePlus className="h-4 w-4" /> <span className="max-sm:sr-only">Novo projeto</span>
+          <Link href="/projetos/novo" className="btn-primary shrink-0 !py-1.5" title="Novo quadro">
+            <HiOutlinePlus className="h-4 w-4" /> <span className="max-sm:sr-only">Novo quadro</span>
           </Link>
         </div>
       </div>
@@ -525,15 +528,19 @@ export default function ProjectsPage() {
           <div className="skeleton h-40" />
           <div className="skeleton h-40" />
         </div>
-      ) : view === "lista" ? (
+      ) : (
+      <BoardWorkspace state={workspace}>
+      {view === "lista" ? (
         <ProjectListView projects={listed} onOpen={goToProject} />
+      ) : view === "galeria" ? (
+        <ProjectGallery projects={onBoard} stageName={(project) => stages.find((stage) => stage._id === stageOf(project))?.name || ""} onOpen={goToProject} onCover={setCoverOf} />
       ) : !active.length ? (
         <div className="panel-glass p-8 text-center">
           <HiOutlineSquares2X2 className="mx-auto h-7 w-7 text-charcoal/40" aria-hidden />
-          <p className="mt-2 text-sm font-semibold text-charcoal">Nenhum projeto no quadro.</p>
-          <p className="mt-1 text-sm text-charcoal/60">Crie um projeto do zero, de um modelo salvo ou de uma negociação ganha no CRM.</p>
+          <p className="mt-2 text-sm font-semibold text-charcoal">Nenhum quadro ainda.</p>
+          <p className="mt-1 text-sm text-charcoal/60">Crie um quadro do zero, de um modelo salvo ou de uma negociação ganha no CRM.</p>
           <Link href="/projetos/novo" className="btn-primary mt-4">
-            <HiOutlinePlus className="h-4 w-4" /> Novo projeto
+            <HiOutlinePlus className="h-4 w-4" /> Novo quadro
           </Link>
         </div>
       ) : (
@@ -554,12 +561,15 @@ export default function ProjectsPage() {
             onMove={(project, stageId, orderedIds) => void move(project, stageId, orderedIds)}
             onReorder={(stageId, orderedIds) => void reorder(stageId, orderedIds)}
             onArchive={(list, archived) => void archive(list, archived)}
+            onCover={setCoverOf}
           />
         </div>
       )}
+      </BoardWorkspace>
+      )}
 
       {/* Quadro primeiro; a visão da equipe fica abaixo. */}
-      <div className="mt-8">
+      <div className="mb-20 mt-8">
         <TeamOverview />
       </div>
 
@@ -573,6 +583,12 @@ export default function ProjectsPage() {
         onMove={(project, stageId) => void move(project, stageId)}
         onHiddenChange={(project, hidden) => void setHiddenFromBoard(project, hidden)}
         onComplexityChange={(project, value) => void setComplexity(project, value)}
+      />
+
+      <CoverDialog
+        project={coverOf}
+        onClose={() => setCoverOf(null)}
+        onSaved={(id, cover) => setProjects((current) => (current || []).map((item) => (item._id === id ? { ...item, cover } : item)))}
       />
 
       <TemplateManager

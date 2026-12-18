@@ -6,6 +6,7 @@ import { HiCheck, HiOutlineArrowsRightLeft, HiOutlineCalendarDays } from "react-
 import { AvatarStack, TaskIndicators, taskPeople } from "@/components/tasks/TaskBits";
 import { TaskTypeBadge } from "@/components/tasks/TaskType";
 import { BOARD_COLUMNS, boardColumnOf, boardMove, type BoardColumn } from "@/lib/activityBoard";
+import { taskBoardHref } from "@/lib/tasks";
 import type { Task } from "@/types";
 import { formatDateOnly } from "@/utils/format";
 
@@ -113,7 +114,7 @@ function BoardCard({
         <div className="mt-2 flex items-center justify-between gap-2 pl-[28px]">
           <span className="min-w-0 truncate text-xs">
             {task.projectId ? (
-              <Link href={`/projetos/${task.projectId}`} onClick={(event) => event.stopPropagation()} className="font-medium text-tan hover:underline">
+              <Link href={taskBoardHref(task)} onClick={(event) => event.stopPropagation()} className="font-medium text-tan hover:underline">
                 {task.projectName || "Projeto"}
               </Link>
             ) : task.leadId ? (

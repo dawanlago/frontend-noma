@@ -36,7 +36,7 @@ interface FormState {
   link: LinkKind;
   leadId: string;
   projectId: string;
-  /** Vinculada a projeto: aparece como demanda no CRM de projetos (padrão: sim, como antes). */
+  /** Vinculada a projeto: aparece como demanda no quadro do projeto (padrão: sim, como antes). */
   showOnBoard: boolean;
   notes: string;
 }

@@ -14,7 +14,9 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const { isAuthenticated, isLoading, isAdmin, can } = useAuth();
   const isPublic = isPublicRoute(router.pathname);
   const needsAdmin = isAdminRoute(router.pathname);
-  const requiredModule = moduleForPath(router.pathname);
+  // Roteiro compartilhado abre pelo link mesmo sem o acesso a Roteiros (o servidor confere a pessoa).
+  const sharedScript = router.pathname === "/roteiros" && typeof router.query.id === "string";
+  const requiredModule = sharedScript ? null : moduleForPath(router.pathname);
   const blocked =
     !isPublic && isAuthenticated && ((needsAdmin && !isAdmin) || (requiredModule !== null && !can(requiredModule)));
 

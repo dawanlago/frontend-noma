@@ -19,6 +19,7 @@ export type ModuleKey =
   | "orcamento"
   | "contratos"
   | "briefing"
+  | "roteiros"
   | "projetos"
   | "financeiro"
   | "planejamento"
@@ -482,6 +483,8 @@ export interface Task extends Owned {
   projectName?: string;
   phaseId?: string;
   projectPhases?: { _id: string; name: string }[];
+  /** Destino da demanda concluída no quadro ("" = perguntar, "stay" = fica onde está). */
+  projectFinish?: string;
   /** Valor da lista `taskType` (reunião, ligação...). */
   type?: string;
   /** YYYY-MM-DD ou vazio. */
@@ -523,7 +526,7 @@ export interface Task extends Owned {
   changeRequestOpen?: boolean;
   changeRequestAt?: string;
   history?: TaskHistoryEntry[];
-  /** Atividade ligada ao projeto fora do CRM de projetos (não aparece nas colunas nem no progresso). */
+  /** Atividade ligada ao projeto fora do quadro do projeto (não aparece nas colunas nem no progresso). */
   hiddenFromProjectBoard?: boolean;
   /** Resposta provisória do modo offline (ainda não enviada). */
   offlinePending?: boolean;
@@ -944,6 +947,9 @@ export interface ToolDocument<T = Record<string, unknown>> extends Owned {
   data: T;
   createdAt: string;
   updatedAt: string;
+  /** Roteiros: pessoas da equipe com acesso e o que quem está logado pode fazer. */
+  sharedWith?: { userId: string; level: "view" | "edit" }[];
+  access?: "owner" | "edit" | "view";
   /** Só na listagem de propostas: resumo do link público. */
   share?: ProposalShareSummary | null;
 }

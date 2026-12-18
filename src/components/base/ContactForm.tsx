@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import PhoneInput from "@/components/ui/PhoneInput";
 import Autocomplete from "@mui/material/Autocomplete";
 import TextField from "@mui/material/TextField";
 import CustomFieldsInputs from "@/components/options/CustomFieldsInputs";
@@ -9,7 +10,7 @@ import Modal from "@/components/ui/Modal";
 import { apiError } from "@/lib/errors";
 import { duplicateOf, resources } from "@/lib/resources";
 import type { Company, Contact, ContactDuplicate } from "@/types";
-import { maskCpf, maskPhone } from "@/utils/format";
+import { maskCpf } from "@/utils/format";
 import AffinityStars from "./AffinityStars";
 import CompanyForm from "./CompanyForm";
 import ImageInput from "./ImageInput";
@@ -157,7 +158,7 @@ export default function ContactForm({ open, contact, initial, allowReuse, onClos
             <input className="input-search" value={form.fullName || ""} onChange={(e) => set("fullName", e.target.value)} />
           </Field>
           <Field label="Telefone / WhatsApp">
-            <input className="input-search" value={form.phone} placeholder="(00) 00000-0000" onChange={(e) => set("phone", maskPhone(e.target.value))} />
+            <PhoneInput value={form.phone} onChange={(phone) => set("phone", phone)} />
           </Field>
           <Field label="E-mail">
             <input className="input-search" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} />

@@ -21,7 +21,8 @@ export const MODULES: ModuleInfo[] = [
   { key: "propostas", label: "Gerador de Propostas", description: "Propostas comerciais.", paths: ["/propostas"] },
   { key: "orcamento", label: "Calculadora de Orçamento", description: "Precificação de projetos.", paths: ["/orcamento"] },
   { key: "contratos", label: "Contratos", description: "Gerador e contratos importados.", paths: ["/contratos"] },
-  { key: "briefing", label: "Gerador de Briefing", description: "Briefings de produção e roteiros.", paths: ["/briefing", "/roteiros"] },
+  { key: "briefing", label: "Gerador de Briefing", description: "Briefings de produção.", paths: ["/briefing"] },
+  { key: "roteiros", label: "Roteiros", description: "Roteiros dos vídeos: cenas, falas e durações.", paths: ["/roteiros"] },
   { key: "projetos", label: "Projetos", description: "Projetos dos clientes, etapas, demandas e progresso.", paths: ["/projetos", "/area-do-cliente"] },
   { key: "financeiro", label: "Financeiro", description: "Entradas, despesas, metas e planilha.", paths: ["/financeiro"] },
   {
@@ -44,7 +45,7 @@ export const MODULES: ModuleInfo[] = [
  * Módulos em que cada registro tem dono: neles dá para limitar o usuário ao que ele criou
  * ("Só os meus") ou liberar tudo da empresa ("Todos"). Nos demais o acesso é sim ou não.
  */
-export const SCOPED_MODULES: ModuleKey[] = ["crm", "formularios", "propostas", "orcamento", "contratos", "briefing", "projetos", "financeiro"];
+export const SCOPED_MODULES: ModuleKey[] = ["crm", "formularios", "propostas", "orcamento", "contratos", "briefing", "roteiros", "projetos", "financeiro"];
 
 export const ALL_MODULE_KEYS = MODULES.map((item) => item.key);
 

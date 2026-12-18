@@ -3,15 +3,46 @@ import type { FileEntry, Task } from "@/types";
 import type { FileEntryPayload } from "./tasks";
 
 /** Seções do projeto que cada pessoa da equipe pode ver (Equipe → "O que vê"). */
-export type ProjectSection = "financeiro" | "documentos" | "informacoes" | "demandas" | "atualizacoes";
+export type ProjectSection =
+  | "financeiro"
+  | "proposta"
+  | "briefing"
+  | "roteiro"
+  | "arquivos"
+  | "anotacoes"
+  | "cliente"
+  | "negociacao"
+  | "demandas"
+  | "atualizacoes";
 
 export const PROJECT_SECTIONS: { value: ProjectSection; label: string; hint: string }[] = [
   { value: "financeiro", label: "Financeiro", hint: "Valor do projeto" },
-  { value: "documentos", label: "Documentos e arquivos", hint: "Proposta, briefing, roteiro e arquivos" },
-  { value: "informacoes", label: "Informações do projeto", hint: "Anotações, cliente e negociação" },
+  { value: "proposta", label: "Proposta", hint: "Proposta ligada ao projeto" },
+  { value: "briefing", label: "Briefing", hint: "Briefing do projeto e das demandas" },
+  { value: "roteiro", label: "Roteiro", hint: "Roteiro do projeto e das demandas (leitura)" },
+  { value: "arquivos", label: "Arquivos", hint: "Arquivos e links anexados" },
+  { value: "anotacoes", label: "Anotações", hint: "Anotações do projeto" },
+  { value: "cliente", label: "Cliente", hint: "Nome e contato do cliente" },
+  { value: "negociacao", label: "Negociação", hint: "Negócio do CRM ligado ao projeto" },
   { value: "demandas", label: "Todas as demandas", hint: "Desmarcado: só as demandas dela" },
   { value: "atualizacoes", label: "Atualizações", hint: "Atualizações do dia" },
 ];
+
+export const ALL_SECTIONS: ProjectSection[] = PROJECT_SECTIONS.map((item) => item.value);
+
+/** Grupos salvos antes de cada ferramenta ter o seu acesso. */
+const LEGACY_SECTIONS: Record<string, ProjectSection[]> = {
+  documentos: ["proposta", "briefing", "roteiro", "arquivos"],
+  informacoes: ["anotacoes", "cliente", "negociacao"],
+};
+
+export function expandSections(sections: string[]): ProjectSection[] {
+  const wanted = new Set(sections.flatMap((section) => LEGACY_SECTIONS[section] || [section as ProjectSection]));
+  return ALL_SECTIONS.filter((section) => wanted.has(section));
+}
+
+/** "stay" = a demanda concluída fica na etapa em que está. */
+export const FINISH_STAY = "stay";
 
 export interface MemberAccess {
   userId: string;
@@ -173,6 +204,10 @@ export interface Project {
   position?: number;
   /** Arquivado do quadro (só aparece com "Mostrar arquivados"). */
   archivedAt?: string;
+  /** Imagem de capa do quadro (galeria e cartões). */
+  cover?: string;
+  /** Para onde vai a demanda concluída: "" = perguntar, "stay" = fica onde está, ou a etapa. */
+  finishPhaseId?: string;
   /** Quando entrou na etapa de entrega (agrupa a etapa final por mês). */
   deliveredAt?: string;
   completedAt?: string;
@@ -250,6 +285,8 @@ export type ProjectPayload = Partial<{
   autoRenew: boolean;
   deliveryType: string;
   format: string;
+  cover: string;
+  finishPhaseId: string;
 }>;
 
 export type ProjectTaskPayload = Partial<{
@@ -259,6 +296,8 @@ export type ProjectTaskPayload = Partial<{
   dueDate: string;
   phaseId: string;
   done: boolean;
+  /** Com `done`: fica na etapa em que está. */
+  stay: boolean;
   notes: string;
   type: string;
   scriptId: string;
@@ -306,6 +345,8 @@ export const projectsApi = {
   addFile: async (id: string, payload: FileEntryPayload) => (await api.post<{ data: FileEntry[] }>(`/projects/${id}/files`, payload)).data.data,
   renameFile: async (id: string, fileId: string, name: string) => (await api.patch<{ data: FileEntry[] }>(`/projects/${id}/files/${fileId}`, { name })).data.data,
   removeFile: async (id: string, fileId: string) => (await api.delete<{ data: FileEntry[] }>(`/projects/${id}/files/${fileId}`)).data.data,
+  /** Planilha (.xlsx) com as demandas do quadro, no modelo da importação. */
+  exportDemands: async (id: string) => (await api.get<Blob>(`/projects/${id}/export`, { responseType: "blob" })).data,
   template: async () => (await api.get<{ data: { phases: ProjectPhase[] } }>("/projects/template")).data.data.phases,
   saveTemplate: async (phases: ProjectPhase[]) =>
     (await api.put<{ data: { phases: ProjectPhase[] } }>("/projects/template", { phases })).data.data.phases,

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import PhoneInput from "@/components/ui/PhoneInput";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import { apiError } from "@/lib/errors";
@@ -34,7 +35,7 @@ function validate(field: FormField, value: Answer | undefined): string {
     return "Hmm, esse e-mail não parece válido.";
   }
   if (field.type === "phone" && typeof value === "string" && !isValidPhone(value)) {
-    return "Informe um telefone válido com DDD, ex.: (11) 98888-7777.";
+    return "Informe um telefone válido com DDD, ex.: (11) 98888-7777. De outro país, escolha o DDI ao lado.";
   }
   if (field.type === "checkbox" && field.required && value !== true) return "É preciso marcar “Sim” para continuar.";
   return "";
@@ -70,14 +71,6 @@ function clearSession(publicId: string) {
   } catch {
     /* sem armazenamento */
   }
-}
-
-function maskPhone(value: string) {
-  const d = value.replace(/\D/g, "").slice(0, 11);
-  if (d.length <= 2) return d ? `(${d}` : "";
-  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
-  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
-  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
 /** Link do agendamento já com nome, e-mail e telefone respondidos no formulário. */
@@ -622,16 +615,27 @@ function QuestionInput({
   const type =
     field.type === "email"
       ? "email"
-      : field.type === "phone"
-        ? "tel"
-        : field.type === "number"
-          ? "number"
-          : field.type === "date" || field.type === "eventDate"
-            ? "date"
-            : "text";
+      : field.type === "number"
+        ? "number"
+        : field.type === "date" || field.type === "eventDate"
+          ? "date"
+          : "text";
+  if (field.type === "phone") {
+    return (
+      <PhoneInput
+        inputRef={(el) => {
+          inputRef.current = el;
+        }}
+        className={lineInput}
+        value={text}
+        placeholder={field.placeholder || undefined}
+        onChange={onChange}
+      />
+    );
+  }
   const placeholder =
     field.placeholder ||
-    (field.type === "email" ? "nome@exemplo.com" : field.type === "phone" ? "(00) 00000-0000" : field.type === "number" ? "0" : "Escreva sua resposta aqui…");
+    (field.type === "email" ? "nome@exemplo.com" : field.type === "number" ? "0" : "Escreva sua resposta aqui…");
   return (
     <input
       ref={(el) => {
@@ -639,11 +643,11 @@ function QuestionInput({
       }}
       className={lineInput}
       type={type}
-      inputMode={field.type === "phone" ? "tel" : field.type === "number" ? "decimal" : undefined}
+      inputMode={field.type === "number" ? "decimal" : undefined}
       value={text}
       placeholder={placeholder}
       min={field.type === "eventDate" ? todayKey() : undefined}
-      onChange={(event) => onChange(field.type === "phone" ? maskPhone(event.target.value) : event.target.value)}
+      onChange={(event) => onChange(event.target.value)}
     />
   );
 }

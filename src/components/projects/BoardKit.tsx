@@ -4,7 +4,7 @@ import MenuItem from "@mui/material/MenuItem";
 import { HiOutlineCheck, HiOutlineChevronLeft, HiOutlineChevronRight, HiOutlineEllipsisHorizontal } from "react-icons/hi2";
 
 /**
- * Peças do quadro estilo Trello usadas no CRM de projetos, na página do projeto e na visão geral:
+ * Peças do quadro estilo Trello usadas no CRM de quadros, na página do projeto e na visão geral:
  * colunas do mesmo tamanho que crescem com os cartões até o fim da tela (e rolam por dentro),
  * cartões iguais e arrastar com o mouse, o dedo (toque longo) ou o teclado (Alt + setas).
  *
@@ -112,14 +112,16 @@ export function useBoardDrag({
     const root = rootRef.current;
     if (root) {
       const rect = root.getBoundingClientRect();
-      if (x < rect.left + EDGE) root.scrollLeft -= 14;
-      else if (x > rect.right - EDGE) root.scrollLeft += 14;
+      // Arrastando de fora das colunas (caixa de entrada), quem rola é o quadro dentro da área.
+      const scroller = root.querySelector<HTMLElement>("[data-board-scroll]") || root;
+      if (x > rect.right - EDGE) scroller.scrollLeft += 14;
+      else if (x < scroller.getBoundingClientRect().left + EDGE && x > scroller.getBoundingClientRect().left - EDGE) scroller.scrollLeft -= 14;
       const column = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-drop-col]");
-      const scroller = column?.querySelector<HTMLElement>("[data-col-scroll]");
-      if (scroller) {
-        const box = scroller.getBoundingClientRect();
-        if (y < box.top + EDGE) scroller.scrollTop -= 12;
-        else if (y > box.bottom - EDGE) scroller.scrollTop += 12;
+      const list = column?.querySelector<HTMLElement>("[data-col-scroll]");
+      if (list) {
+        const box = list.getBoundingClientRect();
+        if (y < box.top + EDGE) list.scrollTop -= 12;
+        else if (y > box.bottom - EDGE) list.scrollTop += 12;
       }
     }
     if (y < EDGE) window.scrollBy(0, -12);
@@ -337,6 +339,7 @@ export const BoardScroller = forwardRef<HTMLDivElement, { children: ReactNode; d
   return (
     <div
       ref={ref}
+      data-board-scroll
       className={`-mx-3 flex items-start gap-3 overflow-x-auto px-3 pb-2 [scrollbar-width:thin] sm:mx-0 sm:px-0 ${dragging ? "" : "snap-x snap-mandatory sm:snap-none"} ${className}`}
     >
       {children}
@@ -515,7 +518,7 @@ export interface OverflowItem {
 }
 
 /** Botão "⋯" com as ações secundárias do cabeçalho. */
-export function OverflowMenu({ items, label = "Mais ações" }: { items: (OverflowItem | null | false)[]; label?: string }) {
+export function OverflowMenu({ items, label = "Mais ações", plain = false }: { items: (OverflowItem | null | false)[]; label?: string; plain?: boolean }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const shown = items.filter(Boolean) as OverflowItem[];
   if (!shown.length) return null;
@@ -523,7 +526,7 @@ export function OverflowMenu({ items, label = "Mais ações" }: { items: (Overfl
     <>
       <button
         type="button"
-        className="btn-secondary !h-9 !w-9 shrink-0 !p-0"
+        className={plain ? "btn-ghost !h-9 !w-9 shrink-0" : "btn-secondary !h-9 !w-9 shrink-0 !p-0"}
         aria-label={label}
         title={label}
         aria-haspopup="menu"

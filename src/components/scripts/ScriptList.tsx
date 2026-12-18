@@ -339,6 +339,13 @@ export default function ScriptList({ onOpen }: { onOpen: (id: string) => void })
                             Link ativo
                           </span>
                         ) : null}
+                        {doc.ownerId !== user?._id && doc.sharedWith?.some((person) => person.userId === user?._id) ? (
+                          <span className="chip bg-gold/10 text-gold">Compartilhado com você{doc.access === "view" ? " · só leitura" : ""}</span>
+                        ) : doc.sharedWith?.length ? (
+                          <span className="chip bg-charcoal/[0.05] text-charcoal/65">
+                            {doc.sharedWith.length} {doc.sharedWith.length === 1 ? "pessoa" : "pessoas"} com acesso
+                          </span>
+                        ) : null}
                       </div>
                       <p className="mt-1 text-xs text-charcoal/50">
                         atualizado {formatDateTime(doc.updatedAt)}
@@ -351,14 +358,16 @@ export default function ScriptList({ onOpen }: { onOpen: (id: string) => void })
                         Visualizar
                       </button>
                       <button type="button" className="btn-secondary !py-1.5" onClick={() => onOpen(doc._id)}>
-                        Continuar editando
+                        {doc.access === "view" ? "Abrir" : "Continuar editando"}
                       </button>
                       <button type="button" className="text-sm text-tan" onClick={() => void handleDuplicate(doc._id)}>
                         Duplicar
                       </button>
-                      <button type="button" className="text-sm text-burgundy" onClick={() => void handleDelete(doc._id)}>
-                        Excluir
-                      </button>
+                      {!doc.access || doc.access === "owner" ? (
+                        <button type="button" className="text-sm text-burgundy" onClick={() => void handleDelete(doc._id)}>
+                          Excluir
+                        </button>
+                      ) : null}
                     </div>
                   </div>
                 </li>

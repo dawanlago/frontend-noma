@@ -3,6 +3,7 @@ import type { AppProps } from "next/app";
 import AppLayout from "@/components/layout/AppLayout";
 import AuthGate from "@/components/auth/AuthGate";
 import DialogHost from "@/components/ui/DialogHost";
+import FinishDialogHost from "@/components/projects/FinishDialog";
 import OfflineIndicator from "@/components/offline/OfflineIndicator";
 import ToastHost from "@/components/ui/Toast";
 import { AppearanceProvider } from "@/contexts/AppearanceContext";
@@ -44,6 +45,7 @@ export default function App({ Component, pageProps, router }: AppProps) {
             </WorkspaceModeProvider>
           </WorkspaceProvider>
           <DialogHost />
+          {isPublic ? null : <FinishDialogHost />}
           <ToastHost />
           <OfflineIndicator />
         </AuthProvider>

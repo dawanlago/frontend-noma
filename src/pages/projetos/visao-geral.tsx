@@ -378,8 +378,8 @@ export default function DemandOverviewPage() {
         <title>Visão geral | Noma</title>
       </Head>
 
-      {/* Cabeçalho numa linha (fixo ao rolar): abas, números, busca, filtros e ações. */}
-      <div className="sticky top-0 z-20 -mx-3 mb-2 flex flex-wrap items-center gap-2 border-b border-charcoal/[0.08] bg-canvas/95 px-3 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-7 lg:top-[var(--app-top)] lg:px-7">
+      {/* Cabeçalho numa linha: abas, números, busca, filtros e ações. */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <ProjectsNav current="visao" />
         <p className="hidden shrink-0 text-[12px] tabular-nums text-charcoal/55 md:block">
           <b className="font-semibold text-charcoal">{demands ? open.length : "—"}</b> em aberto ·{" "}

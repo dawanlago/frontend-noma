@@ -24,8 +24,10 @@ import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
 import { canRequestChange, defaultChangeTarget, roundsText } from "@/lib/demandFlow";
 import { useDemandTime } from "@/lib/demandTime";
+import { finishPayload } from "@/components/projects/FinishDialog";
+import UserMultiSelect from "@/components/tasks/UserMultiSelect";
 import { apiError } from "@/lib/errors";
-import { projectsApi, type ProjectDetail, type ProjectTask } from "@/lib/projects";
+import { ALL_SECTIONS, projectsApi, type ProjectDetail, type ProjectTask } from "@/lib/projects";
 import { resources } from "@/lib/resources";
 import { tasksApi, type TaskPayload } from "@/lib/tasks";
 import { formatDuration } from "@/lib/time";
@@ -282,6 +284,13 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
     }
   }
 
+  async function toggleDone() {
+    if (!task) return;
+    if (task.done) return void patch({ done: false });
+    const payload = await finishPayload({ projectId, phases: project?.phases || [], phaseId: task.phaseId, finish: project?.finishPhaseId });
+    if (payload) await patch(payload);
+  }
+
   async function sendComment(event: React.FormEvent) {
     event.preventDefault();
     if (!task || !comment.trim()) return;
@@ -336,7 +345,7 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
   }
 
   const phases = project?.phases || [];
-  const sections = project?.access?.sections || ["financeiro", "documentos", "informacoes", "demandas", "atualizacoes"];
+  const sections = project?.access?.sections || ALL_SECTIONS;
   const target = defaultChangeTarget(phases);
   const allowChange = Boolean(task && canRequestChange(phases, task.phaseId));
   const late = Boolean(task && !task.done && task.dueDate && task.dueDate < todayISO());
@@ -346,7 +355,7 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
   // No <body>: fica acima do menu lateral e do cabeçalho (fora do contexto de empilhamento da página).
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div className="fixed inset-0 z-[1200] flex items-stretch justify-center bg-charcoal/50 backdrop-blur-[2px] sm:items-start sm:overflow-y-auto sm:px-4 sm:py-8" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-[1200] flex items-stretch justify-center bg-black/55 backdrop-blur-[2px] sm:items-start sm:overflow-y-auto sm:px-4 sm:py-8" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div
         ref={panel}
         tabIndex={-1}
@@ -384,7 +393,7 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
                   type="button"
                   aria-label={task.done ? "Reabrir demanda" : "Concluir demanda"}
                   title={task.done ? "Reabrir" : "Concluir"}
-                  onClick={() => void patch({ done: !task.done })}
+                  onClick={() => void toggleDone()}
                   className={`mt-1.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition ${task.done ? "border-tan bg-tan text-on-accent" : "border-charcoal/25 bg-surface hover:border-tan"}`}
                 >
                   {task.done ? <HiCheck className="h-4 w-4" /> : null}
@@ -433,6 +442,20 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
                   <Field label="Responsável">
                     <Select value={task.ownerId} onChange={(ownerId) => ownerId && void patch({ ownerId })} options={people.map((person) => ({ value: person._id, label: person.name }))} />
                   </Field>
+                  <div className="sm:col-span-2">
+                    <p className="mb-1 text-[11.5px] text-charcoal/55">Membros</p>
+                      <UserMultiSelect
+                        users={people}
+                        value={task.assigneeIds || []}
+                        exclude={[task.ownerId]}
+                        addLabel="Adicionar membro"
+                        onChange={(assigneeIds) => {
+                          const assignees = people.filter((person) => assigneeIds.includes(person._id));
+                          setTask((current) => (current ? { ...current, assignees } : current));
+                          void patch({ assigneeIds });
+                        }}
+                      />
+                  </div>
                   <Field label="Tipo de entrega">
                     <InlineInput value={task.deliveryType || ""} placeholder="Reels, institucional, carrossel…" ariaLabel="Tipo de entrega" onSave={(deliveryType) => void patch({ deliveryType })} />
                   </Field>
@@ -620,7 +643,7 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
                   ) : null}
                 </section>
 
-                {sections.includes("documentos") ? (
+                {sections.includes("arquivos") ? (
                   <FilesPanel
                     className="card-muted p-4"
                     files={task.files || []}

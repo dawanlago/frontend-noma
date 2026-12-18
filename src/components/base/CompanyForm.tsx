@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import PhoneInput from "@/components/ui/PhoneInput";
 import CustomFieldsInputs from "@/components/options/CustomFieldsInputs";
 import OptionChips from "@/components/options/OptionChips";
 import OptionSelect from "@/components/options/OptionSelect";
@@ -7,7 +8,7 @@ import Modal from "@/components/ui/Modal";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
 import type { Company } from "@/types";
-import { maskCnpj, maskPhone } from "@/utils/format";
+import { maskCnpj } from "@/utils/format";
 import AffinityStars from "./AffinityStars";
 import ImageInput from "./ImageInput";
 
@@ -112,7 +113,7 @@ export default function CompanyForm({ open, company, initial, onClose, onSaved }
           <input className="input-search" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} />
         </Field>
         <Field label="Telefone">
-          <input className="input-search" value={form.phone} onChange={(e) => set("phone", maskPhone(e.target.value))} />
+          <PhoneInput value={form.phone} onChange={(phone) => set("phone", phone)} />
         </Field>
         <Field label="Instagram">
           <input className="input-search" value={form.instagram} placeholder="@perfil" onChange={(e) => set("instagram", e.target.value)} />

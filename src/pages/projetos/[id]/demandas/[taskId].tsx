@@ -15,7 +15,8 @@ import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDemandTime } from "@/lib/demandTime";
 import { apiError } from "@/lib/errors";
-import { projectsApi, type ProjectDetail, type ProjectTask } from "@/lib/projects";
+import { finishPayload } from "@/components/projects/FinishDialog";
+import { ALL_SECTIONS, projectsApi, type ProjectDetail, type ProjectTask } from "@/lib/projects";
 import { resources } from "@/lib/resources";
 import { tasksApi, type TaskPayload } from "@/lib/tasks";
 import { formatDuration } from "@/lib/time";
@@ -213,10 +214,14 @@ export default function DemandPage() {
       setNotice("Informe o título da demanda.");
       return;
     }
+    // Concluiu agora: pergunta para qual etapa vai (se o quadro não tem um destino fixo).
+    const finish = draft!.done && !task!.done ? await finishPayload({ projectId, phases: project!.phases, phaseId: draft!.phaseId, finish: project!.finishPhaseId }) : undefined;
+    if (finish === null) return;
     setSaving(true);
     setNotice("");
     const payload: TaskPayload = {
       ...draft!,
+      ...finish,
       title: draft!.title.trim(),
       customFields: draft!.customFields.filter((field) => field.label.trim()),
     };
@@ -265,7 +270,7 @@ export default function DemandPage() {
 
   const comments = [...(task.comments || [])].reverse();
   // O que a pessoa vê neste projeto (Equipe → "O que vê"); sem a informação, tudo.
-  const sections = project.access?.sections || ["financeiro", "documentos", "informacoes", "demandas", "atualizacoes"];
+  const sections = project.access?.sections || ALL_SECTIONS;
   // Etapas: equipe do projeto primeiro, depois os demais usuários.
   const stepPeople = [...people, ...users.filter((item) => !people.some((person) => person._id === item._id)).map((item) => ({ _id: item._id, name: item.name, avatarUrl: item.avatarUrl }))];
   const otherUsers = users.filter((item) => !people.some((person) => person._id === item._id)).map((item) => ({ value: item._id, label: item.name }));
@@ -613,9 +618,9 @@ export default function DemandPage() {
             </Link>
           </section>
 
-          {sections.includes("documentos") ? <DemandDocuments project={project} taskId={task._id} /> : null}
+          {sections.includes("roteiro") || sections.includes("briefing") || sections.includes("proposta") ? <DemandDocuments project={project} taskId={task._id} /> : null}
 
-          {sections.includes("documentos") ? (
+          {sections.includes("arquivos") ? (
             <FilesPanel
               files={task.files || []}
               onChange={(files) => setTask((current) => (current ? { ...current, files } : current))}

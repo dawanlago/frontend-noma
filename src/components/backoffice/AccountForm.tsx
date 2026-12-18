@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import PhoneInput from "@/components/ui/PhoneInput";
 import { Check, FormError, Segment, fieldClass, fieldLabel } from "@/components/backoffice/parts";
 import DateInput from "@/components/ui/DateInput";
 import Modal from "@/components/ui/Modal";
@@ -6,7 +7,7 @@ import MoneyInput from "@/components/ui/MoneyInput";
 import Select from "@/components/ui/Select";
 import { backofficeApi, formatCents, type BoOrg } from "@/lib/backoffice";
 import { apiError } from "@/lib/errors";
-import { maskPhone, parseCurrencyBRL, todayISO } from "@/utils/format";
+import { parseCurrencyBRL, todayISO } from "@/utils/format";
 
 /** Nova conta (agência/empresa com o responsável e a forma de cobrança) ou edição dos dados de uma que existe. */
 export default function AccountForm({
@@ -117,7 +118,7 @@ export default function AccountForm({
           </label>
           <label className={fieldLabel}>
             WhatsApp (opcional)
-            <input inputMode="tel" className={fieldClass} value={form.contactPhone} onChange={(event) => set({ contactPhone: maskPhone(event.target.value) })} placeholder="(00) 00000-0000" />
+            <PhoneInput className={fieldClass} value={form.contactPhone} onChange={(contactPhone) => set({ contactPhone })} />
           </label>
         </div>
         {account ? (

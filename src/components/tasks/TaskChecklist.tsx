@@ -3,6 +3,8 @@ import { useState } from "react";
 import { HiOutlineCheck, HiOutlinePencilSquare, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
+import { finishTask } from "@/components/projects/FinishDialog";
+import { tasksApi } from "@/lib/tasks";
 import type { Task } from "@/types";
 import { formatDateOnly, todayISO } from "@/utils/format";
 import { confirmDialog } from "@/components/ui/DialogHost";
@@ -50,10 +52,12 @@ export default function TaskChecklist({ tasks, onChange, leadId, showLead, showO
     }
   }
 
-  function toggle(task: Task) {
+  async function toggle(task: Task) {
+    const payload = task.done ? { done: false } : await finishTask(task);
+    if (!payload) return;
     onChange(tasks.map((item) => (item._id === task._id ? { ...item, done: !task.done } : item)));
     void run(async () => {
-      const saved = await resources.tasks.update(task._id, { done: !task.done });
+      const saved = await tasksApi.update(task._id, payload);
       onChange(tasks.map((item) => (item._id === task._id ? { ...item, ...saved, ownerName: item.ownerName } : item)));
     });
   }

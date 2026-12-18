@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import PhoneInput from "@/components/ui/PhoneInput";
 import Dialog from "@mui/material/Dialog";
 import { HiOutlineInformationCircle, HiStar } from "react-icons/hi2";
 import MoneyInput from "@/components/ui/MoneyInput";
@@ -8,7 +9,7 @@ import { apiError } from "@/lib/errors";
 import { emptyLeadForm, formTotal, type LeadFormState } from "@/lib/crm/model";
 import { resources } from "@/lib/resources";
 import type { Company, Contact, LeadProduct, LeadTemperature, Product } from "@/types";
-import { formatCurrencyBRL, maskPhone, todayISO } from "@/utils/format";
+import { formatCurrencyBRL, todayISO } from "@/utils/format";
 import DealProducts from "./DealProducts";
 import { LeadLabelPicker } from "./LeadLabels";
 import { TemperatureBadge, TemperaturePicker } from "./Temperature";
@@ -504,14 +505,7 @@ export default function NewLeadWizard({ open, funnelId, preset, onClose, onSave 
                         </div>
                         <label className="block">
                           <Label>Telefone</Label>
-                          <input
-                            className="input-search"
-                            value={phone}
-                            inputMode="tel"
-                            placeholder="(99) 99999-9999"
-                            disabled={Boolean(pickedContact)}
-                            onChange={(event) => setPhone(maskPhone(event.target.value))}
-                          />
+                          <PhoneInput value={phone} disabled={Boolean(pickedContact)} onChange={setPhone} />
                         </label>
                         <Tip>As informações de contato ficam nos detalhes da negociação. Para acessá-las, clique no cartão no funil de vendas.</Tip>
                       </>
@@ -535,14 +529,7 @@ export default function NewLeadWizard({ open, funnelId, preset, onClose, onSave 
                     </div>
                     <label className="block">
                       <Label>Telefone</Label>
-                      <input
-                        className="input-search"
-                        value={phone}
-                        inputMode="tel"
-                        placeholder="(99) 99999-9999"
-                        disabled={Boolean(pickedContact)}
-                        onChange={(event) => setPhone(maskPhone(event.target.value))}
-                      />
+                      <PhoneInput value={phone} disabled={Boolean(pickedContact)} onChange={setPhone} />
                     </label>
                     {error ? <p className="text-xs font-medium text-burgundy">{error}</p> : null}
                     <Tip>As informações de contato ficam nos detalhes da negociação. Para acessá-las, clique no cartão no funil de vendas.</Tip>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { HiCheck, HiOutlineArrowTopRightOnSquare, HiOutlineChatBubbleLeftRight, HiOutlineTrash } from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
+import { finishTask } from "@/components/projects/FinishDialog";
 import OptionSelect from "@/components/options/OptionSelect";
 import Field from "@/components/tools/Field";
 import { confirmDialog } from "@/components/ui/DialogHost";
@@ -10,7 +11,7 @@ import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
-import { tasksApi, type TaskPayload } from "@/lib/tasks";
+import { taskBoardHref, tasksApi, type TaskPayload } from "@/lib/tasks";
 import type { Task, User } from "@/types";
 import { formatDateTime, todayISO } from "@/utils/format";
 import TaskSteps from "./TaskSteps";
@@ -116,6 +117,12 @@ export default function TaskDetailModal({ taskId, initial, onClose, onChanged, o
     }
   }
 
+  async function toggleDone() {
+    if (!task) return;
+    const payload = task.done ? { done: false } : await finishTask(task);
+    if (payload) await save(payload);
+  }
+
   async function sendComment(event: React.FormEvent) {
     event.preventDefault();
     if (!task || !comment.trim()) return;
@@ -198,7 +205,7 @@ export default function TaskDetailModal({ taskId, initial, onClose, onChanged, o
               type="button"
               aria-label={task.done ? "Reabrir" : "Concluir"}
               title={task.done ? "Reabrir" : "Concluir"}
-              onClick={() => void save({ done: !task.done })}
+              onClick={() => void toggleDone()}
               className={`mt-1.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-2 transition ${task.done ? "border-sage bg-sage text-white" : "border-charcoal/25 hover:border-tan"}`}
             >
               {task.done ? <HiCheck className="h-4 w-4" /> : null}
@@ -224,8 +231,8 @@ export default function TaskDetailModal({ taskId, initial, onClose, onChanged, o
               <div className="mt-1 flex flex-wrap items-center gap-2 px-1.5 text-xs">
                 {task.done ? <span className="chip bg-sage/[0.12] text-sage">Concluída</span> : late ? <span className="chip bg-burgundy/[0.08] text-burgundy">Atrasada</span> : null}
                 {task.projectId ? (
-                  <Link href={`/projetos/${task.projectId}`} className="inline-flex items-center gap-1 font-semibold text-tan hover:underline">
-                    {task.projectName || "Projeto"} <HiOutlineArrowTopRightOnSquare className="h-3.5 w-3.5" />
+                  <Link href={taskBoardHref(task)} className="inline-flex items-center gap-1 font-semibold text-tan hover:underline">
+                    {task.hiddenFromProjectBoard ? task.projectName || "Projeto" : `Abrir no quadro · ${task.projectName || "Projeto"}`} <HiOutlineArrowTopRightOnSquare className="h-3.5 w-3.5" />
                   </Link>
                 ) : null}
                 {task.leadId ? (

@@ -31,7 +31,8 @@ import { useTaskLabels } from "@/lib/taskLabels";
 import { useOnCreated } from "@/lib/createdEvents";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
-import { tasksApi } from "@/lib/tasks";
+import { finishTask } from "@/components/projects/FinishDialog";
+import { taskBoardHref, tasksApi } from "@/lib/tasks";
 import type { Task } from "@/types";
 import { formatDateOnly, todayISO } from "@/utils/format";
 
@@ -178,7 +179,7 @@ function TaskRow({ task, today, onOpen, onToggle }: { task: Task; today: string;
           ) : null}
           <TaskTypeBadge type={task.type} />
           {task.projectId ? (
-            <Link href={`/projetos/${task.projectId}`} onClick={(event) => event.stopPropagation()} className="font-medium text-tan hover:underline">
+            <Link href={taskBoardHref(task)} onClick={(event) => event.stopPropagation()} className="font-medium text-tan hover:underline">
               {task.projectName || "Projeto"}
             </Link>
           ) : null}
@@ -339,8 +340,11 @@ export default function TasksPage() {
 
   /** Quadro: soltar numa coluna conclui, reabre ou muda a data (ver boardMove). */
   async function move(task: Task, target: BoardColumn) {
-    const payload = boardMove(task, target, today, changeLabelId);
-    if (!payload) return;
+    const moved = boardMove(task, target, today, changeLabelId);
+    if (!moved) return;
+    const finish = moved.done ? await finishTask(task) : undefined;
+    if (finish === null) return;
+    const payload = { ...moved, ...finish };
     setNotice("");
     upsert({ ...task, ...payload, ...(payload.done !== undefined ? { doneAt: payload.done ? new Date().toISOString() : undefined } : {}) });
     try {
@@ -352,9 +356,11 @@ export default function TasksPage() {
   }
 
   async function toggle(task: Task) {
+    const payload = task.done ? { done: false } : await finishTask(task);
+    if (!payload) return;
     upsert({ ...task, done: !task.done, doneAt: !task.done ? new Date().toISOString() : undefined });
     try {
-      upsert(await tasksApi.update(task._id, { done: !task.done }));
+      upsert(await tasksApi.update(task._id, payload));
     } catch (err) {
       upsert(task);
       setNotice(apiError(err, "Não foi possível atualizar a atividade."));

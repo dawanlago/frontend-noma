@@ -92,7 +92,8 @@ export function maskPhone(value: string): string {
 export function whatsappLink(phone: string): string {
   const d = phone.replace(/\D/g, "");
   if (!d) return "";
-  return `https://wa.me/${d.length <= 11 ? `55${d}` : d}`;
+  // "+DDI" já traz o país; sem ele, até 11 dígitos é do Brasil.
+  return `https://wa.me/${!phone.trim().startsWith("+") && d.length <= 11 ? `55${d}` : d}`;
 }
 
 export function instagramLink(handle: string): string {

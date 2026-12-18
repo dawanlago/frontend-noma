@@ -11,9 +11,11 @@ import {
   HiOutlineClock,
   HiOutlineEllipsisHorizontal,
   HiOutlineEye,
+  HiOutlinePhoto,
   HiOutlinePlus,
 } from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
+import BoardCover from "@/components/projects/BoardCover";
 import ComplexityStars from "@/components/projects/ComplexityStars";
 import { BoardColumn, BoardScroller, DropList, EmptyColumn, boardCardClass, reorderIds, useBoardDrag, type BoardDrop } from "@/components/projects/BoardKit";
 import { deliveryMonth, monthLabel, type BoardStage, type BoardStats } from "@/lib/projectBoard";
@@ -38,6 +40,8 @@ interface ProjectBoardProps {
   onSelect: (project: Project) => void;
   /** "Prévia" no menu do cartão (janela rápida). */
   onPreview?: (project: Project) => void;
+  /** "Trocar capa" no menu do cartão. */
+  onCover?: (project: Project) => void;
   /** Troca de etapa; `orderedIds` = nova ordem da coluna de destino (só na ordem manual). */
   onMove: (project: Project, stageId: string, orderedIds?: string[]) => void;
   /** Nova ordem de uma coluna (com outra ordem escolhida, a página passa para "Manual"). */
@@ -61,12 +65,14 @@ function CardMenu({
   currentStage,
   onMove,
   onPreview,
+  onCover,
 }: {
   project: Project;
   stages: BoardStage[];
   currentStage: string;
   onMove: (stageId: string) => void;
   onPreview?: () => void;
+  onCover?: () => void;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   return (
@@ -103,6 +109,18 @@ function CardMenu({
           >
             <span className="flex items-center gap-2 text-[13px]">
               <HiOutlineEye className="h-4 w-4" /> Prévia rápida
+            </span>
+          </MenuItem>
+        ) : null}
+        {onCover ? (
+          <MenuItem
+            onClick={() => {
+              setAnchor(null);
+              onCover();
+            }}
+          >
+            <span className="flex items-center gap-2 text-[13px]">
+              <HiOutlinePhoto className="h-4 w-4" /> {project.cover ? "Trocar capa" : "Adicionar capa"}
             </span>
           </MenuItem>
         ) : null}
@@ -166,15 +184,21 @@ function OpenCard({
   onSelect,
   onMove,
   onPreview,
+  onCover,
   dragProps,
-}: CardProps & { stages: BoardStage[]; currentStage: string; onMove: (stageId: string) => void; onPreview?: () => void }) {
+}: CardProps & { stages: BoardStage[]; currentStage: string; onMove: (stageId: string) => void; onPreview?: () => void; onCover?: () => void }) {
   const updates = stats?.updates || 0;
   return (
     <article {...dragProps} {...cardA11y(project, onSelect, dragProps)} aria-current={selected ? "true" : undefined} className={boardCardClass({ selected, dragging })}>
+      {project.cover ? (
+        <div className="-mx-3 -mt-3 mb-2.5 overflow-hidden rounded-t-[inherit]">
+          <BoardCover id={project._id} cover={project.cover} className="h-20 w-full" />
+        </div>
+      ) : null}
       <div className="flex items-start gap-1">
         <p className="min-w-0 flex-1 break-words text-[13.5px] font-semibold leading-snug text-charcoal">{project.name}</p>
         <span className="-mr-1.5 -mt-1">
-          <CardMenu project={project} stages={stages} currentStage={currentStage} onMove={onMove} onPreview={onPreview} />
+          <CardMenu project={project} stages={stages} currentStage={currentStage} onMove={onMove} onPreview={onPreview} onCover={onCover} />
         </span>
       </div>
       <p className={`mt-0.5 text-[11.5px] leading-snug ${project.late ? "font-semibold text-burgundy" : "text-charcoal/55"}`}>
@@ -256,6 +280,7 @@ export default function ProjectBoard({
   onToggleCollapse,
   onSelect,
   onPreview,
+  onCover,
   onMove,
   onReorder,
   onArchive,
@@ -304,6 +329,7 @@ export default function ProjectBoard({
               currentStage={stage._id}
               onMove={(stageId) => onMove(project, stageId)}
               onPreview={onPreview ? () => onPreview(project) : undefined}
+              onCover={onCover ? () => onCover(project) : undefined}
             />
           );
         };
