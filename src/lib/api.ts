@@ -34,7 +34,7 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-const PUBLIC_PATHS = /^\/(login|esqueci-senha|redefinir-senha)\/?$|^\/(f|p|agendar|nps\/responder)\//;
+const PUBLIC_PATHS = /^\/(login|esqueci-senha|redefinir-senha)\/?$|^\/(f|p|agendar|nps\/responder|cobranca)\/|^\/backoffice(\/|$)/;
 
 api.interceptors.response.use(
   (response) => response,

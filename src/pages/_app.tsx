@@ -9,7 +9,7 @@ import { AppearanceProvider } from "@/contexts/AppearanceContext";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { WorkspaceProvider } from "@/contexts/WorkspaceContext";
 import { WorkspaceModeProvider } from "@/contexts/WorkspaceModeContext";
-import { isAuthRoute, isPublicRoute } from "@/lib/routes";
+import { isAuthRoute, isBackofficeRoute, isPublicRoute } from "@/lib/routes";
 import { inter } from "@/theme/font";
 import "@/styles/globals.css";
 
@@ -27,7 +27,7 @@ export default function App({ Component, pageProps, router }: AppProps) {
 
   return (
     // Formulário, NPS e proposta públicos são vistos pelo cliente: sempre no tema claro (a Área do cliente segue o tema escuro padrão).
-    <AppearanceProvider forceLight={isPublic && !isAuthRoute(router.pathname) && router.pathname !== "/cliente/[token]"}>
+    <AppearanceProvider forceLight={isPublic && !isAuthRoute(router.pathname) && !isBackofficeRoute(router.pathname) && router.pathname !== "/cliente/[token]"}>
       <div className={`${inter.className} ${inter.variable} h-full`}>
         <AuthProvider>
           <WorkspaceProvider>
