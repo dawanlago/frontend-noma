@@ -356,6 +356,27 @@ input[type="month"]::-webkit-calendar-picker-indicator {
   background: hsl(var(--c-ink) / 0.42);
 }
 
+/* Rolagem lateral dos quadros: fina, sem trilho, no rodapé do quadro. */
+@supports not selector(::-webkit-scrollbar) {
+  .board-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--c-ink) / 0.16) transparent;
+  }
+}
+.board-scroll::-webkit-scrollbar {
+  height: 6px;
+}
+.board-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.board-scroll::-webkit-scrollbar-thumb {
+  background: hsl(var(--c-ink) / 0.16);
+  border-radius: 999px;
+}
+.board-scroll::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--c-ink) / 0.32);
+}
+
 
 /* -------------------------------------------------------------------------- */
 /* Movimento (desligado para quem pede "reduzir movimento" no sistema)          */

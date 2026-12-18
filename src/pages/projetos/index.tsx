@@ -11,6 +11,7 @@ import {
   HiOutlineMagnifyingGlass,
   HiOutlinePlus,
   HiOutlineSquares2X2,
+  HiOutlineUserGroup,
   HiOutlineXMark,
 } from "react-icons/hi2";
 import BoardStagesModal from "@/components/projects/BoardStagesModal";
@@ -25,6 +26,7 @@ import ProjectBoard from "@/components/projects/ProjectBoard";
 import ProjectListView from "@/components/projects/ProjectListView";
 import ProjectModal from "@/components/projects/ProjectModal";
 import TeamOverview from "@/components/projects/TeamOverview";
+import Modal from "@/components/ui/Modal";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiError } from "@/lib/errors";
 import { LAST_PROJECT_KEY, boardApi, readCardSort, saveCardSort, sortCards, statusAfterMove, type BoardStage, type BoardStats, type CardSort, type MovedCard } from "@/lib/projectBoard";
@@ -81,6 +83,7 @@ export default function ProjectsPage() {
   const [sort, setSort] = useState<CardSort>("manual");
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [notice, setNotice] = useState("");
+  const [teamOpen, setTeamOpen] = useState(false);
   const [coverOf, setCoverOf] = useState<Project | null>(null);
   const workspace = useBoardPanels();
   const boardRef = useRef<HTMLDivElement>(null);
@@ -469,6 +472,7 @@ export default function ProjectsPage() {
           <OverflowMenu
             plain
             items={[
+              { label: "Visão da equipe", icon: <HiOutlineUserGroup className="h-4 w-4" />, onClick: () => setTeamOpen(true) },
               { label: "Modelos de cartão", icon: <HiOutlineDocumentDuplicate className="h-4 w-4" />, onClick: () => setTemplatesOpen(true) },
               view === "quadro" && canSeeAll
                 ? { label: "Etapas do quadro", icon: <HiOutlineAdjustmentsHorizontal className="h-4 w-4" />, onClick: () => setStagesOpen(true) }
@@ -531,9 +535,14 @@ export default function ProjectsPage() {
       ) : (
       <BoardWorkspace state={workspace}>
       {view === "lista" ? (
-        <ProjectListView projects={listed} onOpen={goToProject} />
+        // Espaço no fim para a barra flutuante não cobrir a última linha.
+        <div className="pb-20">
+          <ProjectListView projects={listed} onOpen={goToProject} />
+        </div>
       ) : view === "galeria" ? (
-        <ProjectGallery projects={onBoard} stageName={(project) => stages.find((stage) => stage._id === stageOf(project))?.name || ""} onOpen={goToProject} onCover={setCoverOf} />
+        <div className="pb-20">
+          <ProjectGallery projects={onBoard} stageName={(project) => stages.find((stage) => stage._id === stageOf(project))?.name || ""} onOpen={goToProject} onCover={setCoverOf} />
+        </div>
       ) : !active.length ? (
         <div className="panel-glass p-8 text-center">
           <HiOutlineSquares2X2 className="mx-auto h-7 w-7 text-charcoal/40" aria-hidden />
@@ -568,10 +577,10 @@ export default function ProjectsPage() {
       </BoardWorkspace>
       )}
 
-      {/* Quadro primeiro; a visão da equipe fica abaixo. */}
-      <div className="mb-20 mt-8">
+      {/* Visão da equipe na lateral (menu ⋯): embaixo fica só o quadro. */}
+      <Modal open={teamOpen} variant="drawer" size="lg" title="Visão da equipe" description="Quem está fazendo o quê, carga e atrasos." onClose={() => setTeamOpen(false)}>
         <TeamOverview />
-      </div>
+      </Modal>
 
       <ProjectModal
         projectId={openId}

@@ -17,7 +17,7 @@ import {
 import EntityAvatar from "@/components/base/Avatar";
 import BoardCover from "@/components/projects/BoardCover";
 import ComplexityStars from "@/components/projects/ComplexityStars";
-import { BoardColumn, BoardScroller, DropList, EmptyColumn, boardCardClass, reorderIds, useBoardDrag, type BoardDrop } from "@/components/projects/BoardKit";
+import { BoardColumn, BoardScroller, DropList, EmptyColumn, boardCardClass, columnMax, reorderIds, useBoardDrag, type BoardDrop } from "@/components/projects/BoardKit";
 import { deliveryMonth, monthLabel, type BoardStage, type BoardStats } from "@/lib/projectBoard";
 import { contractLabel, type Project } from "@/lib/projects";
 import { formatDuration } from "@/lib/time";
@@ -307,7 +307,7 @@ export default function ProjectBoard({
   const { dragId, over, cardProps, dragging } = useBoardDrag({ rootRef, onDrop: drop });
 
   return (
-    <BoardScroller ref={rootRef} dragging={dragging}>
+    <BoardScroller ref={rootRef} dragging={dragging} height={height}>
       {columns.map(({ stage, items }) => {
         const isOver = over?.col === stage._id;
         const renderCard = (project: Project) => {
@@ -352,7 +352,7 @@ export default function ProjectBoard({
             label={stage.name}
             title={stage.name}
             count={items.length}
-            maxHeight={height}
+            maxHeight={columnMax(height)}
             collapsed={collapsed.includes(stage._id)}
             onToggleCollapse={() => onToggleCollapse(stage._id)}
             highlight={isOver}

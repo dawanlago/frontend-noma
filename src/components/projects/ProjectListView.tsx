@@ -25,11 +25,11 @@ function ProjectRow({ project, onOpen }: { project: Project; onOpen?: (project: 
         className="group flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 transition hover:bg-charcoal/[0.035] sm:flex-nowrap"
       >
         <BoardCover id={project._id} cover={project.cover} className="h-10 w-14 shrink-0 rounded-lg" />
-        <span className="min-w-0 flex-1">
+        <span className="min-w-[120px] flex-1">
           <span className="block truncate text-[13.5px] font-semibold text-charcoal group-hover:text-tan">{project.name}</span>
           <span className="block truncate text-[11.5px] text-charcoal/55">{project.clientName || NO_CLIENT}</span>
         </span>
-        <span className="hidden shrink-0 items-center gap-1.5 xl:flex">
+        <span className="hidden shrink-0 items-center gap-1.5 [@container_(min-width:900px)]:flex">
           <ContractChip project={project} />
           <ComplexityStars value={project.complexity} size="xs" />
         </span>
@@ -51,7 +51,8 @@ function ProjectRow({ project, onOpen }: { project: Project; onOpen?: (project: 
   );
 }
 
-const LIST = "card divide-y divide-charcoal/[0.07] overflow-hidden !p-0";
+// Colunas pela largura da lista (os painéis laterais estreitam a área, não a tela).
+const LIST = "[container-type:inline-size] card divide-y divide-charcoal/[0.07] overflow-hidden !p-0";
 
 /** Visão em lista: filtros por status e cliente, agrupada por cliente. */
 export default function ProjectListView({ projects, onOpen }: { projects: Project[]; onOpen?: (project: Project) => void }) {

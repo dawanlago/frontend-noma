@@ -331,16 +331,28 @@ export function useFillHeight(ref: RefObject<HTMLElement>, deps: unknown[] = [],
   return height;
 }
 
-/** Área do quadro: colunas lado a lado, rolagem lateral; colunas alinhadas no topo (altura pelo conteúdo). */
-export const BoardScroller = forwardRef<HTMLDivElement, { children: ReactNode; dragging?: boolean; className?: string }>(function BoardScroller(
-  { children, dragging = false, className = "" },
+/** Faixa reservada embaixo das colunas para a barra de rolagem lateral. */
+const SCROLLBAR_SPACE = 14;
+
+/** Altura máxima das colunas dentro de um BoardScroller com esta altura. */
+export function columnMax(height?: number) {
+  return height === undefined ? undefined : height - SCROLLBAR_SPACE;
+}
+
+/**
+ * Área do quadro: colunas lado a lado, alinhadas no topo. Com `height`, ocupa a tela até embaixo mesmo com
+ * poucos cartões: a barra de rolagem lateral fica sempre no rodapé, não solta logo abaixo das colunas.
+ */
+export const BoardScroller = forwardRef<HTMLDivElement, { children: ReactNode; dragging?: boolean; className?: string; height?: number }>(function BoardScroller(
+  { children, dragging = false, className = "", height },
   ref,
 ) {
   return (
     <div
       ref={ref}
       data-board-scroll
-      className={`-mx-3 flex items-start gap-3 overflow-x-auto px-3 pb-2 [scrollbar-width:thin] sm:mx-0 sm:px-0 ${dragging ? "" : "snap-x snap-mandatory sm:snap-none"} ${className}`}
+      style={{ height }}
+      className={`board-scroll -mx-3 flex items-start gap-3 overflow-x-auto overflow-y-hidden px-3 sm:mx-0 sm:px-0 ${dragging ? "" : "snap-x snap-mandatory sm:snap-none"} ${className}`}
     >
       {children}
     </div>

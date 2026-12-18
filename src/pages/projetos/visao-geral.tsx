@@ -15,7 +15,7 @@ import {
 import EntityAvatar from "@/components/base/Avatar";
 import ComplexityStars from "@/components/projects/ComplexityStars";
 import DemandModal from "@/components/projects/DemandModal";
-import { BoardColumn, BoardScroller, DropList, EmptyColumn, OverflowMenu, boardCardClass, reorderIds, useBoardDrag, useFillHeight, type BoardDrop } from "@/components/projects/BoardKit";
+import { BoardColumn, BoardScroller, DropList, EmptyColumn, OverflowMenu, boardCardClass, columnMax, reorderIds, useBoardDrag, useFillHeight, type BoardDrop } from "@/components/projects/BoardKit";
 import OverviewColumnsModal from "@/components/projects/OverviewColumnsModal";
 import ProjectsNav from "@/components/projects/ProjectsNav";
 import Select from "@/components/ui/Select";
@@ -454,7 +454,7 @@ export default function DemandOverviewPage() {
         </div>
       ) : (
         <div ref={wrapRef}>
-          <BoardScroller ref={boardRef} dragging={dragging}>
+          <BoardScroller ref={boardRef} dragging={dragging} height={height}>
             {columns.map(({ column, items }) => {
               const manual = column.kind === "manual";
               const prazo = column.kind === "builtin" && column.value === "prazo";
@@ -487,7 +487,7 @@ export default function DemandOverviewPage() {
                   label={column.name}
                   title={column.name}
                   count={items.length}
-                  maxHeight={height}
+                  maxHeight={columnMax(height)}
                   fluid={columns.length <= 4}
                   highlight={over?.col === column._id || Boolean(focused)}
                   subheader={<p className="mt-0.5 truncate text-[11px] text-charcoal/50">{ruleHint(column, meta.labels)}</p>}

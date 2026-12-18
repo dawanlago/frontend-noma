@@ -67,7 +67,7 @@ import { resources } from "@/lib/resources";
 import { canRequestChange, roundsText } from "@/lib/demandFlow";
 import { announceTaskChange, onTaskChange } from "@/lib/taskSync";
 import { useTaskLabels } from "@/lib/taskLabels";
-import { BoardColumn, BoardScroller, DropList, EmptyColumn, OverflowMenu, boardCardClass, reorderIds, useBoardDrag, useFillHeight, type BoardDrop } from "@/components/projects/BoardKit";
+import { BoardColumn, BoardScroller, DropList, EmptyColumn, OverflowMenu, boardCardClass, columnMax, reorderIds, useBoardDrag, useFillHeight, type BoardDrop } from "@/components/projects/BoardKit";
 import ProjectsNav from "@/components/projects/ProjectsNav";
 import ProjectSwitcher from "@/components/projects/ProjectSwitcher";
 import type { User } from "@/types";
@@ -1034,7 +1034,7 @@ export default function ProjectDetailPage() {
         onInboxMoved={() => void reload()}
       >
       <section aria-label="Etapas do projeto">
-        <BoardScroller ref={boardRef} dragging={dragging}>
+        <BoardScroller ref={boardRef} dragging={dragging} height={columnHeight}>
           {columns.map(({ key, phase, index }) => {
             const item = phase ? project.progress.phases.find((entry) => entry.phaseId === phase._id) : undefined;
             const tasks = phase ? shownTasks.filter((task) => task.phaseId === phase._id) : orphanTasks;
@@ -1047,7 +1047,7 @@ export default function ProjectDetailPage() {
                 label={label}
                 title={label}
                 count={tasks.length}
-                maxHeight={columnHeight}
+                maxHeight={columnMax(columnHeight)}
                 collapsed={collapsed.includes(key)}
                 onToggleCollapse={() => toggleCollapse(key)}
                 highlight={(over || inboxOver)?.col === key}

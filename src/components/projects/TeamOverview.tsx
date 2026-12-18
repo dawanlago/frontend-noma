@@ -37,7 +37,7 @@ function Metric({ label, value, warn }: { label: string; value: string; warn?: b
   );
 }
 
-/** "Visão da equipe": quem está fazendo o quê, carga e atrasos (para o gestor). */
+/** "Visão da equipe" (painel lateral do CRM de quadros): quem está fazendo o quê, carga e atrasos. */
 export default function TeamOverview() {
   const [range, setRange] = useState<Range>("today");
   const [rows, setRows] = useState<TeamRow[] | null>(null);
@@ -70,12 +70,8 @@ export default function TeamOverview() {
   }, [range, version]);
 
   return (
-    <section className="panel-glass mb-5 p-4 sm:p-6" aria-label="Visão da equipe">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold uppercase tracking-tight text-charcoal sm:text-xl">Visão da equipe</h2>
-          <p className="text-[12.5px] text-charcoal/60">Para o gestor: quem está fazendo o quê, carga e atrasos.</p>
-        </div>
+    <section aria-label="Visão da equipe">
+      <div className="mb-4 flex">
         <div className="seg" role="tablist" aria-label="Período">
           {(
             [
@@ -104,18 +100,17 @@ export default function TeamOverview() {
             return (
               <li
                 key={row.userId}
-                className="card-muted grid grid-cols-2 items-center gap-x-4 gap-y-3 p-3 sm:p-4 lg:grid-cols-[minmax(150px,1.3fr)_minmax(160px,1.6fr)_repeat(3,minmax(70px,0.6fr))_minmax(120px,1fr)]"
+                className="card-muted grid grid-cols-2 items-center gap-x-4 gap-y-3 p-3 sm:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.3fr)] sm:p-4"
               >
-                <div className="col-span-2 flex min-w-0 items-center gap-3 lg:col-span-1">
+                <div className="col-span-full flex min-w-0 flex-wrap items-center gap-3">
                   <EntityAvatar name={row.name} image={row.avatar} size={34} />
                   <div className="min-w-0">
                     <p className="truncate text-[14px] font-semibold text-charcoal">{row.name}</p>
                     <p className="truncate text-[11.5px] text-charcoal/55">{row.roleName || row.role || "—"}</p>
                   </div>
-                </div>
-                {/* Sem status (ninguém no timer): no celular a linha some; no computador a coluna fica vazia. */}
-                <div className={`col-span-2 min-w-0 lg:col-span-1 ${row.status === "ativo" || row.status === "pausa" ? "" : "max-lg:hidden"}`}>
-                  <StatusLabel row={row} />
+                  <div className="min-w-0 sm:ml-auto">
+                    <StatusLabel row={row} />
+                  </div>
                 </div>
                 <Metric label="Em andamento" value={String(row.openTasks || 0)} />
                 <Metric label="Atrasadas" value={String(row.overdueTasks || 0)} warn={row.overdueTasks > 0} />
