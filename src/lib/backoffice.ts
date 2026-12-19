@@ -39,8 +39,8 @@ http.interceptors.response.use(
 async function get<T>(url: string, params?: Record<string, unknown>) {
   return (await http.get<{ data: T }>(url, { params })).data.data;
 }
-async function send<T>(method: "post" | "patch" | "put", url: string, body?: unknown) {
-  return (await http[method]<{ data: T }>(url, body ?? {})).data.data;
+async function send<T>(method: "post" | "patch" | "put" | "delete", url: string, body?: unknown) {
+  return (await http.request<{ data: T }>({ method, url, data: body ?? {} })).data.data;
 }
 
 export interface BoAccount {
@@ -80,7 +80,7 @@ export interface BoOrg {
 }
 
 export interface BoOrgDetail extends BoOrg {
-  people: { _id: string; name: string; email: string; role: string; isActive: boolean; lastSeenAt: string | null; canInvite: boolean }[];
+  people: { _id: string; name: string; email: string; role: string; isActive: boolean; lastSeenAt: string | null; canInvite: boolean; canRemove: boolean }[];
   charges: BoCharge[];
   courtesies: BoCourtesy[];
   receivedCents: number;
@@ -214,6 +214,9 @@ export const backofficeApi = {
   account: (id: string) => get<BoOrgDetail>(`/backoffice/accounts/${id}`),
   createAccount: (body: Record<string, unknown>) => send<{ _id: string; invite: string; emailed: boolean }>("post", "/backoffice/accounts", body),
   updateAccount: (id: string, body: Record<string, unknown>) => send("patch", `/backoffice/accounts/${id}`, body),
+  addPerson: (id: string, body: { name: string; email: string; role: string; sendInvite: boolean }) =>
+    send<{ name: string; invite: string; emailed: boolean }>("post", `/backoffice/accounts/${id}/users`, body),
+  removePerson: (id: string, userId: string) => send<{ ok: boolean }>("delete", `/backoffice/accounts/${id}/users/${userId}`),
   invitePerson: (accountId: string, userId: string) => send<{ invite: string }>("post", `/backoffice/accounts/${accountId}/users/${userId}/invite`),
   charges: () => get<BoCharge[]>("/backoffice/charges"),
   createCharges: (body: Record<string, unknown>) => send<BoCharge[]>("post", "/backoffice/charges", body),

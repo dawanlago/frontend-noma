@@ -122,7 +122,7 @@ export default function AccountForm({
           </label>
         </div>
         {account ? (
-          <p className="text-xs text-charcoal/55">Estes dados são para você falar e cobrar. O login da pessoa não muda.</p>
+          <p className="text-xs text-charcoal/55">Estes dados são para você falar e cobrar. Para a pessoa entrar na conta, use “Dar acesso” na ficha.</p>
         ) : (
           <>
             <div className="grid gap-3 rounded-2xl bg-charcoal/[0.04] p-4">

@@ -6,6 +6,7 @@ import AccountForm from "@/components/backoffice/AccountForm";
 import BackofficeShell from "@/components/backoffice/BackofficeShell";
 import ChargeForm from "@/components/backoffice/ChargeForm";
 import InviteModal from "@/components/backoffice/InviteModal";
+import PersonForm from "@/components/backoffice/PersonForm";
 import { AccountChip, ChargeChip, CourtesyChip, Empty, LoadError, useLoad } from "@/components/backoffice/parts";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import Modal from "@/components/ui/Modal";
@@ -50,7 +51,7 @@ function Block({ title, action, children }: { title: string; action?: ReactNode;
 }
 
 /** Ficha da conta: pessoas, cobranças e cortesias, com as ações. */
-function AccountDrawer({ id, onClose, onEdit, onCharge, onInvite, onChanged }: { id: string; onClose: () => void; onEdit: (org: BoOrg) => void; onCharge: (org: BoOrg) => void; onInvite: (invite: { name: string; link: string }) => void; onChanged: () => void }) {
+function AccountDrawer({ id, onClose, onEdit, onCharge, onInvite, onAddPerson, onChanged }: { id: string; onClose: () => void; onEdit: (org: BoOrg) => void; onCharge: (org: BoOrg) => void; onInvite: (invite: { name: string; link: string }) => void; onAddPerson: (org: BoOrg, initial?: { name: string; email: string }) => void; onChanged: () => void }) {
   const { data, error, reload } = useLoad(useCallback(() => backofficeApi.account(id), [id]));
 
   async function toggleBlock() {
@@ -74,6 +75,29 @@ function AccountDrawer({ id, onClose, onEdit, onCharge, onInvite, onChanged }: {
       showToast({ message: apiError(err, "Não foi possível mudar o acesso.") });
     }
   }
+
+  async function removePerson(person: { _id: string; name: string }) {
+    if (!data) return;
+    const ok = await confirmDialog({
+      title: `Tirar o acesso de ${person.name}?`,
+      message: `A pessoa deixa de ver ${data.name}. O login dela e as outras contas continuam iguais.`,
+      confirmLabel: "Tirar acesso",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await backofficeApi.removePerson(id, person._id);
+      showToast({ message: "Acesso retirado." });
+      await reload();
+      onChanged();
+    } catch (err) {
+      showToast({ message: apiError(err, "Não foi possível tirar o acesso.") });
+    }
+  }
+
+  // O e-mail do responsável é só um contato: sem vínculo, ele não entra na conta.
+  const contactEmail = data?.contact.email.toLowerCase() || "";
+  const contactWithoutAccess = Boolean(data?.external && contactEmail && !data.people.some((person) => person.email.toLowerCase() === contactEmail));
 
   return (
     <Modal open variant="drawer" size="lg" title={data?.name || "Conta"} description={data ? `${data.external ? "Cliente" : "Empresa da Noma"} · desde ${formatDate(data.createdAt)}` : undefined} onClose={onClose}>
@@ -128,8 +152,25 @@ function AccountDrawer({ id, onClose, onEdit, onCharge, onInvite, onChanged }: {
             ) : (
               <p className="text-[13px] text-charcoal/55">Ainda sem responsável. Use “Editar” para informar.</p>
             )}
+            {contactWithoutAccess ? (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-tan/10 p-3.5 text-[13px] text-charcoal">
+                <span className="min-w-0 flex-1 basis-56">O e-mail do responsável ainda não tem acesso a esta conta.</span>
+                <button type="button" className="btn-primary shrink-0 !py-1.5" onClick={() => onAddPerson(data, { name: data.contact.name, email: data.contact.email })}>
+                  Dar acesso
+                </button>
+              </div>
+            ) : null}
           </Block>
-          <Block title={`Pessoas (${data.people.length})`}>
+          <Block
+            title={`Pessoas com acesso (${data.people.length})`}
+            action={
+              data.external ? (
+                <button type="button" className={linkButton} onClick={() => onAddPerson(data)}>
+                  Adicionar pessoa
+                </button>
+              ) : null
+            }
+          >
             {data.people.length ? (
               <ul className="space-y-3">
                 {data.people.map((person) => (
@@ -155,6 +196,11 @@ function AccountDrawer({ id, onClose, onEdit, onCharge, onInvite, onChanged }: {
                         }
                       >
                         Novo convite
+                      </button>
+                    ) : null}
+                    {person.canRemove ? (
+                      <button type="button" className={`${linkButton} shrink-0`} onClick={() => void removePerson(person)}>
+                        Tirar acesso
                       </button>
                     ) : null}
                   </li>
@@ -225,6 +271,7 @@ function Accounts({ creating, closeCreate }: { creating: boolean; closeCreate: (
   const [editing, setEditing] = useState<BoOrg | null>(null);
   const [charging, setCharging] = useState<BoOrg | null>(null);
   const [invite, setInvite] = useState<{ name: string; link: string; emailed: boolean } | null>(null);
+  const [adding, setAdding] = useState<{ org: BoOrg; initial?: { name: string; email: string } } | null>(null);
   const openId = typeof router.query.conta === "string" ? router.query.conta : "";
   // Muda a cada alteração feita por cima da ficha, para ela recarregar.
   const [version, setVersion] = useState(0);
@@ -301,7 +348,7 @@ function Accounts({ creating, closeCreate }: { creating: boolean; closeCreate: (
         )}
       </div>
 
-      {openId ? <AccountDrawer key={`${openId}:${version}`} id={openId} onClose={() => show("")} onEdit={setEditing} onCharge={setCharging} onInvite={(next) => setInvite({ ...next, emailed: false })} onChanged={() => void reload()} /> : null}
+      {openId ? <AccountDrawer key={`${openId}:${version}`} id={openId} onClose={() => show("")} onEdit={setEditing} onCharge={setCharging} onInvite={(next) => setInvite({ ...next, emailed: false })} onAddPerson={(org, initial) => setAdding({ org, initial })} onChanged={() => void reload()} /> : null}
       {creating || editing ? (
         <AccountForm
           account={editing}
@@ -314,7 +361,21 @@ function Accounts({ creating, closeCreate }: { creating: boolean; closeCreate: (
             setEditing(null);
             closeCreate();
             if (created?.invite) setInvite({ name: created.name, link: created.invite, emailed: created.emailed });
-            else showToast({ message: created ? "Conta criada. A pessoa já tem cadastro: entra com a senha que usa." : "Conta atualizada." });
+            else showToast({ message: created ? "Conta criada. A pessoa já tem cadastro: entra com a mesma senha e troca de conta no nome da empresa, no topo." : "Conta atualizada." });
+            refresh();
+          }}
+        />
+      ) : null}
+      {adding ? (
+        <PersonForm
+          account={adding.org}
+          initial={adding.initial}
+          emailReady={data.settings.emailReady}
+          onClose={() => setAdding(null)}
+          onSaved={(result) => {
+            setAdding(null);
+            if (result.invite) setInvite({ name: result.name, link: result.invite, emailed: result.emailed });
+            else showToast({ message: `Acesso liberado. ${result.name} entra com a mesma senha e troca de conta no nome da empresa, no topo.` });
             refresh();
           }}
         />

@@ -101,6 +101,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void loadUser();
   }, [loadUser]);
 
+  // Voltou para a aba: confere se entrou numa conta nova (ela aparece na troca de empresa sem precisar sair).
+  useEffect(() => {
+    let last = Date.now();
+    const refresh = () => {
+      const token = localStorage.getItem(AUTH_TOKEN_KEY);
+      if (document.visibilityState !== "visible" || !token || Date.now() - last < 60_000) return;
+      last = Date.now();
+      void api
+        .get<{ user: User }>("/auth/me")
+        .then(({ data }) => {
+          // Saiu ou trocou de login/empresa no meio do caminho: vale o que está na tela.
+          if (localStorage.getItem(AUTH_TOKEN_KEY) !== token) return;
+          setUser((current) => {
+            if (!current || current._id !== data.user._id || current.orgId !== data.user.orgId) return current;
+            if (JSON.stringify(current.orgs) === JSON.stringify(data.user.orgs)) return current;
+            saveSession(token, data.user);
+            return data.user;
+          });
+        })
+        .catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, []);
+
   const login = useCallback(async (email: string, password: string) => {
     const { data } = await api.post<{ token: string; user: User }>("/auth/login", {
       email,
