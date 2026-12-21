@@ -34,7 +34,7 @@ export default function ProjectSwitcher({ projectId, name }: { projectId: string
 
   const options = useMemo(() => {
     const needle = fold(query.trim());
-    const list = (projects || []).filter((project) => project.status !== "cancelado" && !project.hiddenFromBoard);
+    const list = (projects || []).filter((project) => project.status !== "cancelado" && !project.hiddenFromBoard && (Boolean(needle) || !project.archivedAt));
     // Em andamento primeiro; concluídos e arquivados no fim.
     const rank = (project: Project) => (project.status === "concluido" || project.archivedAt ? 1 : 0);
     return list

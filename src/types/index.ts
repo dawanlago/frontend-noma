@@ -528,6 +528,9 @@ export interface Task extends Owned {
   history?: TaskHistoryEntry[];
   /** Atividade ligada ao projeto fora do quadro do projeto (não aparece nas colunas nem no progresso). */
   hiddenFromProjectBoard?: boolean;
+  /** Espaço que recebe a conclusão (vazio = o do projeto). */
+  completionSpaceId?: string;
+  completionSpaceOff?: boolean;
   /** Resposta provisória do modo offline (ainda não enviada). */
   offlinePending?: boolean;
   /** Etiquetas (demandas de projeto). */

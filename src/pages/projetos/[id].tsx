@@ -5,6 +5,7 @@ import { useRouter } from "next/router";
 import Popover from "@mui/material/Popover";
 import {
   HiCheck,
+  HiOutlineArchiveBox,
   HiOutlineArrowPath,
   HiOutlineArrowTopRightOnSquare,
   HiOutlineArrowDownTray,
@@ -16,6 +17,7 @@ import {
   HiOutlineEye,
   HiOutlineFunnel,
   HiOutlineInformationCircle,
+  HiOutlineMagnifyingGlass,
   HiOutlinePaperClip,
   HiOutlinePencilSquare,
   HiOutlinePhoto,
@@ -33,7 +35,8 @@ import FilesPanel from "@/components/projects/FilesPanel";
 import { MemberAccessButton, memberSections, withMemberSections } from "@/components/projects/MemberAccess";
 import BoardWorkspace, { DOCK_SPACE, useBoardPanels } from "@/components/projects/BoardWorkspace";
 import { CoverDialog } from "@/components/projects/BoardCover";
-import { finishPayload } from "@/components/projects/FinishDialog";
+import FinishSettings from "@/components/projects/FinishSettings";
+import { finishPayload, type FinishPayload } from "@/components/projects/FinishDialog";
 import CardSortSelect from "@/components/projects/CardSortSelect";
 import InlineTitle from "@/components/projects/InlineTitle";
 import TaskLabels, { TaskLabelManager } from "@/components/projects/TaskLabels";
@@ -50,7 +53,6 @@ import ComplexityStars from "@/components/projects/ComplexityStars";
 import { LAST_PROJECT_KEY, boardApi, readCardSort, saveCardSort, sortCards, type BoardStage, type CardSort } from "@/lib/projectBoard";
 import {
   ALL_SECTIONS,
-  FINISH_STAY,
   PROJECT_STATUSES,
   contractLabel,
   projectsApi,
@@ -67,7 +69,7 @@ import { resources } from "@/lib/resources";
 import { canRequestChange, roundsText } from "@/lib/demandFlow";
 import { announceTaskChange, onTaskChange } from "@/lib/taskSync";
 import { useTaskLabels } from "@/lib/taskLabels";
-import { BoardColumn, BoardScroller, DropList, EmptyColumn, OverflowMenu, boardCardClass, columnMax, reorderIds, useBoardDrag, useFillHeight, type BoardDrop } from "@/components/projects/BoardKit";
+import { BoardColumn, BoardScroller, DropList, EmptyColumn, OverflowMenu, boardCardClass, columnMax, reorderIds, useBoardDrag, useDragStore, useFillHeight, type BoardDrop } from "@/components/projects/BoardKit";
 import ProjectsNav from "@/components/projects/ProjectsNav";
 import ProjectSwitcher from "@/components/projects/ProjectSwitcher";
 import type { User } from "@/types";
@@ -77,8 +79,12 @@ import { formatDateOnly, todayISO } from "@/utils/format";
 const NO_PHASE = "sem-etapa";
 /** Opção "todas" do filtro de etiqueta (o Select trata "" como vazio). */
 const ALL_LABELS = "*";
-/** "Perguntar sempre" no destino das concluídas (mesmo motivo). */
-const ASK_FINISH = "*";
+/** Sem acento e sem maiúsculas (busca). */
+const fold = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
 
 /** Equipe do projeto (`memberIds`), quando o servidor já guarda a equipe além de responsável e supervisão. */
 type ProjectWithTeam = ProjectDetail & { memberIds?: string[] };
@@ -86,7 +92,6 @@ type ProjectWithTeam = ProjectDetail & { memberIds?: string[] };
 function TaskCard({
   task,
   selected,
-  dragging,
   onToggle,
   onSelect,
   onOpen,
@@ -98,7 +103,6 @@ function TaskCard({
 }: {
   task: ProjectTask;
   selected: boolean;
-  dragging: boolean;
   onToggle: () => void;
   onSelect: () => void;
   onOpen: () => void;
@@ -128,7 +132,7 @@ function TaskCard({
       aria-label={`Abrir demanda ${task.title}`}
       aria-current={selected ? "true" : undefined}
       title="Clique para abrir · arraste para mudar de etapa ou de posição"
-      className={boardCardClass({ selected, dragging, extra: "group" })}
+      className={boardCardClass({ selected, extra: "group" })}
     >
       <div className="flex items-start gap-2.5">
         <button
@@ -538,11 +542,11 @@ export default function ProjectDetailPage() {
   const [exporting, setExporting] = useState(false);
   // Barra flutuante: caixa de entrada, planejador e quadro.
   const workspace = useBoardPanels();
-  const [inboxOver, setInboxOver] = useState<{ col: string; index: number } | null>(null);
   // Arrastar demandas entre as colunas (etapas) e mudar a ordem (BoardKit). Coluna "sem-etapa" = sem etapa.
   const boardRef = useRef<HTMLDivElement>(null);
   const dropHandler = useRef<(drop: BoardDrop) => void>(() => undefined);
-  const { dragId, over, cardProps, dragging } = useBoardDrag({ rootRef: boardRef, onDrop: (drop) => dropHandler.current(drop) });
+  const dragStore = useDragStore();
+  const { cardProps } = useBoardDrag({ store: dragStore, rootRef: boardRef, onDrop: (drop) => dropHandler.current(drop) });
   const [collapsed, setCollapsed] = useState<string[]>([]);
   // Pipeline: etapa do projeto no quadro de projetos.
   const [stageName, setStageName] = useState("");
@@ -550,6 +554,9 @@ export default function ProjectDetailPage() {
   const [demandSort, setDemandSort] = useState<CardSort>("manual");
   const [labelFilter, setLabelFilter] = useState("");
   const [labelsOpen, setLabelsOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  // Outro quadro: começa sem busca.
+  useEffect(() => setQuery(""), [id]);
   const allLabels = useTaskLabels();
   useEffect(() => setDemandSort(readCardSort("noma:projeto:demandas:ordem")), []);
 
@@ -603,7 +610,7 @@ export default function ProjectDetailPage() {
   useEffect(() => {
     if (!id) return;
     const refresh = () => {
-      if (document.visibilityState !== "visible" || dragging) return;
+      if (document.visibilityState !== "visible" || dragStore.get().dragId) return;
       projectsApi
         .get(id)
         .then((data) => setProject(data))
@@ -626,7 +633,7 @@ export default function ProjectDetailPage() {
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [id, dragging]);
+  }, [id, dragStore]);
 
   useEffect(() => {
     resources.users
@@ -678,7 +685,7 @@ export default function ProjectDetailPage() {
   }, []);
 
   // Colunas crescem com as demandas até o fim da tela (como no Trello) e rolam por dentro.
-  const columnHeight = useFillHeight(boardRef, [Boolean(project), error, notice, saved, workspace.panels.board], { bottom: DOCK_SPACE });
+  const columnHeight = useFillHeight(boardRef, [Boolean(project), error, notice, saved, Boolean(query.trim()), workspace.panels.board], { bottom: DOCK_SPACE });
   const collapseKey = `noma:projeto:${id}:recolhidas`;
   useEffect(() => {
     if (!id) return;
@@ -741,14 +748,14 @@ export default function ProjectDetailPage() {
     void update({ phases });
   }
 
-  function updateTask(task: ProjectTask, patch: Partial<ProjectTask>, stay = false) {
+  function updateTask(task: ProjectTask, patch: Partial<ProjectTask>, extra: Pick<FinishPayload, "stay" | "finishNotice" | "completionSpace"> = {}) {
     // Mostra na hora; o progresso volta recalculado do servidor.
     setProject((current) => (current ? { ...current, tasks: current.tasks.map((item) => (item._id === task._id ? { ...item, ...patch } : item)) } : current));
     void run(async () => {
       await projectsApi.updateTask(project!._id, task._id, {
         ...(patch.done !== undefined ? { done: patch.done } : {}),
         ...(patch.phaseId !== undefined ? { phaseId: patch.phaseId } : {}),
-        ...(stay ? { stay: true } : {}),
+        ...extra,
       });
       announceTaskChange({ taskId: task._id, projectId: project!._id });
     }, "Não foi possível atualizar a demanda.");
@@ -760,8 +767,10 @@ export default function ProjectDetailPage() {
       updateTask(task, { done: false });
       return;
     }
-    const payload = await finishPayload({ projectId: project!._id, phases: project!.phases, phaseId: task.phaseId, finish: project!.finishPhaseId });
-    if (payload) updateTask(task, { done: true, ...(payload.phaseId ? { phaseId: payload.phaseId } : {}) }, payload.stay);
+    const payload = await finishPayload({ projectId: project!._id, taskId: task._id, phases: project!.phases, phaseId: task.phaseId, finish: project!.finishPhaseId });
+    if (!payload) return;
+    const { done, phaseId, ...extra } = payload;
+    updateTask(task, { done, ...(phaseId ? { phaseId } : {}) }, extra);
   }
 
   async function exportDemands() {
@@ -781,6 +790,15 @@ export default function ProjectDetailPage() {
     }
   }
 
+  async function toggleArchive() {
+    const archived = !project!.archivedAt;
+    if (archived && !(await confirmDialog({ title: `Arquivar o quadro "${project!.name}"?`, message: "Ele sai do CRM de quadros e da visão geral, com tudo guardado. Para ver de novo: CRM de quadros → ⋯ → Mostrar arquivados.", confirmLabel: "Arquivar" }))) return;
+    await run(async () => {
+      await boardApi.archive([project!._id], archived);
+      setSaved(archived ? "Quadro arquivado. Para voltar, use ⋯ → Desarquivar quadro." : "Quadro de volta ao CRM de quadros.");
+    }, archived ? "Não foi possível arquivar o quadro." : "Não foi possível desarquivar o quadro.");
+  }
+
   function changeDemandSort(next: CardSort) {
     setDemandSort(next);
     saveCardSort("noma:projeto:demandas:ordem", next);
@@ -794,9 +812,13 @@ export default function ProjectDetailPage() {
     const task = project!.tasks.find((item) => item._id === taskId);
     if (!task) return;
     const phaseId = to === NO_PHASE ? "" : to;
-    const target = to === NO_PHASE ? orphanTasks : shownTasks.filter((item) => item.phaseId === to);
-    const ids = target.map((item) => item._id);
-    const ordered = reorderIds(ids, taskId, index);
+    const inColumn = (item: ProjectTask) => (to === NO_PHASE ? isOrphan(item) : item.phaseId === to);
+    const ids = sortedTasks.filter(inColumn).map((item) => item._id);
+    // Com busca ou filtro, a posição vale para os cartões visíveis: acha o vizinho na coluna completa.
+    const visible = shownTasks.filter((item) => inColumn(item) && item._id !== taskId).map((item) => item._id);
+    const rest = ids.filter((item) => item !== taskId);
+    const at = index < visible.length ? rest.indexOf(visible[index]) : visible.length ? rest.indexOf(visible[visible.length - 1]) + 1 : rest.length;
+    const ordered = reorderIds(ids, taskId, at);
     const moved = from !== to;
     if (!moved && ordered.join() === ids.join()) return;
     const keepOrder = demandSort === "manual" || !moved;
@@ -835,15 +857,22 @@ export default function ProjectDetailPage() {
     }, "Não foi possível excluir a demanda.");
   }
 
-  /** Demandas que aparecem nas colunas: filtro por etiqueta e a ordem escolhida. */
-  const shownTasks = sortCards(
-    labelFilter ? project.tasks.filter((task) => task.labelIds?.includes(labelFilter)) : project.tasks,
-    demandSort,
-    (task) => ({ name: task.title, createdAt: task.createdAt, dueDate: task.dueDate, position: task.boardPosition }),
-  );
+  const sortedTasks = sortCards(project.tasks, demandSort, (task) => ({ name: task.title, createdAt: task.createdAt, dueDate: task.dueDate, position: task.boardPosition }));
+  /** Demandas que aparecem nas colunas: busca (todas as palavras), filtro por etiqueta e a ordem escolhida. */
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const labelNames = new Map(allLabels.map((label) => [label._id, label.name]));
+  const shownTasks = sortedTasks.filter((task) => {
+    if (labelFilter && !task.labelIds?.includes(labelFilter)) return false;
+    if (!words.length) return true;
+    const text = fold(
+      [task.title, task.clientName, task.deliveryType, task.format, ...taskPeople(task).map((person) => person.name), ...(task.labelIds || []).map((labelId) => labelNames.get(labelId))].filter(Boolean).join(" "),
+    );
+    return words.every((word) => text.includes(word));
+  });
+  const isOrphan = (task: ProjectTask) => !task.phaseId || !project.phases.some((phase) => phase._id === task.phaseId);
   const usedLabelIds = new Set(project.tasks.flatMap((task) => task.labelIds || []));
   const labelOptions = [{ value: ALL_LABELS, label: "Todas as etiquetas" }, ...allLabels.filter((label) => usedLabelIds.has(label._id)).map((label) => ({ value: label._id, label: label.name }))];
-  const orphanTasks = shownTasks.filter((task) => !task.phaseId || !project.phases.some((phase) => phase._id === task.phaseId));
+  const orphanTasks = shownTasks.filter(isOrphan);
 
   function patchTaskLocal(taskId: string, patch: Partial<ProjectTask>) {
     setProject((current) => (current ? { ...current, tasks: current.tasks.map((item) => (item._id === taskId ? { ...item, ...patch } : item)) } : current));
@@ -946,8 +975,28 @@ export default function ProjectDetailPage() {
             </div>
             <span className="text-[11.5px] font-semibold tabular-nums text-charcoal/70">{progress}%</span>
           </div>
+          {project.archivedAt ? <span className="chip shrink-0 bg-charcoal/[0.08] text-charcoal/70">Arquivado</span> : null}
           {project.late ? <span className="shrink-0 text-[11.5px] font-semibold text-burgundy max-sm:hidden">Atrasado</span> : null}
         </div>
+        <label className="relative w-[190px] shrink-0 max-sm:w-full">
+          <span className="sr-only">Buscar demanda neste quadro</span>
+          <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal/45" aria-hidden />
+          <input
+            type="search"
+            className="input-search !py-1.5 !pl-9 !pr-8 [&::-webkit-search-cancel-button]:hidden"
+            placeholder="Buscar demanda"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setQuery("");
+            }}
+          />
+          {query ? (
+            <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-charcoal/50 hover:text-charcoal" aria-label="Limpar busca" onClick={() => setQuery("")}>
+              <HiOutlineXMark className="h-4 w-4" />
+            </button>
+          ) : null}
+        </label>
         <div className="flex shrink-0 items-center gap-0.5 max-sm:w-full max-sm:justify-between">
           <button type="button" className="mr-1 shrink-0 rounded-full p-0.5 transition hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-tan/40" aria-label={`Equipe do quadro: ${team.map((person) => person.name).join(", ")}`} onClick={() => setPanel("equipe")}>
             <AvatarStack people={team.map((person) => ({ _id: person.id, name: person.name, avatarUrl: person.avatar || "" }))} max={4} size={28} />
@@ -979,11 +1028,12 @@ export default function ProjectDetailPage() {
             items={[
               { label: "Editar quadro", icon: <HiOutlinePencilSquare className="h-4 w-4" />, onClick: () => void router.push(`/projetos/${project._id}/editar`) },
               { label: "Trocar capa", icon: <HiOutlinePhoto className="h-4 w-4" />, onClick: () => setCoverOpen(true) },
-              { label: "Destino ao concluir", icon: <HiOutlineCheckCircle className="h-4 w-4" />, onClick: () => setFinishOpen(true) },
+              { label: "Ao concluir uma demanda", icon: <HiOutlineCheckCircle className="h-4 w-4" />, onClick: () => setFinishOpen(true) },
               { label: exporting ? "Exportando…" : "Exportar demandas (planilha)", icon: <HiOutlineArrowDownTray className="h-4 w-4" />, onClick: () => void exportDemands() },
               { label: "Importar demandas", icon: <HiOutlineArrowUpTray className="h-4 w-4" />, onClick: () => setImportOpen(true) },
               { label: "Salvar como modelo", icon: <HiOutlineDocumentDuplicate className="h-4 w-4" />, onClick: () => setSaveTemplateOpen(true) },
               { label: "Gerenciar etiquetas", icon: <HiOutlineTag className="h-4 w-4" />, onClick: () => setLabelsOpen(true) },
+              { label: project.archivedAt ? "Desarquivar quadro" : "Arquivar quadro", icon: <HiOutlineArchiveBox className="h-4 w-4" />, onClick: () => void toggleArchive() },
               project.hiddenFromBoard ? { label: "Mostrar no CRM de quadros", icon: <HiOutlineEye className="h-4 w-4" />, onClick: () => void update({ hiddenFromBoard: false }) } : null,
             ]}
           />
@@ -1020,7 +1070,12 @@ export default function ProjectDetailPage() {
           </button>
         </p>
       ) : null}
-      {labelFilter && !shownTasks.length ? <p className="mb-2 text-[12.5px] text-charcoal/55">Nenhuma demanda com essa etiqueta.</p> : null}
+      {words.length ? (
+        <p className="mb-2 text-[12.5px] text-charcoal/55" role="status">
+          {shownTasks.length ? `${shownTasks.length} ${shownTasks.length === 1 ? "demanda encontrada" : "demandas encontradas"}` : "Nenhuma demanda encontrada"} para “{query.trim()}”
+          {labelFilter ? " com a etiqueta escolhida" : ""}.
+        </p>
+      ) : labelFilter && !shownTasks.length ? <p className="mb-2 text-[12.5px] text-charcoal/55">Nenhuma demanda com essa etiqueta.</p> : null}
       <TaskLabelManager open={labelsOpen} onClose={() => setLabelsOpen(false)} />
 
       {/* Etapas do projeto no mesmo formato do CRM de quadros (colunas e cartões iguais). */}
@@ -1030,11 +1085,11 @@ export default function ProjectDetailPage() {
         phases={project.phases}
         boardTasks={project.tasks}
         onOpenTask={selectTask}
-        onInboxOver={setInboxOver}
+        dragStore={dragStore}
         onInboxMoved={() => void reload()}
       >
       <section aria-label="Etapas do projeto">
-        <BoardScroller ref={boardRef} dragging={dragging} height={columnHeight}>
+        <BoardScroller ref={boardRef} store={dragStore} height={columnHeight}>
           {columns.map(({ key, phase, index }) => {
             const item = phase ? project.progress.phases.find((entry) => entry.phaseId === phase._id) : undefined;
             const tasks = phase ? shownTasks.filter((task) => task.phaseId === phase._id) : orphanTasks;
@@ -1050,7 +1105,7 @@ export default function ProjectDetailPage() {
                 maxHeight={columnMax(columnHeight)}
                 collapsed={collapsed.includes(key)}
                 onToggleCollapse={() => toggleCollapse(key)}
-                highlight={(over || inboxOver)?.col === key}
+                store={dragStore}
                 headerExtra={
                   phase ? (
                     <span
@@ -1105,8 +1160,7 @@ export default function ProjectDetailPage() {
                 <DropList
                   items={tasks}
                   colId={key}
-                  over={over || inboxOver}
-                  dragId={dragId}
+                  store={dragStore}
                   getId={(task) => task._id}
                   empty={<EmptyColumn>{phase ? "Nenhuma demanda" : "Arraste uma demanda para cá"}</EmptyColumn>}
                   render={(task) => (
@@ -1114,7 +1168,6 @@ export default function ProjectDetailPage() {
                       key={task._id}
                       task={task}
                       selected={queryDemand === task._id}
-                      dragging={dragId === task._id}
                       onToggle={() => void toggleDone(task)}
                       onSelect={() => undefined}
                       onOpen={() => selectTask(task._id)}
@@ -1312,18 +1365,7 @@ export default function ProjectDetailPage() {
         </dl>
       </Modal>
 
-      <Modal open={finishOpen} title="Destino ao concluir" description="Para qual etapa vai o cartão quando a demanda é concluída neste quadro." onClose={() => setFinishOpen(false)}>
-        <Select
-          value={project.finishPhaseId || ASK_FINISH}
-          onChange={(value) => void update({ finishPhaseId: value === ASK_FINISH ? "" : value })}
-          options={[
-            { value: ASK_FINISH, label: "Perguntar sempre" },
-            { value: FINISH_STAY, label: "Manter na etapa em que está" },
-            ...project.phases.map((phase) => ({ value: phase._id, label: phase.name })),
-          ]}
-        />
-        <p className="mt-2 text-[12px] text-charcoal/55">Vale também para demandas concluídas pelas Atividades.</p>
-      </Modal>
+      <FinishSettings open={finishOpen} project={project} onClose={() => setFinishOpen(false)} onSave={(payload) => projectsApi.update(project._id, payload).then(setProject)} />
       <CoverDialog project={coverOpen ? project : null} onClose={() => setCoverOpen(false)} onSaved={(_id, cover) => setProject((current) => (current ? { ...current, cover } : current))} />
 
       <DemandImportModal

@@ -15,7 +15,7 @@ import {
 import EntityAvatar from "@/components/base/Avatar";
 import ComplexityStars from "@/components/projects/ComplexityStars";
 import DemandModal from "@/components/projects/DemandModal";
-import { BoardColumn, BoardScroller, DropList, EmptyColumn, OverflowMenu, boardCardClass, columnMax, reorderIds, useBoardDrag, useFillHeight, type BoardDrop } from "@/components/projects/BoardKit";
+import { BoardColumn, BoardScroller, DragAware, DropList, EmptyColumn, OverflowMenu, boardCardClass, columnMax, reorderIds, useBoardDrag, useFillHeight, type BoardDrop } from "@/components/projects/BoardKit";
 import OverviewColumnsModal from "@/components/projects/OverviewColumnsModal";
 import ProjectsNav from "@/components/projects/ProjectsNav";
 import Select from "@/components/ui/Select";
@@ -92,14 +92,12 @@ function DemandCard({
   labels,
   onOpen,
   dragProps,
-  dragging,
   onRemove,
 }: {
   demand: OverviewDemand;
   labels: OverviewMeta["labels"];
   onOpen: (demand: OverviewDemand) => void;
   dragProps: ReturnType<ReturnType<typeof useBoardDrag>["cardProps"]>;
-  dragging: boolean;
   /** Coluna manual: tirar a demanda da coluna. */
   onRemove?: () => void;
 }) {
@@ -115,7 +113,7 @@ function DemandCard({
         event.preventDefault();
         onOpen(demand);
       }}
-      className={boardCardClass({ dragging, extra: "group block" })}
+      className={boardCardClass({ extra: "group block" })}
     >
       <div className="flex items-start gap-1">
         <p className={`min-w-0 flex-1 break-words text-[13px] font-semibold leading-snug ${demand.done ? "text-charcoal/60" : "text-charcoal"}`}>{demand.title}</p>
@@ -315,7 +313,7 @@ export default function DemandOverviewPage() {
     })();
   }
 
-  const { dragId, over, cardProps, dragging } = useBoardDrag({
+  const { store, cardProps } = useBoardDrag({
     rootRef: boardRef,
     onDrop: drop,
     canDrop: (_id, _from, to) => columnDefs.some((column) => column._id === to && column.kind === "manual"),
@@ -455,7 +453,7 @@ export default function DemandOverviewPage() {
         </div>
       ) : (
         <div ref={wrapRef}>
-          <BoardScroller ref={boardRef} dragging={dragging} height={height}>
+          <BoardScroller ref={boardRef} store={store} height={height}>
             {columns.map(({ column, items }) => {
               const manual = column.kind === "manual";
               const prazo = column.kind === "builtin" && column.value === "prazo";
@@ -467,7 +465,6 @@ export default function DemandOverviewPage() {
                   demand={demand}
                   labels={meta.labels}
                   onOpen={setOpened}
-                  dragging={dragId === demand._id}
                   dragProps={cardProps(demand._id, column._id)}
                   onRemove={
                     manual
@@ -490,10 +487,12 @@ export default function DemandOverviewPage() {
                   count={items.length}
                   maxHeight={columnMax(height)}
                   fluid={columns.length <= 4}
-                  highlight={over?.col === column._id || Boolean(focused)}
+                  store={store}
+                  highlight={Boolean(focused)}
                   subheader={<p className="mt-0.5 truncate text-[11px] text-charcoal/50">{ruleHint(column, meta.labels)}</p>}
                 >
-                  {prazo && !dragging ? (
+                  <DragAware store={store} col={column._id}>
+                  {({ dragging }) => prazo && !dragging ? (
                     <>
                       {overdue.length ? <p className="label-caps px-1 pt-1 !text-burgundy">Atrasadas · {overdue.length}</p> : null}
                       {overdue.map(renderCard)}
@@ -505,13 +504,13 @@ export default function DemandOverviewPage() {
                     <DropList
                       items={items}
                       colId={column._id}
-                      over={over}
-                      dragId={dragId}
+                      store={store}
                       getId={(demand) => demand._id}
                       render={renderCard}
                       empty={<EmptyColumn>{manual ? "Arraste demandas para cá" : "Nenhuma demanda"}</EmptyColumn>}
                     />
                   )}
+                  </DragAware>
                 </BoardColumn>
               );
             })}

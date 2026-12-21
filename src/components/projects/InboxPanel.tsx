@@ -4,7 +4,7 @@ import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import { HiOutlineArrowRight, HiOutlineInbox, HiOutlinePlus, HiOutlineXMark } from "react-icons/hi2";
 import BoardPicker from "@/components/projects/BoardPicker";
-import { boardCardClass, useBoardDrag } from "@/components/projects/BoardKit";
+import { boardCardClass, useBoardDrag, type DragStore } from "@/components/projects/BoardKit";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
@@ -27,7 +27,7 @@ export default function InboxPanel({
   height,
   wide,
   rootRef,
-  onOver,
+  dragStore,
   onMoved,
   onClose,
 }: {
@@ -37,8 +37,8 @@ export default function InboxPanel({
   wide: boolean;
   /** Área com o painel e o quadro (para arrastar daqui até as colunas). */
   rootRef: RefObject<HTMLElement>;
-  /** Coluna do quadro sob o cartão arrastado. */
-  onOver?: (over: { col: string; index: number } | null) => void;
+  /** Estado do arrastar dividido com o quadro (destaca a coluna de destino). */
+  dragStore?: DragStore;
   /** Atividade enviada para este quadro. */
   onMoved?: () => void;
   onClose: () => void;
@@ -117,7 +117,8 @@ export default function InboxPanel({
     if (moved && targetProject === projectId) onMoved?.();
   }
 
-  const { dragId, over, cardProps } = useBoardDrag({
+  const { cardProps } = useBoardDrag({
+    store: dragStore,
     rootRef,
     disabled: !projectId,
     canDrop: (_id, _from, to) => to !== COLUMN,
@@ -126,10 +127,6 @@ export default function InboxPanel({
       if (task) void send(task, projectId, phases.some((phase) => phase._id === to) ? to : "");
     },
   });
-
-  useEffect(() => {
-    onOver?.(over);
-  }, [over, onOver]);
 
   const today = todayISO();
 
@@ -173,7 +170,7 @@ export default function InboxPanel({
                 {...drag}
                 tabIndex={0}
                 aria-label={`Abrir ${task.title}`}
-                className={boardCardClass({ dragging: dragId === task._id, extra: "!p-2.5" })}
+                className={boardCardClass({ extra: "!p-2.5" })}
                 onClick={() => setOpened(task)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && event.target === event.currentTarget) setOpened(task);

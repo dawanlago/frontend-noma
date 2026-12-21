@@ -215,7 +215,7 @@ export default function DemandPage() {
       return;
     }
     // Concluiu agora: pergunta para qual etapa vai (se o quadro não tem um destino fixo).
-    const finish = draft!.done && !task!.done ? await finishPayload({ projectId, phases: project!.phases, phaseId: draft!.phaseId, finish: project!.finishPhaseId }) : undefined;
+    const finish = draft!.done && !task!.done ? await finishPayload({ projectId, taskId: task!._id, phases: project!.phases, phaseId: draft!.phaseId, finish: project!.finishPhaseId }) : undefined;
     if (finish === null) return;
     setSaving(true);
     setNotice("");

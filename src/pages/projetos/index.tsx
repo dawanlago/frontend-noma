@@ -231,7 +231,7 @@ export default function ProjectsPage() {
       ),
     [sorted, showHidden, showArchived, matches],
   );
-  const listed = useMemo(() => sorted.filter(matches), [sorted, matches]);
+  const listed = useMemo(() => sorted.filter((project) => (showArchived || !project.archivedAt) && matches(project)), [sorted, showArchived, matches]);
   // Indicadores: sem ocultos nem arquivados; "Entregues" = cartões na etapa final.
   const counted = useMemo(() => active.filter((project) => !project.hiddenFromBoard && !project.archivedAt), [active]);
   const doneStage = stages.find((stage) => stage.done);
@@ -370,6 +370,7 @@ export default function ProjectsPage() {
     setProjects((current) => (current || []).map((item) => (ids.includes(item._id) ? { ...item, archivedAt: archived ? now : undefined } : item)));
     try {
       await boardApi.archive(ids, archived);
+      setNotice(archived ? `${list.length === 1 ? `“${list[0].name}” arquivado` : `${list.length} quadros arquivados`}. Para ver de novo: ⋯ → Mostrar arquivados.` : "");
       setError("");
     } catch (err) {
       setProjects(previous);
@@ -477,14 +478,12 @@ export default function ProjectsPage() {
               view === "quadro" && canSeeAll
                 ? { label: "Etapas do quadro", icon: <HiOutlineAdjustmentsHorizontal className="h-4 w-4" />, onClick: () => setStagesOpen(true) }
                 : null,
-              view !== "lista"
-                ? {
-                    label: `Mostrar arquivados${archivedCount ? ` (${archivedCount})` : ""}`,
-                    icon: <HiOutlineArchiveBox className="h-4 w-4" />,
-                    checked: showArchived,
-                    onClick: () => setShowArchived((value) => !value),
-                  }
-                : null,
+              {
+                label: `Mostrar arquivados${archivedCount ? ` (${archivedCount})` : ""}`,
+                icon: <HiOutlineArchiveBox className="h-4 w-4" />,
+                checked: showArchived,
+                onClick: () => setShowArchived((value) => !value),
+              },
               view !== "lista" && hiddenCount
                 ? {
                     label: `Mostrar ocultos (${hiddenCount})`,
@@ -541,7 +540,7 @@ export default function ProjectsPage() {
         </div>
       ) : view === "galeria" ? (
         <div className="pb-20">
-          <ProjectGallery projects={onBoard} stageName={(project) => stages.find((stage) => stage._id === stageOf(project))?.name || ""} onOpen={goToProject} onCover={setCoverOf} />
+          <ProjectGallery projects={onBoard} stageName={(project) => stages.find((stage) => stage._id === stageOf(project))?.name || ""} onOpen={goToProject} onCover={setCoverOf} onArchive={(project) => void archive([project], !project.archivedAt)} />
         </div>
       ) : !active.length ? (
         <div className="panel-glass p-8 text-center">

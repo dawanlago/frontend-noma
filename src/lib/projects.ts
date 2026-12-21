@@ -1,5 +1,6 @@
 import { api } from "./api";
 import type { FileEntry, Task } from "@/types";
+import type { FinishNotice } from "./finishNotice";
 import type { FileEntryPayload } from "./tasks";
 
 /** Seções do projeto que cada pessoa da equipe pode ver (Equipe → "O que vê"). */
@@ -208,6 +209,8 @@ export interface Project {
   cover?: string;
   /** Para onde vai a demanda concluída: "" = perguntar, "stay" = fica onde está, ou a etapa. */
   finishPhaseId?: string;
+  /** Quem avisar ao concluir uma demanda (sem valor = aviso padrão). */
+  finishNotice?: FinishNotice;
   /** Quando entrou na etapa de entrega (agrupa a etapa final por mês). */
   deliveredAt?: string;
   completedAt?: string;
@@ -287,6 +290,8 @@ export type ProjectPayload = Partial<{
   format: string;
   cover: string;
   finishPhaseId: string;
+  /** null = volta ao aviso padrão. */
+  finishNotice: FinishNotice | null;
 }>;
 
 export type ProjectTaskPayload = Partial<{
@@ -298,6 +303,8 @@ export type ProjectTaskPayload = Partial<{
   done: boolean;
   /** Com `done`: fica na etapa em que está. */
   stay: boolean;
+  finishNotice: FinishNotice;
+  completionSpace: string;
   notes: string;
   type: string;
   scriptId: string;

@@ -54,7 +54,7 @@ export default function BoardPicker({
     const needle = fold(query.trim());
     const rank = (project: Project) => (project.status === "concluido" || project.archivedAt ? 1 : 0);
     const list = (projects || [])
-      .filter((project) => project.status !== "cancelado" && !project.hiddenFromBoard)
+      .filter((project) => project.status !== "cancelado" && !project.hiddenFromBoard && (Boolean(needle) || !project.archivedAt))
       .filter((project) => !needle || fold(`${project.name} ${project.clientName || ""}`).includes(needle))
       .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }));
     if (needle) return { recents: [], others: list };

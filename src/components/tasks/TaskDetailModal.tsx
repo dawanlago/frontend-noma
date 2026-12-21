@@ -2,6 +2,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { HiCheck, HiOutlineArrowTopRightOnSquare, HiOutlineChatBubbleLeftRight, HiOutlineTrash } from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
+import CompletionSpaceSelect from "@/components/tasks/CompletionSpaceSelect";
 import { finishTask } from "@/components/projects/FinishDialog";
 import OptionSelect from "@/components/options/OptionSelect";
 import Field from "@/components/tools/Field";
@@ -285,6 +286,9 @@ export default function TaskDetailModal({ taskId, initial, onClose, onChanged, o
                 />
               </Field>
             ) : null}
+            <Field label="Espaço" hint="Recebe a mensagem quando a atividade for concluída." group full>
+              <CompletionSpaceSelect value={task.completionSpaceOff ? "none" : task.completionSpaceId || ""} hasProject={Boolean(task.projectId)} onChange={(completionSpace) => void save({ completionSpace })} />
+            </Field>
             <Field label="Membros" hint="Pessoas mencionadas também veem a atividade e recebem aviso." group full>
               <UserMultiSelect
                 users={memberUsers}

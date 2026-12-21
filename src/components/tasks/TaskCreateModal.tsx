@@ -11,6 +11,7 @@ import { resources } from "@/lib/resources";
 import { tasksApi } from "@/lib/tasks";
 import type { Lead, Task, User } from "@/types";
 import { DURATION_OPTIONS } from "./TaskDetailModal";
+import CompletionSpaceSelect from "./CompletionSpaceSelect";
 import UserMultiSelect from "./UserMultiSelect";
 import { ProjectBoardSwitch } from "./TaskBits";
 import DateInput from "@/components/ui/DateInput";
@@ -38,6 +39,8 @@ interface FormState {
   projectId: string;
   /** Vinculada a projeto: aparece como demanda no quadro do projeto (padrão: sim, como antes). */
   showOnBoard: boolean;
+  /** Espaço que recebe a conclusão ("" = o do projeto). */
+  completionSpace: string;
   notes: string;
 }
 
@@ -54,6 +57,7 @@ function emptyForm(ownerId: string, defaults: TaskCreateModalProps["defaults"]):
     leadId: defaults?.leadId || "",
     projectId: defaults?.projectId || "",
     showOnBoard: true,
+    completionSpace: "",
     notes: "",
   };
 }
@@ -118,6 +122,7 @@ export default function TaskCreateModal({ open, onClose, onCreated, defaults }: 
         ownerId: form.ownerId || user?._id,
         assigneeIds: form.assigneeIds.filter((id) => id !== form.ownerId),
         notes: form.notes,
+        ...(form.completionSpace && !(form.completionSpace === "none" && form.link !== "project") ? { completionSpace: form.completionSpace } : {}),
         ...(form.link === "lead" ? { leadId: form.leadId } : {}),
         ...(form.link === "project" ? { projectId: form.projectId, hiddenFromProjectBoard: !form.showOnBoard } : {}),
       });
@@ -234,6 +239,13 @@ export default function TaskCreateModal({ open, onClose, onCreated, defaults }: 
               ) : null}
             </Field>
           ) : null}
+          <Field label="Espaço" hint="Recebe a mensagem quando a atividade for concluída." group full>
+            <CompletionSpaceSelect
+              value={form.completionSpace === "none" && form.link !== "project" ? "" : form.completionSpace}
+              hasProject={form.link === "project"}
+              onChange={(value) => set("completionSpace", value)}
+            />
+          </Field>
           <Field label="Descrição" full>
             <textarea
               className="input-search min-h-[96px] resize-y"

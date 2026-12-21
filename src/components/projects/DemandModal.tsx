@@ -24,6 +24,7 @@ import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
 import { canRequestChange, defaultChangeTarget, roundsText } from "@/lib/demandFlow";
 import { useDemandTime } from "@/lib/demandTime";
+import CompletionSpaceSelect from "@/components/tasks/CompletionSpaceSelect";
 import { finishPayload } from "@/components/projects/FinishDialog";
 import UserMultiSelect from "@/components/tasks/UserMultiSelect";
 import { apiError } from "@/lib/errors";
@@ -287,7 +288,7 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
   async function toggleDone() {
     if (!task) return;
     if (task.done) return void patch({ done: false });
-    const payload = await finishPayload({ projectId, phases: project?.phases || [], phaseId: task.phaseId, finish: project?.finishPhaseId });
+    const payload = await finishPayload({ projectId, taskId: task._id, phases: project?.phases || [], phaseId: task.phaseId, finish: project?.finishPhaseId });
     if (payload) await patch(payload);
   }
 
@@ -467,6 +468,9 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
                   </Field>
                   <Field label="Prazo de entrega">
                     <DateInput className={`input-search ${late ? "!text-burgundy" : ""}`} value={task.dueDate || ""} aria-label="Prazo de entrega" onChange={(dueDate) => void patch({ dueDate })} />
+                  </Field>
+                  <Field label="Espaço que recebe a conclusão">
+                    <CompletionSpaceSelect value={task.completionSpaceOff ? "none" : task.completionSpaceId || ""} hasProject onChange={(completionSpace) => void patch({ completionSpace })} />
                   </Field>
                   <Field label="Dificuldade (para estimar o tempo)">
                     <DifficultyStars value={task.difficulty || 0} onChange={(difficulty) => void patch({ difficulty })} />

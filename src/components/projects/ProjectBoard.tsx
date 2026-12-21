@@ -17,7 +17,7 @@ import {
 import EntityAvatar from "@/components/base/Avatar";
 import BoardCover from "@/components/projects/BoardCover";
 import ComplexityStars from "@/components/projects/ComplexityStars";
-import { BoardColumn, BoardScroller, DropList, EmptyColumn, boardCardClass, columnMax, reorderIds, useBoardDrag, type BoardDrop } from "@/components/projects/BoardKit";
+import { BoardColumn, BoardScroller, DragAware, DropList, EmptyColumn, boardCardClass, columnMax, reorderIds, useBoardDrag, type BoardDrop } from "@/components/projects/BoardKit";
 import { deliveryMonth, monthLabel, type BoardStage, type BoardStats } from "@/lib/projectBoard";
 import { contractLabel, type Project } from "@/lib/projects";
 import { formatDuration } from "@/lib/time";
@@ -66,6 +66,7 @@ function CardMenu({
   onMove,
   onPreview,
   onCover,
+  onArchive,
 }: {
   project: Project;
   stages: BoardStage[];
@@ -73,6 +74,7 @@ function CardMenu({
   onMove: (stageId: string) => void;
   onPreview?: () => void;
   onCover?: () => void;
+  onArchive: () => void;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   return (
@@ -124,6 +126,17 @@ function CardMenu({
             </span>
           </MenuItem>
         ) : null}
+        <MenuItem
+          onClick={() => {
+            setAnchor(null);
+            onArchive();
+          }}
+        >
+          <span className="flex items-center gap-2 text-[13px]">
+            {project.archivedAt ? <HiOutlineArrowUturnLeft className="h-4 w-4" /> : <HiOutlineArchiveBox className="h-4 w-4" />}
+            {project.archivedAt ? "Desarquivar quadro" : "Arquivar quadro"}
+          </span>
+        </MenuItem>
         <li className="px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-charcoal/45" role="presentation">
           Mover para
         </li>
@@ -151,7 +164,6 @@ interface CardProps {
   project: Project;
   stats?: BoardStats[string];
   selected: boolean;
-  dragging: boolean;
   onSelect: () => void;
   dragProps: ReturnType<ReturnType<typeof useBoardDrag>["cardProps"]>;
 }
@@ -178,18 +190,18 @@ function OpenCard({
   project,
   stats,
   selected,
-  dragging,
   stages,
   currentStage,
   onSelect,
   onMove,
   onPreview,
   onCover,
+  onArchive,
   dragProps,
-}: CardProps & { stages: BoardStage[]; currentStage: string; onMove: (stageId: string) => void; onPreview?: () => void; onCover?: () => void }) {
+}: CardProps & { onArchive: () => void; stages: BoardStage[]; currentStage: string; onMove: (stageId: string) => void; onPreview?: () => void; onCover?: () => void }) {
   const updates = stats?.updates || 0;
   return (
-    <article {...dragProps} {...cardA11y(project, onSelect, dragProps)} aria-current={selected ? "true" : undefined} className={boardCardClass({ selected, dragging })}>
+    <article {...dragProps} {...cardA11y(project, onSelect, dragProps)} aria-current={selected ? "true" : undefined} className={boardCardClass({ selected, extra: project.archivedAt ? "opacity-60" : "" })}>
       {project.cover ? (
         <div className="-mx-3 -mt-3 mb-2.5 overflow-hidden rounded-t-[inherit]">
           <BoardCover id={project._id} cover={project.cover} className="h-20 w-full" />
@@ -198,13 +210,14 @@ function OpenCard({
       <div className="flex items-start gap-1">
         <p className="min-w-0 flex-1 break-words text-[13.5px] font-semibold leading-snug text-charcoal">{project.name}</p>
         <span className="-mr-1.5 -mt-1">
-          <CardMenu project={project} stages={stages} currentStage={currentStage} onMove={onMove} onPreview={onPreview} onCover={onCover} />
+          <CardMenu project={project} stages={stages} currentStage={currentStage} onMove={onMove} onPreview={onPreview} onCover={onCover} onArchive={onArchive} />
         </span>
       </div>
       <p className={`mt-0.5 text-[11.5px] leading-snug ${project.late ? "font-semibold text-burgundy" : "text-charcoal/55"}`}>
         {project.clientName ? `Cliente: ${project.clientName} · ` : ""}
         {contractLabel(project)}
         {project.late ? " · atrasado" : ""}
+        {project.archivedAt ? " · arquivado" : ""}
       </p>
       {project.deliveryType || project.complexity ? (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -229,14 +242,14 @@ function OpenCard({
 }
 
 /** Cartão compacto da etapa final (entregue), com arquivar/desarquivar. */
-function DoneCard({ project, selected, dragging, onSelect, dragProps, onArchive }: CardProps & { onArchive: (archived: boolean) => void }) {
+function DoneCard({ project, selected, onSelect, dragProps, onArchive }: CardProps & { onArchive: (archived: boolean) => void }) {
   const archived = Boolean(project.archivedAt);
   return (
     <article
       {...dragProps}
       {...cardA11y(project, onSelect, dragProps)}
       aria-current={selected ? "true" : undefined}
-      className={boardCardClass({ selected, dragging, extra: `group flex items-start gap-2 !px-3 !py-2.5 ${archived ? "opacity-60" : ""}` })}
+      className={boardCardClass({ selected, extra: `group flex items-start gap-2 !px-3 !py-2.5 ${archived ? "opacity-60" : ""}` })}
     >
       <HiOutlineCheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-sage" aria-hidden />
       <div className="min-w-0 flex-1">
@@ -304,18 +317,16 @@ export default function ProjectBoard({
     else if (ordered.join() !== ids.join()) onReorder(to, ordered);
   }
 
-  const { dragId, over, cardProps, dragging } = useBoardDrag({ rootRef, onDrop: drop });
+  const { store, cardProps } = useBoardDrag({ rootRef, onDrop: drop });
 
   return (
-    <BoardScroller ref={rootRef} dragging={dragging} height={height}>
+    <BoardScroller ref={rootRef} store={store} height={height}>
       {columns.map(({ stage, items }) => {
-        const isOver = over?.col === stage._id;
         const renderCard = (project: Project) => {
           const shared: CardProps = {
             project,
             stats: stats[project._id],
             selected: project._id === selectedId,
-            dragging: project._id === dragId,
             onSelect: () => onSelect(project),
             dragProps: cardProps(project._id, stage._id),
           };
@@ -328,6 +339,7 @@ export default function ProjectBoard({
               stages={stages}
               currentStage={stage._id}
               onMove={(stageId) => onMove(project, stageId)}
+              onArchive={() => onArchive([project], !project.archivedAt)}
               onPreview={onPreview ? () => onPreview(project) : undefined}
               onCover={onCover ? () => onCover(project) : undefined}
             />
@@ -355,7 +367,7 @@ export default function ProjectBoard({
             maxHeight={columnMax(height)}
             collapsed={collapsed.includes(stage._id)}
             onToggleCollapse={() => onToggleCollapse(stage._id)}
-            highlight={isOver}
+            store={store}
             footer={
               canCreate ? (
                 <Link
@@ -367,7 +379,8 @@ export default function ProjectBoard({
               ) : null
             }
           >
-            {stage.done && groups.length > 0 && !isOver ? (
+            <DragAware store={store} col={stage._id}>
+              {({ isOver }) => stage.done && groups.length > 0 && !isOver ? (
               groups.map(([month, list]) => {
                 const closed = closedMonths.includes(month);
                 const active = list.filter((project) => !project.archivedAt);
@@ -395,8 +408,9 @@ export default function ProjectBoard({
                 );
               })
             ) : (
-              <DropList items={items} colId={stage._id} over={over} dragId={dragId} getId={(project) => project._id} render={renderCard} empty={<EmptyColumn />} />
+              <DropList items={items} colId={stage._id} store={store} getId={(project) => project._id} render={renderCard} empty={<EmptyColumn />} />
             )}
+            </DragAware>
           </BoardColumn>
         );
       })}

@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject } from "react";
+import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject } from "react";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import { HiOutlineCheck, HiOutlineChevronLeft, HiOutlineChevronRight, HiOutlineEllipsisHorizontal } from "react-icons/hi2";
@@ -38,6 +38,58 @@ interface Over {
   index: number;
 }
 
+/**
+ * Estado do arrastar fora do React: a página não redesenha a cada movimento, só a coluna que muda
+ * (as colunas e listas assinam o que precisam). Um quadro e a caixa de entrada dividem o mesmo estado.
+ */
+export interface DragStore {
+  get: () => DragState;
+  set: (next: Partial<DragState>) => void;
+  subscribe: (listener: () => void) => () => void;
+}
+
+interface DragState {
+  dragId: string;
+  over: Over | null;
+}
+
+function createDragStore(): DragStore {
+  let state: DragState = { dragId: "", over: null };
+  const listeners = new Set<() => void>();
+  return {
+    get: () => state,
+    set: (next) => {
+      state = { ...state, ...next };
+      listeners.forEach((listener) => listener());
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+export function useDragStore(): DragStore {
+  const [store] = useState(createDragStore);
+  return store;
+}
+
+/** Só redesenha quando o valor escolhido (texto, número ou booleano) muda. */
+function useDragValue<T extends string | number | boolean>(store: DragStore, pick: (state: DragState) => T): T {
+  return useSyncExternalStore(
+    store.subscribe,
+    () => pick(store.get()),
+    () => pick(store.get()),
+  );
+}
+
+/** Trecho de uma coluna que muda enquanto se arrasta (ex.: grupos viram uma lista só). */
+export function DragAware({ store, col, children }: { store: DragStore; col: string; children: (state: { dragging: boolean; isOver: boolean }) => ReactNode }) {
+  const dragging = useDragValue(store, (state) => Boolean(state.dragId));
+  const isOver = useDragValue(store, (state) => state.over?.col === col);
+  return <>{children({ dragging, isOver })}</>;
+}
+
 const NO_DRAG = "button, a, input, textarea, select, label, [contenteditable='true'], [data-no-drag]";
 const EDGE = 48;
 
@@ -57,18 +109,24 @@ export function useBoardDrag({
   onDrop,
   canDrop,
   disabled = false,
+  store: shared,
 }: {
   rootRef: RefObject<HTMLElement>;
   onDrop: (drop: BoardDrop) => void;
   canDrop?: (id: string, from: string, to: string) => boolean;
   disabled?: boolean;
+  /** Estado dividido com outro painel (ex.: caixa de entrada e quadro). */
+  store?: DragStore;
 }) {
-  const [dragId, setDragId] = useState("");
-  const [over, setOver] = useState<Over | null>(null);
+  const own = useDragStore();
+  const store = shared || own;
   const start = useRef<DragStart | null>(null);
   const active = useRef(false);
   const overRef = useRef<Over | null>(null);
   const ghost = useRef<HTMLElement | null>(null);
+  /** Regra que apaga o cartão de origem enquanto ele é arrastado. */
+  const fade = useRef<HTMLStyleElement | null>(null);
+  const seen = useRef({ x: -1, y: -1 });
   const offset = useRef({ x: 0, y: 0 });
   const pointer = useRef({ x: 0, y: 0 });
   const frame = useRef(0);
@@ -82,8 +140,8 @@ export function useBoardDrag({
     const current = overRef.current;
     if (current?.col === next?.col && current?.index === next?.index) return;
     overRef.current = next;
-    setOver(next);
-  }, []);
+    store.set({ over: next });
+  }, [store]);
 
   /** Coluna e posição sob o ponteiro. */
   const locate = useCallback((): Over | null => {
@@ -110,23 +168,35 @@ export function useBoardDrag({
     if (!active.current) return;
     const { x, y } = pointer.current;
     const root = rootRef.current;
+    let scrolled = false;
     if (root) {
       const rect = root.getBoundingClientRect();
       // Arrastando de fora das colunas (caixa de entrada), quem rola é o quadro dentro da área.
       const scroller = root.querySelector<HTMLElement>("[data-board-scroll]") || root;
+      const left = scroller.getBoundingClientRect().left;
+      const before = scroller.scrollLeft;
       if (x > rect.right - EDGE) scroller.scrollLeft += 14;
-      else if (x < scroller.getBoundingClientRect().left + EDGE && x > scroller.getBoundingClientRect().left - EDGE) scroller.scrollLeft -= 14;
+      else if (x < left + EDGE && x > left - EDGE) scroller.scrollLeft -= 14;
+      if (scroller.scrollLeft !== before) scrolled = true;
       const column = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-drop-col]");
       const list = column?.querySelector<HTMLElement>("[data-col-scroll]");
       if (list) {
         const box = list.getBoundingClientRect();
+        const top = list.scrollTop;
         if (y < box.top + EDGE) list.scrollTop -= 12;
         else if (y > box.bottom - EDGE) list.scrollTop += 12;
+        if (list.scrollTop !== top) scrolled = true;
       }
     }
+    const page = window.scrollY;
     if (y < EDGE) window.scrollBy(0, -12);
     else if (y > window.innerHeight - EDGE) window.scrollBy(0, 12);
-    setOverIfChanged(locate());
+    if (window.scrollY !== page) scrolled = true;
+    // Ponteiro parado e nada rolou: não precisa medir os cartões de novo.
+    if (scrolled || seen.current.x !== x || seen.current.y !== y) {
+      seen.current = { x, y };
+      setOverIfChanged(locate());
+    }
     frame.current = window.requestAnimationFrame(tick);
   }, [locate, rootRef, setOverIfChanged]);
 
@@ -142,13 +212,14 @@ export function useBoardDrag({
     window.cancelAnimationFrame(frame.current);
     ghost.current?.remove();
     ghost.current = null;
+    fade.current?.remove();
+    fade.current = null;
     document.body.style.removeProperty("user-select");
     document.body.style.removeProperty("cursor");
     document.removeEventListener("touchmove", preventTouchScroll);
     overRef.current = null;
-    setOver(null);
-    setDragId("");
-  }, [preventTouchScroll]);
+    if (store.get().dragId || store.get().over) store.set({ dragId: "", over: null });
+  }, [preventTouchScroll, store]);
 
   const begin = useCallback(() => {
     const drag = start.current;
@@ -169,20 +240,28 @@ export function useBoardDrag({
       zIndex: "9999",
       pointerEvents: "none",
       opacity: "0.95",
+      // Os cartões têm transição de 150ms: no clone ela faria o cartão correr atrás do ponteiro.
+      transition: "none",
+      willChange: "transform",
       transform: `translate(${rect.left}px, ${rect.top}px) rotate(2deg)`,
       boxShadow: "0 12px 32px rgba(0,0,0,.28)",
     } satisfies Partial<CSSStyleDeclaration>);
     document.body.appendChild(clone);
     ghost.current = clone;
+    const style = document.createElement("style");
+    style.textContent = `[data-drag-id="${CSS.escape(drag.id)}"]{opacity:.4}`;
+    document.head.appendChild(style);
+    fade.current = style;
+    seen.current = { x: -1, y: -1 };
     document.body.style.userSelect = "none";
     document.body.style.cursor = "grabbing";
     if (drag.touch) {
       document.addEventListener("touchmove", preventTouchScroll, { passive: false });
       navigator.vibrate?.(15);
     }
-    setDragId(drag.id);
+    store.set({ dragId: drag.id });
     frame.current = window.requestAnimationFrame(tick);
-  }, [preventTouchScroll, tick]);
+  }, [preventTouchScroll, store, tick]);
 
   // Ouvintes da janela enquanto há um toque/clique em andamento.
   useEffect(() => {
@@ -299,7 +378,7 @@ export function useBoardDrag({
     [begin, disabled, keyMove],
   );
 
-  return { dragId, over, cardProps, dragging: Boolean(dragId) };
+  return { store, cardProps };
 }
 
 /**
@@ -343,10 +422,11 @@ export function columnMax(height?: number) {
  * Área do quadro: colunas lado a lado, alinhadas no topo. Com `height`, ocupa a tela até embaixo mesmo com
  * poucos cartões: a barra de rolagem lateral fica sempre no rodapé, não solta logo abaixo das colunas.
  */
-export const BoardScroller = forwardRef<HTMLDivElement, { children: ReactNode; dragging?: boolean; className?: string; height?: number }>(function BoardScroller(
-  { children, dragging = false, className = "", height },
+export const BoardScroller = forwardRef<HTMLDivElement, { children: ReactNode; store: DragStore; className?: string; height?: number }>(function BoardScroller(
+  { children, store, className = "", height },
   ref,
 ) {
+  const dragging = useDragValue(store, (state) => Boolean(state.dragId));
   return (
     <div
       ref={ref}
@@ -379,7 +459,9 @@ interface BoardColumnProps {
   maxHeight?: number;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
-  /** Destaque enquanto um cartão passa por cima. */
+  /** Estado do arrastar: destaca a coluna enquanto um cartão passa por cima. */
+  store: DragStore;
+  /** Destaque fixo (ex.: coluna em foco). */
   highlight?: boolean;
   /** Ao lado do contador (ex.: % da etapa, menu). */
   headerExtra?: ReactNode;
@@ -401,6 +483,7 @@ export function BoardColumn({
   maxHeight,
   collapsed = false,
   onToggleCollapse,
+  store,
   highlight = false,
   headerExtra,
   subheader,
@@ -408,7 +491,8 @@ export function BoardColumn({
   fluid = false,
   children,
 }: BoardColumnProps) {
-  const ring = highlight ? "border-gold/60 bg-charcoal/[0.06]" : "border-charcoal/[0.08] bg-charcoal/[0.03]";
+  const isOver = useDragValue(store, (state) => state.over?.col === id);
+  const ring = highlight || isOver ? "border-gold/60 bg-charcoal/[0.06]" : "border-charcoal/[0.08] bg-charcoal/[0.03]";
   if (collapsed) {
     return (
       <section
@@ -461,31 +545,31 @@ export function BoardColumn({
 export function DropList<T>({
   items,
   colId,
-  over,
-  dragId,
+  store,
   getId,
   render,
   empty,
 }: {
   items: T[];
   colId: string;
-  over: { col: string; index: number } | null;
-  dragId: string;
+  store: DragStore;
   getId: (item: T) => string;
   render: (item: T, index: number) => ReactNode;
   empty?: ReactNode;
 }) {
-  const here = over?.col === colId ? over.index : -1;
+  const here = useDragValue(store, (state) => (state.over?.col === colId ? state.over.index : -1));
+  const dragId = useDragValue(store, (state) => state.dragId);
+  // Os mesmos elementos entre um movimento e outro: o React só insere a linha, sem redesenhar os cartões.
+  const cards = useMemo(() => items.map((item, index) => ({ id: getId(item), node: render(item, index) })), [items, getId, render]);
   // O índice conta os cartões sem o arrastado.
   let visible = 0;
   const nodes: ReactNode[] = [];
-  items.forEach((item, index) => {
-    const id = getId(item);
+  cards.forEach(({ id, node }) => {
     if (id !== dragId) {
       if (visible === here) nodes.push(<DropLine key={`drop-${id}`} />);
       visible += 1;
     }
-    nodes.push(render(item, index));
+    nodes.push(node);
   });
   if (here >= visible && here >= 0) nodes.push(<DropLine key="drop-end" />);
   return (
@@ -497,19 +581,19 @@ export function DropList<T>({
 }
 
 /** Classe padrão do cartão do quadro (igual nas três telas). */
-export function boardCardClass({ selected = false, dragging = false, extra = "" }: { selected?: boolean; dragging?: boolean; extra?: string }) {
+export function boardCardClass({ selected = false, extra = "" }: { selected?: boolean; extra?: string }) {
   return `card-muted relative shrink-0 cursor-pointer select-none border p-3 transition duration-150 [-webkit-touch-callout:none] focus:outline-none focus-visible:ring-2 focus-visible:ring-tan/40 ${
     selected ? "border-gold/70 shadow-soft" : "border-transparent hover:border-charcoal/[0.12]"
-  } ${dragging ? "opacity-40" : ""} ${extra}`;
+  } ${extra}`;
 }
 
 /** Cartão básico (div) com os atributos de arrastar. */
-export const BoardCardShell = forwardRef<HTMLElement, HTMLAttributes<HTMLElement> & { selected?: boolean; dragging?: boolean; style?: CSSProperties }>(function BoardCardShell(
-  { selected, dragging, className = "", children, ...rest },
+export const BoardCardShell = forwardRef<HTMLElement, HTMLAttributes<HTMLElement> & { selected?: boolean; style?: CSSProperties }>(function BoardCardShell(
+  { selected, className = "", children, ...rest },
   ref,
 ) {
   return (
-    <article ref={ref} className={boardCardClass({ selected, dragging, extra: className })} {...rest}>
+    <article ref={ref} className={boardCardClass({ selected, extra: className })} {...rest}>
       {children}
     </article>
   );

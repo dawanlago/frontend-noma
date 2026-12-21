@@ -1,5 +1,6 @@
 import { api } from "./api";
 import type { FileEntry, Task } from "@/types";
+import type { FinishNotice } from "./finishNotice";
 import { announceTaskChange } from "./taskSync";
 
 /** Avisa as outras telas/abas (ex.: página do projeto) e devolve a atividade salva. */
@@ -23,6 +24,10 @@ export type TaskPayload = Partial<{
   done: boolean;
   /** Com `done`: a demanda fica na etapa em que está. */
   stay: boolean;
+  /** Com `done`: quem avisar. */
+  finishNotice: FinishNotice;
+  /** Espaço que recebe a conclusão: "" = o do projeto, "none" = não publicar, ou o id. */
+  completionSpace: string;
   notes: string;
   ownerId: string;
   assigneeIds: string[];

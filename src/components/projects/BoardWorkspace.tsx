@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import Portal from "@mui/material/Portal";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { HiOutlineCalendarDays, HiOutlineInbox, HiOutlineRectangleStack, HiOutlineViewColumns } from "react-icons/hi2";
-import { useFillHeight } from "@/components/projects/BoardKit";
+import { useFillHeight, type DragStore } from "@/components/projects/BoardKit";
 import BoardPicker from "@/components/projects/BoardPicker";
 import InboxPanel from "@/components/projects/InboxPanel";
 import PlannerPanel from "@/components/projects/PlannerPanel";
@@ -75,7 +75,7 @@ export default function BoardWorkspace({
   phases,
   boardTasks,
   onOpenTask,
-  onInboxOver,
+  dragStore,
   onInboxMoved,
   children,
 }: {
@@ -84,7 +84,8 @@ export default function BoardWorkspace({
   phases?: { _id: string; name: string }[];
   boardTasks?: Task[];
   onOpenTask?: (taskId: string) => void;
-  onInboxOver?: (over: { col: string; index: number } | null) => void;
+  /** Estado do arrastar do quadro (a caixa de entrada solta nas colunas dele). */
+  dragStore?: DragStore;
   onInboxMoved?: () => void;
   children: ReactNode;
 }) {
@@ -116,7 +117,7 @@ export default function BoardWorkspace({
     <>
       <div ref={rootRef} className="flex min-w-0 items-start gap-3">
         {inbox ? (
-          <InboxPanel projectId={projectId} phases={phases} height={height} wide={!board && !planner} rootRef={rootRef} onOver={onInboxOver} onMoved={onInboxMoved} onClose={() => toggle("inbox")} />
+          <InboxPanel projectId={projectId} phases={phases} height={height} wide={!board && !planner} rootRef={rootRef} dragStore={dragStore} onMoved={onInboxMoved} onClose={() => toggle("inbox")} />
         ) : null}
         {planner ? <PlannerPanel projectId={projectId} boardTasks={boardTasks} height={height} wide={!board} onOpenTask={onOpenTask} onClose={() => toggle("planner")} /> : null}
         {board ? <div className="min-w-0 flex-1">{children}</div> : null}
