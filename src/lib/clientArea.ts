@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { detectLink } from "@/lib/baseLibrary";
 
 /* Área do cliente: tipos, chamadas (link público e gestão interna) e utilitários do player. */
 
@@ -112,6 +113,8 @@ export interface AreaDelivery {
   downloadUrl: string;
   hasDownload: boolean;
   status: DeliveryStatus;
+  /** Já existe versão mais nova deste vídeo. */
+  superseded: boolean;
   canComment: boolean;
   canRequestChanges: boolean;
   canApprove: boolean;
@@ -212,6 +215,10 @@ export interface AreaSnapshot {
     id: string;
     name: string;
     sigla: string;
+    /** Imagem do topo do portal ("" = fundo padrão). */
+    cover: string;
+    startDate: string;
+    deliveryDate: string;
     plan: AreaPlan;
     teamContacts: { id: string; role: string; name: string; phone: string; email: string }[];
     materials: AreaMaterial[];
@@ -318,6 +325,7 @@ export const portalApi = {
 export interface AreaListItem {
   id: string;
   name: string;
+  cover: string;
   sigla: string;
   token: string;
   isActive: boolean;
@@ -405,6 +413,26 @@ export function formatTimecode(seconds: number) {
   const m = Math.floor((total % 3600) / 60);
   const s = total % 60;
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/** Miniatura do vídeo, quando o serviço oferece uma (YouTube, Drive e Cloudinary). */
+export function videoThumb(url: string): string {
+  const value = url.trim();
+  if (/^https:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\//.test(value)) return value.replace("/video/upload/", "/video/upload/so_1,w_640/").replace(/\.\w+(\?.*)?$/, ".jpg");
+  return detectLink(value).thumbnail;
+}
+
+/** Só a versão mais nova de cada vídeo; as anteriores ficam em `older` (da mais nova para a mais antiga). */
+export function latestVersions(deliveries: AreaDelivery[]): { current: AreaDelivery; older: AreaDelivery[] }[] {
+  const groups = new Map<string, AreaDelivery[]>();
+  deliveries.forEach((item) => {
+    const key = item.taskId || item.id;
+    groups.set(key, [...(groups.get(key) || []), item]);
+  });
+  return [...groups.values()].map((list) => {
+    const [current, ...older] = [...list].sort((a, b) => b.version - a.version);
+    return { current, older };
+  });
 }
 
 /** "1:15" / "75" / "1:02:05" → segundos (null se inválido). */

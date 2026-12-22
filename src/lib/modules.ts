@@ -34,8 +34,8 @@ export const MODULES: ModuleInfo[] = [
   {
     key: "base",
     label: "Base de dados",
-    description: "Contatos, empresas, fornecedores e parceiros.",
-    paths: ["/contatos", "/empresas", "/fornecedores"],
+    description: "Contatos, empresas, fornecedores, ferramentas, inventário e referências.",
+    paths: ["/contatos", "/empresas", "/fornecedores", "/ferramentas", "/inventario", "/referencias"],
   },
   { key: "produtos", label: "Produtos", description: "Catálogo de produtos e preços.", paths: ["/produtos"] },
   { key: "configuracoes", label: "Configurações", description: "Listas, campos, funis, modelos e identidade.", paths: ["/configuracoes"] },

@@ -93,6 +93,38 @@ export interface MyDashboard {
     team: ProjectOverviewCounts | null;
     weekEnd: string;
   };
+  /** Só no próprio painel e para quem tem o Financeiro. */
+  finance?: FinanceMonth | null;
+  upcoming?: { late: number; items: UpcomingTask[] };
+  /** null: a pessoa ainda não escolheu os atalhos. */
+  shortcuts?: Shortcut[] | null;
+}
+
+export interface Shortcut {
+  label: string;
+  /** Página do sistema ("/crm") ou link https. */
+  href: string;
+}
+
+export interface FinanceMonth {
+  month: string;
+  received: number;
+  goal: number;
+  /** null: sem meta definida para o mês. */
+  pct: number | null;
+  missing: number;
+  upcoming: { _id: string; type: "income" | "expense"; title: string; date: string; value: number; late: boolean }[];
+}
+
+export interface UpcomingTask {
+  _id: string;
+  title: string;
+  type: string;
+  dueDate: string;
+  time: string;
+  late: boolean;
+  projectId?: string;
+  leadId?: string;
 }
 
 export interface ProjectOverviewCounts {
@@ -127,6 +159,7 @@ const params = (values: Record<string, string | undefined>) =>
 export const myDashboardApi = {
   get: async (query: { userId?: string; range: DashRange }) =>
     (await api.get<{ data: MyDashboard }>("/me/dashboard", { params: params(query) })).data.data,
+  saveShortcuts: async (items: Shortcut[]) => (await api.put<{ data: Shortcut[] }>("/me/shortcuts", { items })).data.data,
   agenda: async (query: { userId?: string; month: string }) =>
     (await api.get<{ data: MyAgenda }>("/me/agenda", { params: params(query) })).data.data,
 };

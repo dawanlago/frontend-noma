@@ -5,10 +5,10 @@ import { LAST_PROJECT_KEY } from "@/lib/projectBoard";
 
 const TAB = "shrink-0 rounded-lg px-2.5 py-1.5 text-[13px] font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-tan/40";
 
-type Current = "crm" | "projeto" | "visao";
+type Current = "crm" | "projeto" | "visao" | "entregas";
 
 /**
- * Abas das telas de projetos (CRM de quadros · Quadro · Visão geral). Também servem de
+ * Abas das telas de projetos (CRM de quadros · Quadro · Visão geral · Entregas). Também servem de
  * título da tela (o nome da aba atual), deixando o cabeçalho numa linha só.
  */
 export default function ProjectsNav({ current, projectId = "" }: { current: Current; projectId?: string }) {
@@ -54,6 +54,8 @@ export default function ProjectsNav({ current, projectId = "" }: { current: Curr
       {tab("crm", "CRM de quadros", "CRM", "/projetos")}
       {tab("projeto", "Quadro", "Quadro", last ? `/projetos/${last}` : "")}
       {seesAll("projetos") ? tab("visao", "Visão geral", "Visão geral", "/projetos/visao-geral") : null}
+      {/* No quadro, a aba só aparece em tela larga: em notebook o espaço é do nome do quadro (e Entregas está no menu lateral). */}
+      {seesAll("projetos") ? <span className={current === "projeto" ? "hidden min-[1700px]:contents" : "contents"}>{tab("entregas", "Entregas", "Entregas", "/projetos/entregas")}</span> : null}
     </nav>
   );
 }

@@ -955,6 +955,24 @@ export interface ToolDocument<T = Record<string, unknown>> extends Owned {
   access?: "owner" | "edit" | "view";
   /** Só na listagem de propostas: resumo do link público. */
   share?: ProposalShareSummary | null;
+  /** Propostas: modelo (aba Modelos), resumo para o cartão e se quem está logado pode editar. */
+  isTemplate?: boolean;
+  canEdit?: boolean;
+  preview?: ProposalCardPreview;
+}
+
+export interface ProposalCardPreview {
+  template: string;
+  color: string;
+  client: string;
+  contact: string;
+  heading: string;
+  company: string;
+  date: string;
+  value: string;
+  billing: string;
+  packages: number;
+  service: string;
 }
 
 export interface ProposalShareSummary {

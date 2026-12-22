@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { HiOutlineLink, HiOutlinePlus } from "react-icons/hi2";
 import EntityPicker, { type PickerItem } from "@/components/base/EntityPicker";
+import BoardCover from "@/components/projects/BoardCover";
 import ListHeader from "@/components/ui/ListHeader";
 import Modal from "@/components/ui/Modal";
 import { alertDialog } from "@/components/ui/DialogHost";
@@ -45,8 +46,10 @@ export default function ClientAreasPage() {
       ) : null}
       <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {list.map((area) => (
-          <li key={area.id} className="card flex flex-col p-4">
+          <li key={area.id} className="card flex flex-col overflow-hidden">
             <Link href={`/area-do-cliente/${area.id}`} className="min-w-0 flex-1">
+              <BoardCover id={area.id} cover={area.cover} className="h-28 w-full" />
+              <div className="px-4 pt-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-charcoal">
@@ -57,16 +60,17 @@ export default function ClientAreasPage() {
                 {!area.isActive ? <span className="chip bg-burgundy/15 text-burgundy">Link desativado</span> : null}
               </div>
               <div className="mt-3 flex flex-wrap gap-1.5">
-                <span className="chip bg-charcoal/[0.06] text-charcoal/70">{area.videos} vídeo(s)</span>
+                <span className="chip bg-charcoal/[0.06] text-charcoal/70">{area.videos} {area.videos === 1 ? "vídeo" : "vídeos"}</span>
                 {area.attention ? <span className="chip bg-tan/15 text-tan">{area.attention} com o cliente</span> : null}
-                {area.pendingRequests ? <span className="chip bg-burgundy/15 text-burgundy">{area.pendingRequests} pedido(s) do cliente</span> : null}
-                {area.unreadMessages ? <span className="chip bg-sage/15 text-sage">{area.unreadMessages} mensagem(ns) nova(s)</span> : null}
+                {area.pendingRequests ? <span className="chip bg-burgundy/15 text-burgundy">{area.pendingRequests} {area.pendingRequests === 1 ? "pedido" : "pedidos"} do cliente</span> : null}
+                {area.unreadMessages ? <span className="chip bg-sage/15 text-sage">{area.unreadMessages} {area.unreadMessages === 1 ? "mensagem nova" : "mensagens novas"}</span> : null}
               </div>
               <p className="mt-2 text-[11px] text-charcoal/50">
                 {area.lastVisitAt ? `Último acesso do cliente: ${new Date(area.lastVisitAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` : "O cliente ainda não abriu o link"}
               </p>
+              </div>
             </Link>
-            <div className="mt-3 flex gap-2 border-t border-charcoal/[0.07] pt-3">
+            <div className="mx-4 mt-3 flex gap-2 border-t border-charcoal/[0.07] py-3">
               <button type="button" className="btn-secondary px-3 py-1.5 text-xs" disabled={!area.isActive} onClick={() => void copyText(portalUrl(area.token))}>
                 <HiOutlineLink className="h-4 w-4" /> Copiar link
               </button>

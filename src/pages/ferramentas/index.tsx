@@ -39,7 +39,7 @@ function renewalLabel(date: string) {
 
 function StatusChip({ status }: { status: WorkTool["status"] }) {
   return (
-    <span className={`chip shrink-0 ${status === "active" ? "bg-sage/[0.12] text-sage" : "bg-charcoal/[0.06] text-charcoal/50"}`}>
+    <span className={`chip shrink-0 whitespace-nowrap ${status === "active" ? "bg-sage/[0.12] text-sage" : status === "wishlist" ? "bg-gold/10 text-gold" : "bg-charcoal/[0.06] text-charcoal/50"}`}>
       {WORK_TOOL_STATUS_LABELS[status]}
     </span>
   );
@@ -52,7 +52,7 @@ export default function WorkToolsPage() {
   const users = useAsyncData(() => resources.users.list());
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
-  const [status, setStatus] = useState("active");
+  const [status, setStatus] = useState("");
   const [member, setMember] = useState("");
   const [editing, setEditing] = useState<WorkTool | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -74,12 +74,14 @@ export default function WorkToolsPage() {
       if (status && tool.status !== status) return false;
       if (category && tool.category !== category) return false;
       if (member && !tool.userIds.includes(member)) return false;
-      if (term && !normalize(`${tool.name} ${tool.account} ${tool.plan} ${tool.notes} ${hostOf(tool.url)}`).includes(term)) return false;
+      if (term && !normalize(`${tool.name} ${tool.purpose || ""} ${tool.account} ${tool.plan} ${tool.notes} ${hostOf(tool.url)}`).includes(term)) return false;
       return true;
     });
   }, [tools, search, status, category, member]);
 
   const active = tools.filter((tool) => tool.status === "active");
+  const wishlist = tools.filter((tool) => tool.status === "wishlist");
+  const wishlistCost = wishlist.reduce((sum, tool) => sum + (tool.monthlyCost || 0), 0);
   const total = monthlyTotal(tools);
   const nextRenewal = active
     .filter((tool) => (daysUntil(tool.renewalDate) ?? -1) >= 0)
@@ -87,7 +89,7 @@ export default function WorkToolsPage() {
 
   const chips: FilterChip[] = [
     search ? { key: "search", label: `Busca: ${search}`, onRemove: () => setSearch("") } : null,
-    status !== "active" ? { key: "status", label: status ? WORK_TOOL_STATUS_LABELS[status as WorkTool["status"]] : "Todos os status", onRemove: () => setStatus("active") } : null,
+    status ? { key: "status", label: WORK_TOOL_STATUS_LABELS[status as WorkTool["status"]], onRemove: () => setStatus("") } : null,
     category ? { key: "category", label: labelOf("toolCategory", category), onRemove: () => setCategory("") } : null,
     member ? { key: "member", label: memberNames.get(member) || "Membro", onRemove: () => setMember("") } : null,
   ].filter((chip): chip is FilterChip => Boolean(chip));
@@ -107,7 +109,7 @@ export default function WorkToolsPage() {
       Nova ferramenta
     </button>
   );
-  const description = "Programas, assinaturas e contas que a equipe usa: quem usa, plano, custo e renovação.";
+  const description = "A base de programas da equipe, assinados ou não: para que serve, valor, plano, quem usa e renovação.";
 
   return (
     <>
@@ -137,14 +139,15 @@ export default function WorkToolsPage() {
         }
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <MetricCard label="Custo mensal" value={formatCurrencyBRL(total)} hint="Ferramentas ativas" tone="gold" money />
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <MetricCard label="Custo mensal" value={formatCurrencyBRL(total)} hint="Só as assinadas" tone="gold" money />
         <MetricCard
-          label="Ativas"
+          label="Assinadas"
           value={String(active.length)}
-          hint={tools.length - active.length ? `${tools.length - active.length} cancelada${tools.length - active.length === 1 ? "" : "s"}` : undefined}
+          hint={tools.length ? `${tools.length} na base` : undefined}
         />
-        <div className="col-span-2 lg:col-span-1">
+        <MetricCard label="Não assinadas" value={String(wishlist.length)} hint={wishlistCost ? `+ ${formatCurrencyBRL(wishlistCost)}/mês se assinar` : undefined} money={Boolean(wishlistCost)} />
+        <div>
           <MetricCard
             label="Próxima renovação"
             value={nextRenewal ? nextRenewal.name : "—"}
@@ -156,22 +159,24 @@ export default function WorkToolsPage() {
 
       <FilterBar
         mobileSheet
-        search={{ value: search, onChange: setSearch, placeholder: "Buscar por nome, conta ou plano" }}
+        search={{ value: search, onChange: setSearch, placeholder: "Buscar por nome, para que serve ou conta" }}
         count={`${filtered.length} ferramenta${filtered.length === 1 ? "" : "s"}`}
         chips={chips}
         onClear={() => {
           setCategory("");
-          setStatus("active");
+          setStatus("");
           setMember("");
         }}
       >
         <Select
           value={status}
           onChange={setStatus}
+          placeholder="Assinadas ou não"
           options={[
-            { value: "active", label: "Ativas" },
+            { value: "", label: "Assinadas ou não" },
+            { value: "active", label: "Assinadas" },
+            { value: "wishlist", label: "Não assinadas" },
             { value: "cancelled", label: "Canceladas" },
-            { value: "", label: "Todos os status" },
           ]}
         />
         <OptionSelect list="toolCategory" noAdd value={category} onChange={setCategory} emptyLabel="Todas as categorias" />
@@ -214,11 +219,12 @@ export default function WorkToolsPage() {
                         {tool.monthlyCost ? `${formatCurrencyBRL(tool.monthlyCost)}/mês` : "Grátis"}
                       </span>
                     </div>
+                    {tool.purpose ? <p className="line-clamp-2 text-xs text-charcoal/70">{tool.purpose}</p> : null}
                     <p className="truncate text-xs text-charcoal/55">
                       {[tool.category ? labelOf("toolCategory", tool.category) : "", tool.plan, tool.account].filter(Boolean).join(" · ") || "—"}
                     </p>
                     <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs">
-                      {tool.status === "cancelled" ? <StatusChip status={tool.status} /> : null}
+                      {tool.status !== "active" ? <StatusChip status={tool.status} /> : null}
                       {tool.renewalDate ? (
                         <span className={`shrink-0 ${renewal.tone}`}>
                           Renova {renewal.text}
@@ -237,10 +243,11 @@ export default function WorkToolsPage() {
 
       <div className="card hidden overflow-hidden sm:block">
         <div className="overflow-x-auto [scrollbar-width:thin]">
-          <table className="data-table min-w-[900px] text-sm">
+          <table className="data-table min-w-[1040px] text-sm">
             <thead>
               <tr>
                 <th className="px-4 py-3 text-left">Ferramenta</th>
+                <th className="px-4 py-3 text-left">Para que serve</th>
                 <th className="px-4 py-3 text-left">Categoria</th>
                 <th className="px-4 py-3 text-left">Conta</th>
                 <th className="px-4 py-3 text-left">Quem usa</th>
@@ -253,14 +260,14 @@ export default function WorkToolsPage() {
               {list.isLoading ? (
                 Array.from({ length: 5 }).map((_, index) => (
                   <tr key={index}>
-                    <td colSpan={7} className="px-4 py-3">
+                    <td colSpan={8} className="px-4 py-3">
                       <div className="skeleton h-6" />
                     </td>
                   </tr>
                 ))
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-sm text-charcoal/50">
+                  <td colSpan={8} className="px-4 py-12 text-center text-sm text-charcoal/50">
                     {tools.length ? "Nenhuma ferramenta encontrada." : "Nenhuma ferramenta cadastrada ainda. Cadastre a primeira em \"Nova ferramenta\"."}
                   </td>
                 </tr>
@@ -298,6 +305,9 @@ export default function WorkToolsPage() {
                             </div>
                           </div>
                         </div>
+                      </td>
+                      <td className="max-w-[280px] px-4 py-3 text-charcoal/70">
+                        <p className="line-clamp-2" title={tool.purpose || undefined}>{tool.purpose || "—"}</p>
                       </td>
                       <td className="px-4 py-3 text-charcoal/70">{tool.category ? labelOf("toolCategory", tool.category) : "—"}</td>
                       <td className="max-w-[220px] px-4 py-3 text-charcoal/70">

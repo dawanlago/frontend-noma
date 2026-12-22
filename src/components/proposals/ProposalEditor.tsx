@@ -18,7 +18,7 @@ import {
 import { buildPages, layoutKeyOf, pageIndexForStep } from "@/lib/proposals/pages";
 import { proposalFileName, renderProposalHtml } from "@/lib/proposals/render";
 import { resources } from "@/lib/resources";
-import { missingEssentials } from "@/lib/proposals/start";
+import { missingEssentials, startFromProposal } from "@/lib/proposals/start";
 import { timeAgo } from "@/lib/proposals/views";
 import { formatDate } from "@/utils/format";
 import type { ProposalShare, ToolDocument } from "@/types";
@@ -28,6 +28,7 @@ import LayoutStep from "./LayoutStep";
 import PortfolioStep from "./PortfolioStep";
 import ProposalPreview from "./ProposalPreview";
 import ProposalShareModal from "./ProposalShareModal";
+import SaveTemplateModal from "./SaveTemplateModal";
 import { ClientStep, CompanyStep, ExperienceStep, ObjectivesStep, StructureStep } from "./StepsIntro";
 import { ClosingStep, IdentityStep, PreviewStep } from "./StepsFinal";
 import { Callout } from "./ui";
@@ -65,22 +66,30 @@ function formatSize(bytes: number) {
 
 interface ProposalEditorProps {
   id: string;
-  onBack: () => void;
+  /** `templates`: volta para a aba Modelos. */
+  onBack: (templates?: boolean) => void;
   onOpen: (id: string) => void;
 }
 
 export default function ProposalEditor({ id, onBack, onOpen }: ProposalEditorProps) {
   const { user } = useAuth();
-  const { data, setData, isLoading, error, saveState, ownerName, flush } = useToolDocument<ProposalData>({
+  // Modelo: o nome é escolhido pela pessoa (na proposta normal, é o do cliente).
+  const [templateName, setTemplateName] = useState("");
+  const templateRef = useRef("");
+  templateRef.current = templateName;
+  const { data, setData, isLoading, error, saveState, ownerName, meta, flush } = useToolDocument<ProposalData>({
     api: proposalApi,
     id,
     normalize,
-    titleOf,
+    titleOf: (value): string => (meta.isTemplate ? templateRef.current.trim() || meta.title || "Modelo sem nome" : titleOf(value)),
   });
+  const isTemplate = meta.isTemplate;
+  useEffect(() => setTemplateName(meta.title), [meta.title]);
   const [step, setStep] = useState(1);
   const [slide, setSlide] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [busy, setBusy] = useState<"" | "duplicate" | "delete">("");
+  const [busy, setBusy] = useState<"" | "duplicate" | "delete" | "template">("");
+  const [savingTemplate, setSavingTemplate] = useState(false);
   const [actionError, setActionError] = useState("");
   const [shareOpen, setShareOpen] = useState(false);
   const [share, setShare] = useState<ProposalShare | null>(null);
@@ -115,11 +124,12 @@ export default function ProposalEditor({ id, onBack, onOpen }: ProposalEditorPro
   // Resumo das visualizações do link público (selo no topo); falhar aqui não atrapalha a edição.
   useEffect(() => {
     setShare(null);
+    if (isTemplate) return;
     resources.tools.proposalShare
       .get(id)
       .then(setShare)
       .catch(() => undefined);
-  }, [id]);
+  }, [id, isTemplate]);
 
   function download() {
     if (!data) return;
@@ -143,6 +153,20 @@ export default function ProposalEditor({ id, onBack, onOpen }: ProposalEditorPro
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
+  /** Modelo → nova proposta (cliente em branco e data de hoje). */
+  async function applyTemplate() {
+    setBusy("duplicate");
+    setActionError("");
+    try {
+      await flush();
+      onOpen(await startFromProposal(id));
+    } catch (err) {
+      setActionError(errorMessage(err, "Não foi possível usar o modelo."));
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function duplicate() {
     setBusy("duplicate");
     setActionError("");
@@ -163,7 +187,7 @@ export default function ProposalEditor({ id, onBack, onOpen }: ProposalEditorPro
     try {
       await resources.tools.proposals.remove(id);
       setConfirmDelete(false);
-      onBack();
+      onBack(isTemplate);
     } catch (err) {
       setActionError(errorMessage(err, "Não foi possível excluir a proposta."));
     } finally {
@@ -187,7 +211,7 @@ export default function ProposalEditor({ id, onBack, onOpen }: ProposalEditorPro
     return (
       <div className="card p-8 text-center">
         <p className="text-sm text-burgundy">{error || "Proposta não encontrada."}</p>
-        <button type="button" className="btn-secondary mt-4" onClick={onBack}>
+        <button type="button" className="btn-secondary mt-4" onClick={() => onBack(isTemplate)}>
           ← Minhas propostas
         </button>
       </div>
@@ -210,40 +234,70 @@ export default function ProposalEditor({ id, onBack, onOpen }: ProposalEditorPro
     <>
       <PageHeader
         eyebrow="Ferramenta comercial"
-        title="Gerador de Propostas"
-        description={`Editando: ${titleOf(data)}`}
+        title={isTemplate ? "Modelo de proposta" : "Gerador de Propostas"}
+        description={isTemplate ? "O que você deixar aqui já vem preenchido nas propostas criadas a partir deste modelo." : `Editando: ${titleOf(data)}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className="btn-secondary" onClick={onBack}>
+            <button type="button" className="btn-secondary" onClick={() => onBack(isTemplate)}>
               <ArrowBackRounded sx={{ fontSize: 18 }} />
-              Minhas propostas
+              {isTemplate ? "Modelos" : "Minhas propostas"}
             </button>
             <SaveStatus state={saveState} />
             <button type="button" className="btn-secondary" onClick={() => void flush()}>
               Salvar
             </button>
-            <button type="button" className="btn-secondary" disabled={busy === "duplicate"} onClick={() => void duplicate()}>
-              {busy === "duplicate" ? "Duplicando…" : "Duplicar"}
-            </button>
+            {isTemplate ? null : (
+              <>
+                <button type="button" className="btn-secondary" disabled={busy === "duplicate"} onClick={() => void duplicate()}>
+                  {busy === "duplicate" ? "Duplicando…" : "Duplicar"}
+                </button>
+                <button type="button" className="btn-secondary" onClick={() => setSavingTemplate(true)}>
+                  Salvar como modelo
+                </button>
+              </>
+            )}
             <button type="button" className="btn-secondary !text-burgundy" onClick={() => setConfirmDelete(true)}>
               Excluir
             </button>
             <button type="button" className="btn-secondary" onClick={() => goToStep(STEPS.length)}>
               Pré-visualizar
             </button>
-            <button type="button" className="btn-secondary" onClick={() => setShareOpen(true)}>
-              <LinkRounded sx={{ fontSize: 18 }} />
-              Link para o cliente
-            </button>
-            <button type="button" className="btn-primary" onClick={download}>
-              <DownloadRounded sx={{ fontSize: 18 }} />
-              GERAR PROPOSTA
-            </button>
+            {isTemplate ? (
+              <button type="button" className="btn-primary" disabled={busy === "duplicate"} onClick={() => void applyTemplate()}>
+                {busy === "duplicate" ? "CRIANDO…" : "USAR MODELO"}
+              </button>
+            ) : (
+              <>
+                <button type="button" className="btn-secondary" onClick={() => setShareOpen(true)}>
+                  <LinkRounded sx={{ fontSize: 18 }} />
+                  Link para o cliente
+                </button>
+                <button type="button" className="btn-primary" onClick={download}>
+                  <DownloadRounded sx={{ fontSize: 18 }} />
+                  GERAR PROPOSTA
+                </button>
+              </>
+            )}
           </div>
         }
       />
 
       <div className="mb-4 space-y-3">
+        {isTemplate ? (
+          <label className="block max-w-md">
+            <span className="mb-1.5 block text-[13px] font-semibold text-charcoal">Nome do modelo</span>
+            <input
+              className="input-search"
+              value={templateName}
+              maxLength={160}
+              onChange={(event) => {
+                setTemplateName(event.target.value);
+                templateRef.current = event.target.value;
+                setData((current) => ({ ...current }));
+              }}
+            />
+          </label>
+        ) : null}
         {showOwner || shareBadge || acceptedBadge || data.leadId ? (
           <div className="flex flex-wrap gap-2">
             {showOwner ? <span className="chip bg-gold/10 text-gold">Documento de {ownerName}</span> : null}
@@ -392,10 +446,17 @@ export default function ProposalEditor({ id, onBack, onOpen }: ProposalEditorPro
         beforeCreate={flush}
       />
 
+      <SaveTemplateModal
+        source={savingTemplate ? { id, title: data.client.title || titleOf(data) } : null}
+        beforeSave={flush}
+        onClose={() => setSavingTemplate(false)}
+        onSaved={() => setSavingTemplate(false)}
+      />
+
       <Modal
         open={confirmDelete}
-        title="Excluir proposta?"
-        description={`"${titleOf(data)}" será removida. Essa ação não pode ser desfeita.`}
+        title={isTemplate ? "Excluir modelo?" : "Excluir proposta?"}
+        description={`"${isTemplate ? templateName : titleOf(data)}" será removida. Essa ação não pode ser desfeita.`}
         onClose={() => setConfirmDelete(false)}
         footer={
           <>

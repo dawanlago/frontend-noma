@@ -1,7 +1,7 @@
 import { api } from "@/lib/api";
 
 /** Pastas no Cloudinary (o servidor só assina estas). */
-export type UploadFolder = "contatos" | "empresas" | "marca" | "contratos" | "propostas" | "arquivos" | "roteiros" | "projetos";
+export type UploadFolder = "contatos" | "empresas" | "marca" | "contratos" | "propostas" | "arquivos" | "roteiros" | "projetos" | "equipamentos";
 
 interface Signature {
   cloudName: string;

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Modal from "@/components/ui/Modal";
-import { TURN_LABELS, turnTone, type AreaVideo } from "@/lib/clientArea";
+import MediaThumb from "@/components/clientArea/MediaThumb";
+import { TURN_LABELS, shortDate, turnTone, videoThumb, type AreaVideo } from "@/lib/clientArea";
 import { EmptyState, StatusBadge, StepBar, usePortal } from "./PortalContext";
 import VideoPlayer from "./VideoPlayer";
 
@@ -24,7 +25,7 @@ export default function PortalVideos() {
   );
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div className="seg" role="tablist">
         {(
           [
@@ -40,20 +41,24 @@ export default function PortalVideos() {
       </div>
 
       {list.length ? (
-        <ul className="grid gap-3 md:grid-cols-2">
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {list.map((video) => (
             <li key={video.id}>
-              <button type="button" onClick={() => setOpen(video)} className="card block w-full p-4 text-left transition hover:border-charcoal/[0.14]">
-                <div className="mb-3 flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-charcoal">{video.title}</p>
-                    <p className="text-xs text-charcoal/60">
-                      Etapa: {video.stepLabel} · {video.next}
-                    </p>
-                  </div>
-                  <StatusBadge tone={turnTone(video.turn)}>{TURN_LABELS[video.turn]}</StatusBadge>
-                </div>
-                <StepBar stages={video.stages} step={video.step} done={video.done} compact />
+              <button type="button" onClick={() => setOpen(video)} className="card group flex h-full w-full flex-col overflow-hidden text-left transition hover:border-charcoal/[0.18] focus:outline-none focus-visible:ring-2 focus-visible:ring-tan">
+                <MediaThumb id={video.id} kind="video" src={video.videoUrl ? videoThumb(video.videoUrl) : ""} />
+                <span className="flex w-full flex-1 flex-col p-4">
+                  <span className="line-clamp-2 text-[14.5px] font-semibold leading-snug text-charcoal">{video.title}</span>
+                  <span className="mt-1 text-[12.5px] text-charcoal/60">
+                    {video.stepLabel} · {video.next}
+                  </span>
+                  <span className="mt-auto block pt-3.5">
+                    <StepBar stages={video.stages} step={video.step} done={video.done} compact />
+                    <span className="mt-3 flex items-center justify-between gap-2">
+                      <StatusBadge tone={turnTone(video.turn)}>{TURN_LABELS[video.turn]}</StatusBadge>
+                      {video.dueDate && !video.done ? <span className="text-[12px] text-charcoal/55">Até {shortDate(video.dueDate)}</span> : null}
+                    </span>
+                  </span>
+                </span>
               </button>
             </li>
           ))}

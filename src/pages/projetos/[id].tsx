@@ -967,7 +967,7 @@ export default function ProjectDetailPage() {
             <ProjectSwitcher projectId={project._id} name={project.name} />
           </div>
           <div
-            className="flex w-24 shrink-0 items-center gap-2"
+            className={`flex w-24 shrink-0 items-center gap-2 ${project.archivedAt ? "lg:max-[1500px]:hidden" : ""}`}
             title={`${project.progress.tasksDone} de ${project.progress.tasksTotal} demandas concluídas · média das etapas pelo peso`}
           >
             <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-charcoal/[0.1]" role="progressbar" aria-label="Progresso do projeto" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
@@ -978,7 +978,7 @@ export default function ProjectDetailPage() {
           {project.archivedAt ? <span className="chip shrink-0 bg-charcoal/[0.08] text-charcoal/70">Arquivado</span> : null}
           {project.late ? <span className="shrink-0 text-[11.5px] font-semibold text-burgundy max-sm:hidden">Atrasado</span> : null}
         </div>
-        <label className="relative w-[190px] shrink-0 max-sm:w-full">
+        <label className="relative w-[132px] shrink-0 transition-[width] focus-within:w-[200px] max-sm:w-full 2xl:w-[190px]">
           <span className="sr-only">Buscar demanda neste quadro</span>
           <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal/45" aria-hidden />
           <input
@@ -1020,8 +1020,8 @@ export default function ProjectDetailPage() {
           <TopIcon label="Sobre o quadro" onClick={() => setPanel("sobre")}>
             <HiOutlineInformationCircle className="h-[18px] w-[18px]" />
           </TopIcon>
-          <button type="button" className="btn-primary mx-1 shrink-0 !px-3 !py-1.5 text-[12.5px]" aria-label="Compartilhar" onClick={() => setPanel("equipe")}>
-            <HiOutlineUserPlus className="h-4 w-4" /> <span className="max-sm:hidden">Compartilhar</span>
+          <button type="button" className="btn-primary mx-1 shrink-0 !px-3 !py-1.5 text-[12.5px]" aria-label="Compartilhar" title="Compartilhar" onClick={() => setPanel("equipe")}>
+            <HiOutlineUserPlus className="h-4 w-4" /> <span className="hidden min-[1500px]:inline">Compartilhar</span>
           </button>
           <OverflowMenu
             plain

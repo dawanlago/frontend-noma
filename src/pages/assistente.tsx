@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { takeAssistantQuestion } from "@/lib/assistantHandoff";
 import Head from "next/head";
 import Link from "next/link";
 import { HiOutlineArrowUp, HiOutlineSparkles, HiOutlineTrash } from "react-icons/hi2";
@@ -87,6 +88,16 @@ function Rich({ text }: { text: string }) {
   return <div className="space-y-2 text-sm leading-6">{blocks}</div>;
 }
 
+function savedTurns(): Turn[] {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "[]");
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    // Sem armazenamento: começa vazio.
+    return [];
+  }
+}
+
 /** Assistente do Noma (Claude): perguntas sobre CRM, agenda, propostas, contatos e financeiro. */
 export default function AssistantPage() {
   const { user } = useAuth();
@@ -98,12 +109,8 @@ export default function AssistantPage() {
 
   // A conversa fica só neste navegador (some ao limpar).
   useEffect(() => {
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "[]");
-      if (Array.isArray(saved)) setTurns(saved);
-    } catch {
-      // Sem armazenamento: começa vazio.
-    }
+    const saved = savedTurns();
+    if (saved.length) setTurns(saved);
   }, []);
   useEffect(() => {
     try {
@@ -114,10 +121,20 @@ export default function AssistantPage() {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [turns]);
 
+  // Pergunta feita no Meu painel (caixa de Insights): já chega enviada.
+  const handoff = useRef(false);
+  useEffect(() => {
+    if (handoff.current) return;
+    handoff.current = true;
+    const question = takeAssistantQuestion();
+    if (question) void send(question);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function send(question = draft) {
     const text = question.trim();
     if (!text || busy) return;
-    const next: Turn[] = [...turns, { role: "user", content: text }];
+    const next: Turn[] = [...(turns.length ? turns : savedTurns()), { role: "user", content: text }];
     setTurns(next);
     setDraft("");
     setBusy(true);

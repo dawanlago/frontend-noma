@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { HiOutlineChatBubbleLeftRight } from "react-icons/hi2";
+import { HiOutlineArrowRight, HiOutlineCalendarDays, HiOutlineChatBubbleLeftRight, HiOutlineClipboardDocumentCheck, HiOutlineDocumentText, HiOutlineFilm, HiOutlineFolderOpen, HiOutlineHandThumbUp, HiOutlineHome, HiOutlineUserGroup } from "react-icons/hi2";
 import Modal from "@/components/ui/Modal";
 import { alertDialog } from "@/components/ui/DialogHost";
 import { showToast } from "@/components/ui/Toast";
+import { coverGradient } from "@/lib/boards";
+import { formatDateOnly } from "@/utils/format";
 import { portalApi, shortDateTime, type PublicAreaData } from "@/lib/clientArea";
 import { PortalContext, usePortal, type PortalContextValue, type PortalTab } from "./PortalContext";
 import PortalAgreements from "./PortalAgreements";
@@ -13,14 +15,14 @@ import PortalRecordings from "./PortalRecordings";
 import PortalScripts from "./PortalScripts";
 import PortalVideos from "./PortalVideos";
 
-const TABS: { key: PortalTab; label: string; count?: keyof PublicAreaData["counts"] }[] = [
-  { key: "inicio", label: "Início" },
-  { key: "videos", label: "Vídeos" },
-  { key: "roteiros", label: "Roteiros", count: "roteiros" },
-  { key: "gravacoes", label: "Gravações", count: "gravacoes" },
-  { key: "reunioes", label: "Reuniões", count: "reunioes" },
-  { key: "entregas", label: "Entregas", count: "entregas" },
-  { key: "combinados", label: "Combinados" },
+const TABS: { key: PortalTab; label: string; icon: typeof HiOutlineHome; count?: keyof PublicAreaData["counts"] }[] = [
+  { key: "inicio", label: "Início", icon: HiOutlineHome },
+  { key: "videos", label: "Vídeos", icon: HiOutlineFilm },
+  { key: "roteiros", label: "Roteiros", icon: HiOutlineDocumentText, count: "roteiros" },
+  { key: "gravacoes", label: "Gravações", icon: HiOutlineCalendarDays, count: "gravacoes" },
+  { key: "reunioes", label: "Reuniões", icon: HiOutlineUserGroup, count: "reunioes" },
+  { key: "entregas", label: "Entregas", icon: HiOutlineFolderOpen, count: "entregas" },
+  { key: "combinados", label: "Combinados", icon: HiOutlineHandThumbUp },
 ];
 
 interface Props {
@@ -83,53 +85,69 @@ export default function ClientPortal({ token, initial, onGone }: Props) {
     [token, data, reload, run, go, focusId, clearFocus],
   );
 
+  const waiting = data.counts.total;
+
   return (
     <PortalContext.Provider value={value}>
       <div className="min-h-screen bg-canvas pb-24">
-        <div className="mx-auto max-w-4xl px-4 pt-5 sm:pt-8">
-          <header className="mb-4">
-            <div className="flex items-center justify-between gap-3">
-              <p className="eyebrow">Área do cliente</p>
-              {data.brand.logo ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={data.brand.logo} alt={data.brand.name || "Logo"} className="h-6 max-w-[120px] object-contain opacity-80" />
-              ) : data.brand.name ? (
-                <span className="text-xs font-semibold text-charcoal/60">{data.brand.name}</span>
+        <div className="mx-auto max-w-5xl px-4 pt-5 sm:pt-8">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <p className="text-[13px] font-semibold text-charcoal/70">Área do cliente</p>
+            {data.brand.logo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={data.brand.logo} alt={data.brand.name || "Logo"} className="h-7 max-w-[140px] object-contain" />
+            ) : data.brand.name ? (
+              <span className="text-[13px] font-semibold text-charcoal/70">{data.brand.name}</span>
+            ) : null}
+          </div>
+          <header className="relative flex min-h-[190px] items-end overflow-hidden rounded-3xl sm:min-h-[260px]" style={data.area.cover ? undefined : { backgroundImage: coverGradient(data.area.id) }}>
+            {data.area.cover ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={data.area.cover} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            ) : null}
+            {/* Escurece a base para o nome ficar legível sobre qualquer foto. */}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" aria-hidden />
+            <div className="relative p-5 text-white sm:p-7">
+              <h1 className="text-[28px] font-semibold leading-tight tracking-tight sm:text-[38px]">{data.area.name}</h1>
+              {data.area.startDate || data.area.deliveryDate ? (
+                <p className="mt-1.5 flex flex-wrap gap-x-5 text-[13px] text-white/85">
+                  {data.area.startDate ? <span>Início em {formatDateOnly(data.area.startDate)}</span> : null}
+                  {data.area.deliveryDate ? <span>Entrega em {formatDateOnly(data.area.deliveryDate)}</span> : null}
+                </p>
               ) : null}
             </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-semibold tracking-tight text-charcoal sm:text-2xl">Olá, {data.area.name}</h1>
-              {data.area.sigla ? <span className="chip bg-charcoal/[0.07] text-charcoal/70">{data.area.sigla}</span> : null}
-              {data.counts.total ? (
-                <button type="button" onClick={() => go("inicio")} className="chip bg-tan/15 text-tan">
-                  {data.counts.total} {data.counts.total === 1 ? "item precisa" : "itens precisam"} de você
-                </button>
-              ) : (
-                <span className="chip bg-sage/15 text-sage">Tudo em dia</span>
-              )}
-            </div>
-            <p className="mt-1 text-sm text-charcoal/60">Aqui você acompanha seus vídeos, aprova roteiros, vê as datas de gravação e lê as atas das nossas reuniões.</p>
           </header>
 
-          <nav className="sticky top-0 z-10 -mx-4 mb-4 bg-canvas/90 px-4 py-2 backdrop-blur">
-            <div className="seg w-full sm:w-auto" role="tablist" aria-label="Seções">
+          {waiting ? (
+            <button type="button" onClick={() => go("inicio")} className="mt-3 flex w-full items-center gap-3.5 rounded-2xl border border-tan/30 bg-tan/[0.08] px-4 py-3.5 text-left transition hover:bg-tan/[0.14]">
+              <HiOutlineClipboardDocumentCheck className="h-6 w-6 shrink-0 text-tan" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14.5px] font-semibold text-charcoal">
+                  {waiting === 1 ? "1 item aguarda" : `${waiting} itens aguardam`} o seu retorno
+                </span>
+                <span className="block text-[12.5px] text-charcoal/65">Revise para que a produção continue sem atrasos.</span>
+              </span>
+              <HiOutlineArrowRight className="h-5 w-5 shrink-0 text-tan" aria-hidden />
+            </button>
+          ) : null}
+
+          <nav className="sticky top-0 z-10 -mx-4 mb-5 mt-3 border-b border-charcoal/[0.09] bg-canvas/95 px-4 backdrop-blur">
+            <div className="flex gap-1 overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label="Seções">
               {TABS.map((item) => {
                 const count = item.count ? data.counts[item.count] : 0;
+                const active = tab === item.key;
                 return (
                   <button
                     key={item.key}
                     type="button"
                     role="tab"
-                    aria-selected={tab === item.key}
-                    className="seg-item inline-flex items-center gap-1.5"
+                    aria-selected={active}
+                    className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-3.5 text-[13.5px] font-semibold transition focus:outline-none focus-visible:bg-charcoal/[0.06] ${active ? "border-tan text-charcoal" : "border-transparent text-charcoal/60 hover:text-charcoal"}`}
                     onClick={() => go(item.key)}
                   >
+                    <item.icon className="h-[17px] w-[17px]" aria-hidden />
                     {item.label}
-                    {count ? (
-                      <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-tan px-1 text-[10.5px] font-bold text-on-accent">
-                        {count}
-                      </span>
-                    ) : null}
+                    {count ? <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-tan px-1 text-[10.5px] font-bold text-on-accent">{count}</span> : null}
                   </button>
                 );
               })}

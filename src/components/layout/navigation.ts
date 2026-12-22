@@ -36,6 +36,8 @@ import AdminPanelSettingsOutlined from "@mui/icons-material/AdminPanelSettingsOu
 import PrecisionManufacturingOutlined from "@mui/icons-material/PrecisionManufacturingOutlined";
 import ContactPageOutlined from "@mui/icons-material/ContactPageOutlined";
 import BuildOutlined from "@mui/icons-material/BuildOutlined";
+import VideocamOutlined from "@mui/icons-material/VideocamOutlined";
+import LocalShippingOutlined from "@mui/icons-material/LocalShippingOutlined";
 import CollectionsOutlined from "@mui/icons-material/CollectionsOutlined";
 
 /**
@@ -129,6 +131,13 @@ export const groups: NavGroup[] = [
         keywords: ["Demandas", "Visão geral das demandas"],
       },
       {
+        href: "/projetos/entregas",
+        label: "Dashboard de entregas",
+        icon: LocalShippingOutlined,
+        module: "projetos",
+        keywords: ["Entregas", "Atrasos", "Alterações", "Métricas", "Relatório"],
+      },
+      {
         href: "/area-do-cliente",
         label: "Área do cliente",
         icon: ContactPageOutlined,
@@ -185,6 +194,14 @@ export const groups: NavGroup[] = [
         module: "base",
         modes: ["operacional", "gestao"],
         keywords: ["Base de ferramentas", "Assinaturas", "Softwares", "Programas"],
+      },
+      {
+        href: "/inventario",
+        label: "Inventário",
+        icon: VideocamOutlined,
+        module: "base",
+        modes: ["operacional", "gestao"],
+        keywords: ["Equipamentos", "Patrimônio", "Câmeras", "Lentes", "Aluguel de equipamento"],
       },
       {
         href: "/referencias",

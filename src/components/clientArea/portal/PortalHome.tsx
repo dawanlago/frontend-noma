@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { HiOutlineCalendarDays, HiOutlineClipboardDocumentCheck, HiOutlineDocumentText, HiOutlinePhoto, HiOutlinePlay } from "react-icons/hi2";
-import { RECORDING_STATUS_LABELS, dayMonth, recordingTone, shortDate, shortDateTime, type AttentionKind } from "@/lib/clientArea";
-import { EmptyState, SectionCard, StatusBadge, usePortal, type PortalTab } from "./PortalContext";
+import { RECORDING_STATUS_LABELS, dayMonth, recordingTone, shortDate, shortDateTime, videoThumb, type AttentionKind } from "@/lib/clientArea";
+import { EmptyState, MediaCard, SectionCard, StatusBadge, usePortal, type PortalTab } from "./PortalContext";
 
 const ICONS: Record<AttentionKind, typeof HiOutlinePlay> = {
   script: HiOutlineDocumentText,
@@ -17,43 +17,67 @@ export default function PortalHome() {
   const { attention, home, activities } = data;
   const next = home.nextRecording;
   const when = next ? dayMonth(next.date) : null;
+  const dueOf = (taskId: string | null) => data.videos.find((video) => video.id === taskId)?.dueDate || "";
+  // Vídeos e materiais para aprovar viram cartões com miniatura; roteiros, datas e atas ficam em lista.
+  const cards = attention.flatMap((item) => {
+    const onClick = () => go(TAB_OF[item.kind], item.id);
+    const delivery = item.kind === "delivery" ? data.deliveries.find((entry) => entry.id === item.id) : undefined;
+    const approval = item.kind === "approval" ? data.approvals.find((entry) => entry.id === item.id) : undefined;
+    const source = delivery || approval;
+    if (!source) return [];
+    const due = dueOf(source.taskId);
+    return [
+      {
+        id: source.id,
+        kind: delivery ? ("video" as const) : approval!.kind,
+        src: delivery ? videoThumb(delivery.videoUrl) : approval!.kind === "imagem" ? approval!.url : "",
+        title: source.title,
+        detail: delivery ? `Versão ${delivery.version}` : approval!.videoTitle || "Para aprovar",
+        tone: "attention" as const,
+        status: "Aguardando você",
+        aside: due ? `Até ${shortDate(due)}` : "",
+        onClick,
+      },
+    ];
+  });
+  const others = attention.filter((item) => !cards.some((card) => card.id === item.id));
 
   return (
-    <div className="space-y-3">
-      <SectionCard
-        title="Precisa da sua atenção"
-        aside={attention.length ? <StatusBadge tone="attention">{attention.length} {attention.length === 1 ? "item" : "itens"}</StatusBadge> : null}
-      >
-        {attention.length ? (
-          <ul className="space-y-2">
-            {attention.map((item) => {
+    <div className="space-y-6">
+      <section>
+        <h2 className="mb-3 text-[17px] font-semibold tracking-tight text-charcoal">Para você ver agora</h2>
+        {cards.length ? (
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {cards.map((card) => (
+              <li key={card.id}>
+                <MediaCard {...card} />
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {others.length ? (
+          <ul className={`divide-y divide-charcoal/[0.07] overflow-hidden rounded-2xl border border-charcoal/[0.08] bg-surface ${cards.length ? "mt-4" : ""}`}>
+            {others.map((item) => {
               const Icon = ICONS[item.kind];
               return (
                 <li key={`${item.kind}-${item.id}`}>
-                  <button
-                    type="button"
-                    onClick={() => go(TAB_OF[item.kind], item.id)}
-                    className="card-muted flex w-full items-center gap-3 px-3 py-3 text-left transition hover:bg-charcoal/[0.08]"
-                  >
-                    <span className="icon-well h-9 w-9 shrink-0">
-                      <Icon className="h-[18px] w-[18px]" />
-                    </span>
+                  <button type="button" onClick={() => go(TAB_OF[item.kind], item.id)} className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition hover:bg-charcoal/[0.04]">
+                    <Icon className="h-5 w-5 shrink-0 text-tan" aria-hidden />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold text-charcoal">{item.title}</span>
-                      {item.subtitle ? <span className="block truncate text-xs text-charcoal/55">{item.subtitle}</span> : null}
+                      {item.subtitle ? <span className="block truncate text-xs text-charcoal/60">{item.subtitle}</span> : null}
                     </span>
-                    <span className="shrink-0 text-xs font-semibold text-tan">{item.action}</span>
+                    <span className="shrink-0 text-[13px] font-semibold text-tan">{item.action}</span>
                   </button>
                 </li>
               );
             })}
           </ul>
-        ) : (
-          <EmptyState>Tudo em dia. Nada esperando por você agora.</EmptyState>
-        )}
-      </SectionCard>
+        ) : null}
+        {!attention.length ? <EmptyState>Tudo em dia. Nada esperando por você agora.</EmptyState> : null}
+      </section>
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-2">
         <SectionCard title="Próxima gravação">
           {next && when ? (
             <div>

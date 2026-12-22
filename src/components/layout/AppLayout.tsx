@@ -2,11 +2,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/router";
 import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
+import { useAuth } from "@/contexts/AuthContext";
+import { countVisit } from "@/lib/usage";
+import { findNavContext } from "./navigation";
 import NotesLauncher from "@/components/notes/NotesLauncher";
 import { TimerProvider } from "@/contexts/TimerContext";
 
 /** Quadros: usam a largura toda e menos margem em cima (mais espaço para as etapas). */
-const BOARD_PAGES = new Set(["/projetos", "/projetos/[id]", "/projetos/visao-geral"]);
+const BOARD_PAGES = new Set(["/projetos", "/projetos/[id]", "/projetos/visao-geral", "/projetos/entregas"]);
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -22,9 +25,18 @@ export default function AppLayout({ children }: AppLayoutProps) {
   const isBoard = BOARD_PAGES.has(router.pathname);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
+  const { user } = useAuth();
+  const userId = user?._id;
+
   useEffect(() => {
     setMobileNavOpen(false);
   }, [router.pathname]);
+
+  // Conta a página do menu visitada (sugestões do Acesso rápido no Meu painel).
+  useEffect(() => {
+    const href = findNavContext(router.pathname)?.item.href;
+    if (userId && href && href !== "/" && href !== "/meu-painel") countVisit(userId, href);
+  }, [router.pathname, userId]);
 
   return (
     <TimerProvider>

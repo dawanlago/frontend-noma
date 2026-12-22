@@ -30,6 +30,7 @@ type Draft = Omit<WorkToolPayload, "monthlyCost"> & { monthlyCost: string };
 function emptyDraft(): Draft {
   return {
     name: "",
+    purpose: "",
     category: "",
     url: "",
     account: "",
@@ -155,6 +156,32 @@ export default function WorkToolForm({ open, tool, members, onClose, onSaved, on
         <Field label="Categoria">
           <OptionSelect list="toolCategory" value={form.category} emptyLabel="Sem categoria" onChange={(category) => set("category", category)} />
         </Field>
+        <Field label="Para que serve" full>
+          <textarea
+            className="input-search min-h-[64px] resize-y"
+            value={form.purpose || ""}
+            maxLength={600}
+            placeholder="Ex.: revisar vídeos com o cliente comentando no tempo certo"
+            onChange={(e) => set("purpose", e.target.value)}
+          />
+        </Field>
+        <Field label="Já foi assinada?" full group>
+          <div className="seg" role="tablist">
+            {(Object.keys(WORK_TOOL_STATUS_LABELS) as WorkToolStatus[]).map((status) => (
+              <button
+                key={status}
+                type="button"
+                role="tab"
+                aria-selected={form.status === status}
+                className="seg-item px-4"
+                onClick={() => set("status", status)}
+              >
+                {WORK_TOOL_STATUS_LABELS[status]}
+              </button>
+            ))}
+          </div>
+          {form.status === "wishlist" ? <span className="mt-1.5 block text-xs text-charcoal/55">Fica guardada para consulta e não entra no custo mensal.</span> : null}
+        </Field>
         <Field label="Link" full>
           <input className="input-search" value={form.url} placeholder="https://" inputMode="url" onChange={(e) => set("url", e.target.value)} />
         </Field>
@@ -179,22 +206,6 @@ export default function WorkToolForm({ open, tool, members, onClose, onSaved, on
         </Field>
         <Field label="Renovação">
           <DateInput className="input-search" value={form.renewalDate} onChange={(renewalDate) => set("renewalDate", renewalDate)} clearLabel="Limpar data" />
-        </Field>
-        <Field label="Status" group>
-          <div className="seg" role="tablist">
-            {(Object.keys(WORK_TOOL_STATUS_LABELS) as WorkToolStatus[]).map((status) => (
-              <button
-                key={status}
-                type="button"
-                role="tab"
-                aria-selected={form.status === status}
-                className="seg-item px-4"
-                onClick={() => set("status", status)}
-              >
-                {WORK_TOOL_STATUS_LABELS[status]}
-              </button>
-            ))}
-          </div>
         </Field>
         <Field label="Quem usa" full group>
           {memberList.length ? (

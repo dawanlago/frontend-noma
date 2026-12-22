@@ -17,8 +17,8 @@ export default function HubCard({
   return (
     <Tag className={`panel-glass flex min-w-0 flex-col p-5 ${className}`} aria-label={typeof title === "string" ? title : undefined}>
       {title || action ? (
-        <header className="mb-4 flex min-h-[32px] items-center justify-between gap-3">
-          {title ? <h2 className="truncate text-[14px] font-semibold text-charcoal">{title}</h2> : <span />}
+        <header className="mb-4 flex min-h-[32px] flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          {title ? <h2 className="min-w-0 text-[14px] font-semibold text-charcoal">{title}</h2> : <span />}
           {action}
         </header>
       ) : null}
@@ -40,7 +40,7 @@ export function Segmented<T extends string>({
   label: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="seg shrink-0">
+    <div role="tablist" aria-label={label} className="seg shrink-0 max-w-full">
       {options.map((option) => {
         return (
           <button

@@ -63,8 +63,18 @@ function useIsActive() {
 
 function NavLink({ item, active, onNavigate }: { item: NavItem; active: boolean; onNavigate?: () => void }) {
   const Icon = item.icon;
+  const row = useRef<HTMLLIElement>(null);
+  // Menu mais alto que a tela: a página aberta sempre aparece nele (rola só o menu, não a página).
+  useEffect(() => {
+    const menu = active ? row.current?.closest("nav") : null;
+    if (!menu || !row.current) return;
+    const box = menu.getBoundingClientRect();
+    const at = row.current.getBoundingClientRect();
+    if (at.bottom > box.bottom - 8) menu.scrollTop += at.bottom - box.bottom + 48;
+    else if (at.top < box.top) menu.scrollTop -= box.top - at.top + 48;
+  }, [active]);
   return (
-    <li>
+    <li ref={row}>
       <Link
         href={item.href}
         onClick={onNavigate}

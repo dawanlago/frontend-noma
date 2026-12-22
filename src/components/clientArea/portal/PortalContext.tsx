@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
+import MediaThumb, { type MediaKind } from "@/components/clientArea/MediaThumb";
 import { TONE_CLASS, type PublicAreaData, type Tone } from "@/lib/clientArea";
 
 export type PortalTab = "inicio" | "videos" | "roteiros" | "gravacoes" | "reunioes" | "entregas" | "combinados";
@@ -54,11 +55,28 @@ export function SectionCard({ title, aside, children, className = "" }: { title:
   return (
     <section className={`card p-4 sm:p-5 ${className}`}>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="label-caps">{title}</h2>
+        <h2 className="text-[15px] font-semibold tracking-tight text-charcoal">{title}</h2>
         {aside}
       </div>
       {children}
     </section>
+  );
+}
+
+/** Cartão de material com miniatura: título, detalhe, situação e, à direita, o prazo. */
+export function MediaCard({ id, kind, src, title, detail, tone, status, aside, onClick }: { id: string; kind: MediaKind; src?: string; title: string; detail: string; tone: Tone; status: string; aside?: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="card group flex h-full w-full flex-col overflow-hidden text-left transition hover:border-charcoal/[0.18] focus:outline-none focus-visible:ring-2 focus-visible:ring-tan">
+      <MediaThumb id={id} kind={kind} src={src} />
+      <span className="flex w-full flex-1 flex-col p-4">
+        <span className="line-clamp-2 text-[14.5px] font-semibold leading-snug text-charcoal">{title}</span>
+        <span className="mt-1 line-clamp-2 text-[12.5px] text-charcoal/60">{detail}</span>
+        <span className="mt-auto flex items-center justify-between gap-2 pt-3.5">
+          <StatusBadge tone={tone}>{status}</StatusBadge>
+          {aside ? <span className="shrink-0 text-[12px] text-charcoal/55">{aside}</span> : null}
+        </span>
+      </span>
+    </button>
   );
 }
 

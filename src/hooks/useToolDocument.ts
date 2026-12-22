@@ -25,6 +25,7 @@ export function useToolDocument<T>({ api, id, normalize, titleOf, delay = 700 }:
   const [data, setDataState] = useState<T | null>(null);
   const [ownerName, setOwnerName] = useState("");
   const [access, setAccess] = useState<ToolDocument["access"]>("owner");
+  const [meta, setMeta] = useState({ title: "", isTemplate: false });
   const [isLoading, setIsLoading] = useState(Boolean(id));
   const [error, setError] = useState("");
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -47,6 +48,7 @@ export function useToolDocument<T>({ api, id, normalize, titleOf, delay = 700 }:
       .then((doc) => {
         if (cancelled) return;
         setDataState(refs.current.normalize(doc.data || {}));
+        setMeta({ title: doc.title || "", isTemplate: Boolean(doc.isTemplate) });
         setOwnerName(doc.ownerName || "");
         setAccess(doc.access || "owner");
         setSaveState("idle");
@@ -90,5 +92,5 @@ export function useToolDocument<T>({ api, id, normalize, titleOf, delay = 700 }:
   // Salva o que estiver pendente ao sair da página.
   useEffect(() => () => void flush(), [flush]);
 
-  return { data, setData, isLoading, error, saveState, ownerName, access, flush };
+  return { data, setData, isLoading, error, saveState, ownerName, access, meta, flush };
 }

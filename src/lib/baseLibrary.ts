@@ -5,7 +5,7 @@ import { api } from "./api";
  * Mesmas regras do servidor (backend src/lib/baseLibrary.ts); aqui só o que a tela precisa.
  */
 
-export type WorkToolStatus = "active" | "cancelled";
+export type WorkToolStatus = "active" | "wishlist" | "cancelled";
 
 export interface LinkItem {
   label: string;
@@ -15,6 +15,8 @@ export interface LinkItem {
 export interface WorkTool {
   _id: string;
   name: string;
+  /** Para que serve. */
+  purpose?: string;
   category: string;
   url: string;
   account: string;
@@ -32,12 +34,13 @@ export interface WorkTool {
 export interface WorkToolSummary {
   monthlyTotal: number;
   active: number;
+  wishlist: number;
   cancelled: number;
 }
 
 export type WorkToolPayload = Omit<WorkTool, "_id" | "createdAt" | "updatedAt">;
 
-export const WORK_TOOL_STATUS_LABELS: Record<WorkToolStatus, string> = { active: "Ativa", cancelled: "Cancelada" };
+export const WORK_TOOL_STATUS_LABELS: Record<WorkToolStatus, string> = { active: "Assinada", wishlist: "Não assinada", cancelled: "Cancelada" };
 
 export type ReferenceType = "video" | "image" | "script" | "audio" | "site";
 export type LinkProvider = "youtube" | "instagram" | "vimeo" | "drive" | "tiktok" | "other" | "";
@@ -100,9 +103,9 @@ export const baseLibraryApi = {
   },
 };
 
-/** Custo mensal das ferramentas ativas. */
+/** Custo mensal das ferramentas assinadas. */
 export function monthlyTotal(tools: Pick<WorkTool, "status" | "monthlyCost">[]) {
-  return Math.round(tools.reduce((sum, tool) => (tool.status === "cancelled" ? sum : sum + (tool.monthlyCost || 0)), 0) * 100) / 100;
+  return Math.round(tools.reduce((sum, tool) => (tool.status === "active" ? sum + (tool.monthlyCost || 0) : sum), 0) * 100) / 100;
 }
 
 /** Dias até a renovação (negativo = já passou); null sem data. */

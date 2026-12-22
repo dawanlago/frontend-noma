@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { HiOutlineArrowTopRightOnSquare, HiOutlineDocument, HiOutlineTrash } from "react-icons/hi2";
+import { HiOutlineArrowTopRightOnSquare, HiOutlineTrash } from "react-icons/hi2";
 import Modal from "@/components/ui/Modal";
 import { confirmDialog } from "@/components/ui/DialogHost";
-import { APPROVAL_STATE_LABELS, DELIVERY_STATUS_LABELS, approvalTone, deliveryTone, formatTimecode, parseTimecode, portalApi, shortDateTime, videoSource, type AreaApproval, type AreaDelivery } from "@/lib/clientArea";
-import { EmptyState, StatusBadge, usePortal } from "./PortalContext";
+import { APPROVAL_STATE_LABELS, DELIVERY_STATUS_LABELS, approvalTone, deliveryTone, formatTimecode, latestVersions, parseTimecode, portalApi, shortDateTime, videoSource, videoThumb, type AreaApproval, type AreaDelivery } from "@/lib/clientArea";
+import { EmptyState, MediaCard, usePortal } from "./PortalContext";
 import VideoPlayer, { type PlayerHandle } from "./VideoPlayer";
 
 export default function PortalDeliveries() {
@@ -23,63 +23,65 @@ export default function PortalDeliveries() {
   const openItem = data.approvals.find((item) => item.id === itemId) || null;
 
   const order = { revisar: 0, ajuste: 1, aprovado: 2 } as const;
-  const list = [...data.deliveries].sort((a, b) => order[a.status] - order[b.status]);
+  const versions = latestVersions(data.deliveries).sort((a, b) => order[a.current.status] - order[b.current.status]);
   const open = data.deliveries.find((delivery) => delivery.id === openId) || null;
 
   return (
-    <div className="space-y-3">
-      {items.length ? (
-        <section className="space-y-2">
-          <h2 className="label-caps">Materiais e imagens para aprovar</h2>
-          <ul className="grid gap-3 md:grid-cols-2">
-            {items.map((item) => (
-              <li key={item.id}>
-                <button type="button" onClick={() => setItemId(item.id)} className="card flex w-full items-center gap-3 p-4 text-left transition hover:border-charcoal/[0.14]">
-                  {item.kind === "imagem" ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={item.url} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
-                  ) : (
-                    <span className="icon-well h-11 w-11 shrink-0">
-                      <HiOutlineDocument className="h-5 w-5" />
-                    </span>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-charcoal">{item.title}</p>
-                    <p className="truncate text-xs text-charcoal/55">
-                      {item.kind === "imagem" ? "Imagem" : "Material"}
-                      {item.videoTitle ? ` · ${item.videoTitle}` : ""}
-                      {item.createdAt ? ` · enviado em ${shortDateTime(item.createdAt)}` : ""}
-                    </p>
-                  </div>
-                  <StatusBadge tone={approvalTone(item.status)}>{item.status === "aguardando" ? "Aprovar" : APPROVAL_STATE_LABELS[item.status]}</StatusBadge>
-                </button>
+    <div className="space-y-7">
+      {versions.length ? (
+        <section>
+          <h2 className="mb-3 text-[17px] font-semibold tracking-tight text-charcoal">Vídeos</h2>
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {versions.map(({ current, older }) => (
+              <li key={current.id} className="flex flex-col">
+                <MediaCard
+                  id={current.id}
+                  kind="video"
+                  src={videoThumb(current.videoUrl)}
+                  title={current.title}
+                  detail={[`Versão ${current.version}`, current.createdAt ? `enviada em ${shortDateTime(current.createdAt)}` : "", current.comments.length ? `${current.comments.length} ${current.comments.length === 1 ? "comentário" : "comentários"}` : ""].filter(Boolean).join(" · ")}
+                  tone={deliveryTone(current.status)}
+                  status={current.status === "revisar" ? "Aguardando você" : DELIVERY_STATUS_LABELS[current.status]}
+                  aside={current.status === "aprovado" && current.downloadUrl ? "Baixar" : ""}
+                  onClick={() => setOpenId(current.id)}
+                />
+                {older.length ? (
+                  <p className="mt-1.5 px-1 text-[12px] text-charcoal/55">
+                    Anteriores:{" "}
+                    {older.map((item) => (
+                      <button key={item.id} type="button" className="mr-2 font-semibold text-tan hover:underline" onClick={() => setOpenId(item.id)}>
+                        versão {item.version}
+                      </button>
+                    ))}
+                  </p>
+                ) : null}
               </li>
             ))}
           </ul>
         </section>
       ) : null}
-      {items.length ? <h2 className="label-caps pt-2">Vídeos</h2> : null}
-      {list.length ? (
-        <ul className="grid gap-3 md:grid-cols-2">
-          {list.map((delivery) => (
-            <li key={delivery.id}>
-              <button type="button" onClick={() => setOpenId(delivery.id)} className="card flex w-full items-center gap-3 p-4 text-left transition hover:border-charcoal/[0.14]">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-charcoal">{delivery.title}</p>
-                  <p className="text-xs text-charcoal/55">
-                    Versão {delivery.version}
-                    {delivery.createdAt ? ` · enviada em ${shortDateTime(delivery.createdAt)}` : ""}
-                    {delivery.comments.length ? ` · ${delivery.comments.length} comentário(s)` : ""}
-                  </p>
-                </div>
-                <StatusBadge tone={deliveryTone(delivery.status)}>{DELIVERY_STATUS_LABELS[delivery.status]}</StatusBadge>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <EmptyState>Nenhum vídeo entregue para revisão ainda.</EmptyState>
-      )}
+      {items.length ? (
+        <section>
+          <h2 className="mb-3 text-[17px] font-semibold tracking-tight text-charcoal">Materiais e imagens</h2>
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {items.map((item) => (
+              <li key={item.id}>
+                <MediaCard
+                  id={item.id}
+                  kind={item.kind}
+                  src={item.kind === "imagem" ? item.url : ""}
+                  title={item.title}
+                  detail={[item.videoTitle, item.createdAt ? `enviado em ${shortDateTime(item.createdAt)}` : ""].filter(Boolean).join(" · ")}
+                  tone={approvalTone(item.status)}
+                  status={item.status === "aguardando" ? "Aguardando você" : APPROVAL_STATE_LABELS[item.status]}
+                  onClick={() => setItemId(item.id)}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {!versions.length && !items.length ? <EmptyState>Quando houver um vídeo ou material para revisar, ele aparece aqui.</EmptyState> : null}
       {open ? <DeliveryDialog key={open.id} delivery={open} onClose={() => setOpenId("")} /> : null}
       {openItem ? <ApprovalDialog key={openItem.id} item={openItem} onClose={() => setItemId("")} /> : null}
     </div>
@@ -130,9 +132,11 @@ function DeliveryDialog({ delivery, onClose }: { delivery: AreaDelivery; onClose
       onClose={onClose}
       size="xl"
       title={delivery.title}
-      description={`Versão ${delivery.version} · ${DELIVERY_STATUS_LABELS[delivery.status]}`}
+      description={`Versão ${delivery.version} · ${delivery.superseded && delivery.status !== "aprovado" ? "Versão anterior" : DELIVERY_STATUS_LABELS[delivery.status]}`}
       footer={
-        delivery.status === "revisar" ? (
+        delivery.superseded && delivery.status !== "aprovado" ? (
+          <p className="text-xs text-charcoal/60">Esta é uma versão anterior. Aprove ou comente na mais nova.</p>
+        ) : delivery.status === "revisar" ? (
           <div className="flex w-full flex-wrap items-center justify-end gap-2">
             {!delivery.canRequestChanges ? <p className="mr-auto text-xs text-charcoal/55">Para enviar ajustes, comente pelo menos um momento do vídeo.</p> : null}
             <button type="button" className="btn-secondary" disabled={!delivery.canRequestChanges || busy} onClick={sendChanges}>

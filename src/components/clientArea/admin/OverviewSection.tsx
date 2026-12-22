@@ -1,11 +1,72 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
-import { HiOutlineArrowPath, HiOutlineArrowTopRightOnSquare, HiOutlineLink } from "react-icons/hi2";
+import { HiOutlineArrowPath, HiOutlineArrowTopRightOnSquare, HiOutlineLink, HiOutlinePhoto } from "react-icons/hi2";
 import EntityPicker, { type PickerItem } from "@/components/base/EntityPicker";
+import DateInput from "@/components/ui/DateInput";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import { TONE_CLASS, TURN_LABELS, areaAdminApi, portalUrl, turnTone } from "@/lib/clientArea";
+import { coverGradient } from "@/lib/boards";
+import { uploadImage } from "@/lib/upload";
 import { resources } from "@/lib/resources";
 import { CheckList, Field, attempt, copyText, type SectionProps } from "./shared";
+
+/** Capa e datas que aparecem no topo do portal. */
+function AppearanceCard({ areaId, detail, reload }: SectionProps) {
+  const { area } = detail;
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const update = (body: Record<string, string>, message: string) => attempt(() => areaAdminApi.update(areaId, body), reload, message);
+
+  async function pick(file?: File) {
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    try {
+      await update({ cover: await uploadImage(file, "projetos", 1800, 0.85) }, "Capa salva");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível enviar a imagem.");
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+
+  return (
+    <section className="card overflow-hidden">
+      <div className="relative h-40" style={area.cover ? undefined : { backgroundImage: coverGradient(area.id) }}>
+        {area.cover ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={area.cover} alt="Capa do portal" className="h-full w-full object-cover" />
+        ) : null}
+      </div>
+      <div className="p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="mr-auto text-[14px] font-semibold text-charcoal">Topo do portal</p>
+          {area.cover ? (
+            <button type="button" className="btn-ghost text-xs" disabled={busy} onClick={() => void update({ cover: "" }, "Capa removida")}>
+              Tirar capa
+            </button>
+          ) : null}
+          <button type="button" className="btn-secondary px-3 py-1.5 text-xs" disabled={busy} onClick={() => input.current?.click()}>
+            <HiOutlinePhoto className="h-4 w-4" /> {busy ? "Enviando…" : area.cover ? "Trocar capa" : "Enviar capa"}
+          </button>
+          <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => void pick(event.target.files?.[0])} />
+        </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <Field label="Início">
+            <DateInput className="input-search" value={area.startDate} onChange={(value) => void update({ startDate: value }, "Data salva")} clearLabel="Limpar data" />
+          </Field>
+          <Field label="Entrega">
+            <DateInput className="input-search" value={area.deliveryDate} onChange={(value) => void update({ deliveryDate: value }, "Data salva")} clearLabel="Limpar data" />
+          </Field>
+        </div>
+        <p className="mt-2 text-xs text-charcoal/55">A imagem aparece larga; prefira uma foto deitada, com o assunto no centro.</p>
+        {error ? <p className="mt-2 text-xs text-burgundy">{error}</p> : null}
+      </div>
+    </section>
+  );
+}
 
 export default function OverviewSection({ areaId, detail, reload }: SectionProps) {
   const router = useRouter();
@@ -40,6 +101,7 @@ export default function OverviewSection({ areaId, detail, reload }: SectionProps
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="space-y-4">
+        <AppearanceCard areaId={areaId} detail={detail} reload={reload} />
         <section className="card p-4">
           <p className="label-caps mb-2">Link do cliente</p>
           {settings.isActive ? (

@@ -164,7 +164,8 @@ function toolDocuments<T>(tool: ToolKey) {
     get: (id: string) => getOne<ToolDocument<T>>(`${path}/${id}`),
     create: (payload: { title: string; data: T }) => create<ToolDocument<T>>(path, payload),
     update: (id: string, payload: { title?: string; data?: T }) => update<ToolDocument<T>>(`${path}/${id}`, payload),
-    duplicate: (id: string) => create<ToolDocument<T>>(`${path}/${id}/duplicate`, {}),
+    /** `asTemplate` (propostas): guarda a cópia como modelo, sem os dados do cliente. */
+    duplicate: (id: string, options: { asTemplate?: boolean; title?: string } = {}) => create<ToolDocument<T>>(`${path}/${id}/duplicate`, options),
     remove: (id: string) => remove(`${path}/${id}`),
   };
 }

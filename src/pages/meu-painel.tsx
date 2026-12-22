@@ -7,7 +7,11 @@ import { Skeleton } from "@/components/mydash/bits";
 import CrmCard from "@/components/mydash/CrmCard";
 import KpiCards from "@/components/mydash/KpiCards";
 import ProductivityGauge from "@/components/mydash/ProductivityGauge";
-import ProfileCard from "@/components/mydash/ProfileCard";
+import InsightsCard from "@/components/mydash/InsightsCard";
+import MonthFinance from "@/components/mydash/MonthFinance";
+import PersonWeekCard from "@/components/mydash/PersonWeekCard";
+import QuickAccess from "@/components/mydash/QuickAccess";
+import UpcomingTasks from "@/components/mydash/UpcomingTasks";
 import ProjectsCard from "@/components/mydash/ProjectsCard";
 import ProjectsOverviewCard from "@/components/mydash/ProjectsOverviewCard";
 import TimeTrackingCard from "@/components/mydash/TimeTrackingCard";
@@ -32,16 +36,11 @@ function greeting(date = new Date()) {
 const firstName = (name = "") => name.trim().split(/\s+/)[0] || name;
 
 /*
- * Meu painel (dashboard individual). No computador: perfil, produtividade e comercial à esquerda e, à direita,
- * indicadores, visão geral dos projetos, registro de tempo ao lado de projetos + divisão do tempo, e a agenda; as duas colunas terminam juntas
- * (o último cartão de cada uma estica). Sem comercial, a divisão do tempo fecha a coluna da esquerda. No celular uma coluna na ordem
- * perfil → indicadores → registro de tempo → agenda → produtividade → projetos → divisão → comercial
- * (as colunas viram `display: contents` e cada bloco recebe `order`).
+ * Meu painel (dashboard individual). De cima para baixo: o que decidir agora (insights e a semana), o mês
+ * (recebido, meta e próximos lançamentos, para quem tem o Financeiro), próximas tarefas e acesso rápido;
+ * depois, o ritmo do período (indicadores, projetos, tempo) e o calendário do mês.
  * Quem pode ver o painel dos outros (admin ou "Todos" em projetos) escolhe a pessoa em ?usuario=.
  */
-const COLUMN = "contents xl:flex xl:min-w-0 xl:flex-col xl:gap-4";
-const ROW = "contents xl:grid xl:gap-4";
-
 export default function MyDashboardPage() {
   const router = useRouter();
   const { user } = useAuth();
@@ -78,19 +77,11 @@ export default function MyDashboardPage() {
         <title>{`${title} | Noma`}</title>
       </Head>
 
-      <header className="mb-5 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div className="min-w-0">
-          <p className="text-[11.5px] font-medium text-charcoal/45">{self ? "Meu painel" : "Painel individual"}</p>
-          <h1 className="text-2xl font-semibold tracking-tight text-charcoal sm:text-[28px]">
-            {self ? `${greeting()}, ${firstName(user?.name)}!` : data ? data.profile.name : "Painel individual"}
-          </h1>
-          <p className="mt-0.5 text-[13px] text-charcoal/60">
-            {self ? "Vamos ter um dia produtivo. Aqui estão o seu ritmo, o seu tempo e o que vem pela frente." : "Ritmo, tempo e agenda desta pessoa."}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[15px] font-semibold text-charcoal">{title}</p>
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
           {data?.members ? (
-            <div className="w-full sm:w-56">
+            <div className="min-w-0 flex-1 sm:w-56 sm:flex-none">
               <Select
                 value={data.profile._id}
                 onChange={selectPerson}
@@ -98,8 +89,7 @@ export default function MyDashboardPage() {
               />
             </div>
           ) : null}
-          {data?.crm ? <HideValuesToggle /> : null}
-          <Segmented label="Período" value={range} options={RANGES} onChange={setRange} />
+          {data?.crm || data?.finance ? <HideValuesToggle /> : null}
         </div>
       </header>
 
@@ -113,7 +103,7 @@ export default function MyDashboardPage() {
           ) : null}
         </div>
       ) : !data ? (
-        <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[300px_minmax(0,1fr)]" aria-busy={isLoading}>
+        <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_360px]" aria-busy={isLoading}>
           <Skeleton className="h-[420px]" />
           <div className="flex flex-col gap-4">
             <Skeleton className="h-28" />
@@ -122,35 +112,39 @@ export default function MyDashboardPage() {
           </div>
         </div>
       ) : (
-        <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[300px_minmax(0,1fr)] xl:items-stretch">
-          {/* Esquerda: perfil, produtividade e comercial (sem comercial, a divisão do tempo vem para cá) */}
-          <div className={COLUMN}>
-            <div className="max-xl:order-1">
-              <ProfileCard data={data} />
-            </div>
-            <ProductivityGauge data={data} className="max-xl:order-5" />
-            {data.crm ? (
-              <CrmCard crm={data.crm} range={data.range} className="max-xl:order-8 xl:flex-1" />
+        <div className="flex flex-col gap-4">
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+            {data.self ? (
+              <InsightsCard data={data} greeting={`${greeting()}, ${firstName(user?.name)}.`} />
             ) : (
-              <WorkSplitCard data={data} className="max-xl:order-7 xl:flex-1" />
+              <ProjectsOverviewCard data={data} />
             )}
+            <PersonWeekCard key={data.profile._id} data={data} />
           </div>
 
-          {/* Direita: indicadores, registro de tempo ao lado de projetos (+ divisão do tempo) e a agenda, que estica até o fim */}
-          <div className={COLUMN}>
-            <div className="max-xl:order-2">
-              <KpiCards data={data} />
-            </div>
-            <ProjectsOverviewCard data={data} className="max-xl:order-6" />
-            <div className={`${ROW} xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] xl:items-stretch`}>
-              <TimeTrackingCard entries={data.time.recent} self={data.self} className="max-xl:order-3" />
-              <div className={COLUMN}>
-                <ProjectsCard data={data} className="max-xl:order-6 xl:flex-1" />
-                {data.crm ? <WorkSplitCard data={data} className="max-xl:order-7" /> : null}
-              </div>
-            </div>
-            <AgendaCard userId={data.self ? undefined : data.profile._id} onChanged={() => void reload()} className="max-xl:order-4 xl:flex-1" />
+          {data.finance ? <MonthFinance finance={data.finance} /> : null}
+
+          <div className={`grid gap-4 ${data.self ? "xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]" : ""}`}>
+            <UpcomingTasks data={data} onChanged={() => void reload()} />
+            {data.self ? <QuickAccess saved={data.shortcuts ?? null} onSaved={() => void reload()} /> : null}
           </div>
+
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <h2 className="text-[17px] font-semibold tracking-tight text-charcoal">Ritmo e projetos</h2>
+            <Segmented label="Período" value={range} options={RANGES} onChange={setRange} />
+          </div>
+          <KpiCards data={data} />
+          {data.self ? <ProjectsOverviewCard data={data} /> : null}
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+            <TimeTrackingCard entries={data.time.recent} self={data.self} />
+            <ProjectsCard data={data} />
+          </div>
+          <div className={`grid gap-4 md:grid-cols-2 ${data.crm ? "xl:grid-cols-3" : ""}`}>
+            <ProductivityGauge data={data} />
+            <WorkSplitCard data={data} />
+            {data.crm ? <CrmCard crm={data.crm} range={data.range} className="md:max-xl:col-span-2" /> : null}
+          </div>
+          <AgendaCard userId={data.self ? undefined : data.profile._id} onChanged={() => void reload()} />
         </div>
       )}
     </>
