@@ -644,7 +644,7 @@ export default function TaskSteps({
       <form onSubmit={add} className="mt-2 flex items-center gap-2">
         <input
           className="input-search min-w-0 flex-1"
-          placeholder="Nova etapa (ex.: roteiro, gravação, edição)"
+          placeholder={title === "Checklist" ? "Novo item" : "Nova etapa (ex.: roteiro, gravação, edição)"}
           aria-label="Nova etapa"
           maxLength={300}
           value={text}

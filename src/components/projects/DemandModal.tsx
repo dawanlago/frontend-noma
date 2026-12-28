@@ -205,6 +205,9 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
   const [timeKey, setTimeKey] = useState(0);
   const time = useDemandTime(taskId, timeKey);
   const panel = useRef<HTMLDivElement>(null);
+  // Quadro com cartões simples: só descrição, checklist, comentários e atividade (dá para abrir o resto).
+  const [showAll, setShowAll] = useState(startChange);
+  const simple = Boolean(project?.simpleCards) && !showAll;
   const manager = isAdmin || seesAll("projetos");
 
   useEffect(() => {
@@ -363,7 +366,7 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
         role="dialog"
         aria-modal="true"
         aria-label={task ? `Demanda ${task.title}` : "Demanda"}
-        className="relative flex w-full max-w-[980px] flex-col overflow-y-auto bg-surface shadow-2xl outline-none sm:overflow-visible sm:rounded-3xl"
+        className={`relative flex w-full ${simple ? "max-w-[720px]" : "max-w-[980px]"} flex-col overflow-y-auto bg-surface shadow-2xl outline-none sm:overflow-visible sm:rounded-3xl`}
       >
         <button type="button" className="btn-ghost absolute right-3 top-3 z-10 !h-9 !w-9" aria-label="Fechar demanda" onClick={onClose}>
           <HiOutlineXMark className="h-5 w-5" />
@@ -406,7 +409,7 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
                     onSave={(title) => (title ? void patch({ title }) : undefined)}
                     className={`!border-transparent !bg-transparent !px-1 !text-xl font-semibold tracking-tight hover:!border-charcoal/[0.1] focus:!border-tan sm:!text-2xl ${task.done ? "text-charcoal/50 line-through" : "text-charcoal"}`}
                   />
-                  <p className="mt-0.5 px-1 text-[11px] text-charcoal/40">{DEMAND_TITLE_HINT}</p>
+                  {simple ? null : <p className="mt-0.5 px-1 text-[11px] text-charcoal/40">{DEMAND_TITLE_HINT}</p>}
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2 pl-9">
@@ -434,8 +437,10 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
 
             {notice ? <p className="mx-4 mt-4 rounded-lg border border-burgundy/20 bg-burgundy/[0.06] px-4 py-3 text-sm text-burgundy sm:mx-6">{notice}</p> : null}
 
-            <div className="grid grid-cols-1 gap-6 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+            <div className={`grid grid-cols-1 gap-6 p-4 sm:p-6 ${simple ? "" : "lg:grid-cols-[minmax(0,1fr)_280px]"}`}>
               <div className="min-w-0 space-y-6">
+                {simple ? null : (
+                <>
                 <section aria-label="Dados da demanda" className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
                   <Field label="Cliente">
                     <InlineInput value={task.clientName || ""} placeholder={project.clientName || "Cliente"} ariaLabel="Cliente" onSave={(clientName) => void patch({ clientName })} />
@@ -502,14 +507,16 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
                   <p className="label-caps mb-2">Campos extras</p>
                   <ExtraFields fields={task.customFields || []} onSave={(customFields) => void patch({ customFields })} />
                 </section>
+                </>
+                )}
 
                 <section>
-                  <p className="label-caps mb-2">Observações</p>
-                  <InlineInput multiline value={task.notes || ""} placeholder="Combinados com o cliente, detalhes de edição, pendências" ariaLabel="Observações" onSave={(notes) => void patch({ notes })} />
+                  <p className="label-caps mb-2">{simple ? "Descrição" : "Observações"}</p>
+                  <InlineInput multiline value={task.notes || ""} placeholder={simple ? "Escreva os detalhes deste cartão" : "Combinados com o cliente, detalhes de edição, pendências"} ariaLabel={simple ? "Descrição" : "Observações"} onSave={(notes) => void patch({ notes })} />
                 </section>
 
                 <section aria-label="Etapas da demanda">
-                  <TaskSteps task={task} people={people} onChange={(saved) => publish({ ...task, steps: saved.steps })} />
+                  <TaskSteps title={simple ? "Checklist" : undefined} task={task} people={people} onChange={(saved) => publish({ ...task, steps: saved.steps })} />
                 </section>
 
                 <section aria-label="Comentários">
@@ -564,7 +571,7 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
                   </ul>
                 </section>
 
-                {sections.includes("atualizacoes") ? (
+                {!simple && sections.includes("atualizacoes") ? (
                   <section aria-label="Atualização do dia">
                     <p className="label-caps mb-3">Atualização do dia</p>
                     <DailyUpdates projectId={projectId} taskId={task._id} limit={3} />
@@ -573,7 +580,7 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
 
                 {history.length || manager ? (
                   <section aria-label="Registro de atividades">
-                    <p className="label-caps mb-2">Registro de atividades</p>
+                    <p className="label-caps mb-2">{simple ? "Atividade" : "Registro de atividades"}</p>
                     <ul className="space-y-1.5 text-[12.5px] text-charcoal/65">
                       {history.map((entry, index) => (
                         <li key={`${entry.at}-${index}`}>
@@ -586,8 +593,20 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
                     </ul>
                   </section>
                 ) : null}
+
+                {simple ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-charcoal/[0.07] pt-4 text-[12.5px]">
+                    <button type="button" className="font-semibold text-tan hover:underline" onClick={() => setShowAll(true)}>
+                      Mostrar todos os campos
+                    </button>
+                    <button type="button" className="text-charcoal/55 underline hover:text-burgundy" onClick={() => void remove()}>
+                      Excluir cartão
+                    </button>
+                  </div>
+                ) : null}
               </div>
 
+              {simple ? null : (
               <aside className="min-w-0 space-y-4">
                 <section className="card-muted p-4">
                   <p className="label-caps mb-2 flex items-center gap-1.5">
@@ -670,8 +689,14 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
                   <button type="button" className="self-start text-charcoal/55 underline hover:text-burgundy" onClick={() => void remove()}>
                     Excluir demanda
                   </button>
+                  {project.simpleCards ? (
+                    <button type="button" className="self-start text-charcoal/55 underline hover:text-charcoal" onClick={() => setShowAll(false)}>
+                      Voltar ao cartão simples
+                    </button>
+                  ) : null}
                 </div>
               </aside>
+              )}
             </div>
           </>
         )}

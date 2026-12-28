@@ -699,6 +699,8 @@ export interface Note {
   ownerAvatar?: string;
   attachments?: NoteAttachment[];
   createdAt?: string;
+  /** Página importada de um arquivo do Obsidian. */
+  source?: { app: "obsidian"; vault: string; path: string };
   title: string;
   /** Markdown. */
   content: string;

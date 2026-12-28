@@ -29,6 +29,11 @@ import { todayISO } from "@/utils/format";
 
 const BLANK = "blank";
 
+const CARD_KINDS = [
+  { simple: true, label: "Simples", hint: "Descrição, checklist, comentários e atividade" },
+  { simple: false, label: "Completo", hint: "Também prazo, responsável, links, tempo e alterações" },
+];
+
 interface FormState {
   name: string;
   contactId: string;
@@ -95,6 +100,8 @@ export default function NewCardPage() {
   const templateMode = router.query.modelo === "1";
   const [templates, setTemplates] = useState<CardTemplate[]>([]);
   const [templateId, setTemplateId] = useState(BLANK);
+  // Quadro em branco: cartões simples por padrão (modelos continuam com os cartões completos).
+  const [simpleCards, setSimpleCards] = useState(true);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saveTemplate, setSaveTemplate] = useState(false);
   const [templateName, setTemplateName] = useState("");
@@ -242,6 +249,8 @@ export default function NewCardPage() {
     }
   }
 
+  const blank = !templateMode && templateId === BLANK && !leadId;
+  const simple = blank && simpleCards;
   const selectedTemplate = templates.find((item) => item._id === templateId) || null;
   const { visible: visibleTemplates, hidden: hiddenTemplates } = splitTemplates(templates);
   const demandCount = useMemo(() => form.phases.reduce((sum, phase) => sum + phase.demands.filter((demand) => demand.title.trim()).length, 0), [form.phases]);
@@ -299,6 +308,7 @@ export default function NewCardPage() {
       format: form.format,
       memberIds: form.memberIds,
       phases,
+      ...(simple ? { simpleCards: true } : {}),
       ...(leadId ? { leadId } : {}),
       // "Adicionar cartão" numa coluna do quadro: o cartão nasce nessa etapa.
       ...(typeof router.query.etapa === "string" && router.query.etapa ? { stageId: router.query.etapa } : {}),
@@ -390,7 +400,7 @@ export default function NewCardPage() {
                   <button type="button" aria-pressed={active} onClick={() => pick(template)} className={`block w-full rounded-2xl p-4 text-left ${template ? "pr-[100px]" : ""}`}>
                     <span className={`block text-[14px] font-semibold ${active ? "" : "text-charcoal"}`}>{template ? template.name : "Em branco"}</span>
                     <span className={`mt-0.5 block text-[12px] ${active ? "opacity-70" : "text-charcoal/55"}`}>
-                      {template ? template.summary || recurrenceLabel(template.recurrence) : "Sem etapas nem demandas"}
+                      {template ? template.summary || recurrenceLabel(template.recurrence) : "Comece do zero"}
                     </span>
                   </button>
                   )}
@@ -506,6 +516,28 @@ export default function NewCardPage() {
                 />
               </div>
               )}
+              {blank ? (
+                <div className="sm:col-span-2">
+                  <Label>O que cada cartão mostra</Label>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="O que cada cartão mostra">
+                    {CARD_KINDS.map((kind) => (
+                      <button
+                        key={kind.label}
+                        type="button"
+                        role="radio"
+                        aria-checked={simpleCards === kind.simple}
+                        onClick={() => setSimpleCards(kind.simple)}
+                        className={`rounded-2xl border p-3.5 text-left transition ${simpleCards === kind.simple ? "border-tan bg-tan/[0.07]" : "border-charcoal/[0.08] bg-charcoal/[0.04] hover:bg-charcoal/[0.07]"}`}
+                      >
+                        <span className="block text-[13.5px] font-semibold text-charcoal">{kind.label}</span>
+                        <span className="mt-0.5 block text-[12px] text-charcoal/60">{kind.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {simple ? null : (
+              <>
               <label className="block">
                 <Label>Tipo de entrega</Label>
                 <input className="input-search" value={form.deliveryType} placeholder="Ex.: Reels" onChange={(event) => set("deliveryType", event.target.value)} />
@@ -514,6 +546,8 @@ export default function NewCardPage() {
                 <Label>Formato</Label>
                 <input className="input-search" value={form.format} placeholder="Ex.: 9:16 · 30s" onChange={(event) => set("format", event.target.value)} />
               </label>
+              </>
+              )}
             </div>
 
             {templateMode ? (
@@ -523,9 +557,11 @@ export default function NewCardPage() {
               </div>
             ) : (
               <>
+                {simple ? null : (
                 <div className="mt-5">
                   <ContractFields idPrefix="novo-contrato" value={form} onChange={(patch) => setForm((current) => ({ ...current, ...patch }))} />
                 </div>
+                )}
 
                 <div className="mt-5">
                   <Label>Equipe</Label>
@@ -535,8 +571,8 @@ export default function NewCardPage() {
             )}
 
             <div className="mt-5">
-              <Label>{templateMode ? "Etapas e demandas do modelo" : "Etapas e demandas que vêm do modelo"}</Label>
-              {!form.phases.length ? <p className="mb-2 text-[12.5px] text-charcoal/50">Cartão em branco: sem etapas nem demandas. Adicione se quiser.</p> : null}
+              <Label>{templateMode ? "Etapas e demandas do modelo" : blank ? "Colunas do quadro" : "Etapas e demandas que vêm do modelo"}</Label>
+              {!form.phases.length ? <p className="mb-2 text-[12.5px] text-charcoal/50">Nenhuma coluna ainda. Adicione agora ou depois, no próprio quadro.</p> : null}
               <TemplatePhasesEditor phases={form.phases} onChange={(phases) => set("phases", phases)} />
             </div>
           </section>

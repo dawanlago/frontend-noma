@@ -209,6 +209,8 @@ export interface Project {
   cover?: string;
   /** Para onde vai a demanda concluída: "" = perguntar, "stay" = fica onde está, ou a etapa. */
   finishPhaseId?: string;
+  /** Cartões simples (estilo Trello): descrição, checklist, comentários e atividade. */
+  simpleCards?: boolean;
   /** Quem avisar ao concluir uma demanda (sem valor = aviso padrão). */
   finishNotice?: FinishNotice;
   /** Quando entrou na etapa de entrega (agrupa a etapa final por mês). */
@@ -290,6 +292,7 @@ export type ProjectPayload = Partial<{
   format: string;
   cover: string;
   finishPhaseId: string;
+  simpleCards: boolean;
   /** null = volta ao aviso padrão. */
   finishNotice: FinishNotice | null;
 }>;

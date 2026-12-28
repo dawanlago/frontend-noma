@@ -3,8 +3,10 @@ import { takeAssistantQuestion } from "@/lib/assistantHandoff";
 import Head from "next/head";
 import Link from "next/link";
 import { HiOutlineArrowUp, HiOutlineSparkles, HiOutlineTrash } from "react-icons/hi2";
+import ActionCard from "@/components/assistant/ActionCard";
 import PageHeader from "@/components/ui/PageHeader";
 import { useAuth } from "@/contexts/AuthContext";
+import { actionNote, type AssistantAction } from "@/lib/assistantActions";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
 
@@ -13,6 +15,7 @@ interface Turn {
   content: string;
   sources?: string[];
   error?: boolean;
+  actions?: AssistantAction[];
 }
 
 const STORAGE_KEY = "noma:assistente";
@@ -23,6 +26,14 @@ const SUGGESTIONS = [
   "O que tenho na agenda esta semana?",
   "Quais propostas foram abertas e ainda não foram aceitas?",
   "Qual o resultado do financeiro neste mês?",
+];
+
+/** Pedidos de criação: preenchem a caixa para a pessoa completar antes de enviar. */
+const CREATE_PROMPTS = [
+  { label: "Criar tarefa", text: "Crie uma tarefa para " },
+  { label: "Escrever roteiro", text: "Escreva um roteiro sobre " },
+  { label: "Lançar no financeiro", text: "Lance no financeiro: " },
+  { label: "Criar negociação", text: "Crie uma negociação para " },
 ];
 
 /** Texto com **negrito** e [links](/rota) (só links internos do sistema viram link). */
@@ -139,15 +150,19 @@ export default function AssistantPage() {
     setDraft("");
     setBusy(true);
     try {
-      const history = next.filter((turn) => !turn.error).map(({ role, content }) => ({ role, content }));
+      const history = next.filter((turn) => !turn.error).map(({ role, content, actions }) => ({ role, content: `${content}${actionNote(actions)}` }));
       const answer = await resources.assistant.chat(history);
-      setTurns((current) => [...current, { role: "assistant", content: answer.reply, sources: answer.sources }]);
+      setTurns((current) => [...current, { role: "assistant", content: answer.reply, sources: answer.sources, actions: answer.actions }]);
     } catch (err) {
       setTurns((current) => [...current, { role: "assistant", content: apiError(err, "O assistente não respondeu agora. Tente de novo."), error: true }]);
     } finally {
       setBusy(false);
       inputRef.current?.focus();
     }
+  }
+
+  function updateAction(id: string, next: AssistantAction) {
+    setTurns((current) => current.map((turn) => (turn.actions ? { ...turn, actions: turn.actions.map((item) => (item.id === id ? { ...next, id } : item)) } : turn)));
   }
 
   const firstName = user?.name?.split(" ")[0] || "";
@@ -160,7 +175,7 @@ export default function AssistantPage() {
       <PageHeader
         eyebrow="Claude"
         title="Assistente"
-        description="Pergunte sobre suas negociações, agenda, propostas, contatos e financeiro. Ele só consulta o que você tem acesso e não altera nada."
+        description="Pergunte sobre suas negociações, agenda, propostas, contatos e financeiro. Ele também cria tarefas, roteiros, lançamentos e negociações, conforme as permissões da empresa e o seu acesso."
         actions={
           turns.length ? (
             <button type="button" className="btn-secondary" onClick={() => setTurns([])} disabled={busy}>
@@ -190,6 +205,22 @@ export default function AssistantPage() {
                   </button>
                 ))}
               </div>
+              <p className="mt-6 text-xs font-semibold text-charcoal/50">Ou peça para criar</p>
+              <div className="mt-2 flex flex-wrap justify-center gap-2">
+                {CREATE_PROMPTS.map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => {
+                      setDraft(item.text);
+                      inputRef.current?.focus();
+                    }}
+                    className="rounded-full border border-tan/30 bg-tan/[0.06] px-3.5 py-2 text-sm font-semibold text-tan transition hover:bg-tan/10"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
             turns.map((turn, index) => (
@@ -206,6 +237,13 @@ export default function AssistantPage() {
                     <div className={`min-w-0 max-w-[90%] rounded-2xl rounded-tl-md px-4 py-2.5 ${turn.error ? "bg-burgundy/[0.07] text-burgundy" : "bg-beige/70 text-charcoal"}`}>
                       <Rich text={turn.content} />
                       {turn.sources?.length ? <p className="mt-2 text-[11px] text-charcoal/45">Consultei: {turn.sources.join(", ")}</p> : null}
+                      {turn.actions?.length ? (
+                        <div className="mt-3 grid gap-2">
+                          {turn.actions.map((action) => (
+                            <ActionCard key={action.id} action={action} onChange={(next) => updateAction(action.id, next)} />
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                 )}
@@ -234,7 +272,7 @@ export default function AssistantPage() {
             className="input-search max-h-40 min-h-[44px] flex-1 resize-none"
             rows={1}
             value={draft}
-            placeholder="Pergunte algo… (Enter envia, Shift+Enter quebra a linha)"
+            placeholder="Pergunte ou peça para criar algo… (Enter envia, Shift+Enter quebra a linha)"
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {

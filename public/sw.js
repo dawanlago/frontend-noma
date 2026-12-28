@@ -8,10 +8,10 @@
  * - /_next/static: em produção os arquivos têm hash → cache primeiro; em localhost, rede primeiro.
  * - Mensagem { type: "warm", routes } pré-carrega as telas principais para o uso offline.
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const PAGES = `noma-pages-${VERSION}`;
 const STATIC = `noma-static-${VERSION}`;
-const PRECACHE = ["/manifest.webmanifest", "/favicon.ico", "/brand/favicon.png", "/apple-touch-icon.png", "/brand/noma-n.png"];
+const PRECACHE = ["/manifest.webmanifest", "/favicon.ico", "/brand/favicon.png", "/apple-touch-icon.png", "/brand/noma-n.png", "/brand/icon-192.png"];
 const DEV = self.location.hostname === "localhost" || self.location.hostname === "127.0.0.1";
 
 self.addEventListener("install", (event) => {
@@ -123,5 +123,8 @@ async function warm(routes) {
 }
 
 self.addEventListener("message", (event) => {
-  if (event.data && event.data.type === "warm" && Array.isArray(event.data.routes)) event.waitUntil(warm(event.data.routes));
+  if (event.data && event.data.type === "warm" && Array.isArray(event.data.routes)) {
+    const port = event.ports && event.ports[0];
+    event.waitUntil(warm(event.data.routes).then(() => port && port.postMessage("done")));
+  }
 });

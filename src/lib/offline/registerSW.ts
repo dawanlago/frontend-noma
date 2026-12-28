@@ -1,5 +1,5 @@
 /** Telas pré-carregadas para abrir sem conexão (as demais ficam disponíveis depois de abertas uma vez). */
-const WARM_ROUTES = ["/", "/atividades", "/agenda", "/projetos", "/anotacoes", "/crm"];
+export const WARM_ROUTES = ["/", "/atividades", "/agenda", "/projetos", "/espacos", "/anotacoes", "/roteiros", "/crm"];
 const WARMED_KEY = "noma:sw-warmed";
 
 /**

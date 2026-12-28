@@ -20,6 +20,7 @@ import {
 import NotesMural from "@/components/notes/NotesMural";
 import { canEditPage } from "@/components/notes/NotePageEditor";
 import { KIND_LETTER } from "@/components/notes/noteUi";
+import ObsidianImport from "@/components/spaces/ObsidianImport";
 import SpaceAlertsPanel from "@/components/spaces/SpaceAlertsPanel";
 import SpacePeople from "@/components/spaces/SpacePeople";
 import Modal from "@/components/ui/Modal";
@@ -123,6 +124,7 @@ export default function SpacesWorkspace() {
   const [mobilePane, setMobilePane] = useState<MobilePane>("tree");
   const [spaceForm, setSpaceForm] = useState<{ space: NoteSpace | null; name: string } | null>(null);
   const [savingSpace, setSavingSpace] = useState(false);
+  const [obsidianOpen, setObsidianOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const newCounter = useRef(0);
@@ -528,6 +530,9 @@ export default function SpacesWorkspace() {
             <button type="button" className="w-full rounded-lg px-2 py-2 text-left text-[12.5px] font-semibold text-tan transition hover:bg-tan/10" onClick={() => setSpaceForm({ space: null, name: "" })}>
               + Novo espaço
             </button>
+            <button type="button" className="w-full rounded-lg px-2 py-2 text-left text-[12.5px] font-semibold text-charcoal/65 transition hover:bg-charcoal/[0.05] hover:text-charcoal" onClick={() => setObsidianOpen(true)}>
+              Trazer notas do Obsidian
+            </button>
           </div>
         </aside>
 
@@ -646,6 +651,15 @@ export default function SpacesWorkspace() {
           </div>
         </aside>
       </div>
+
+      <ObsidianImport
+        open={obsidianOpen}
+        spaces={spaces}
+        onClose={() => setObsidianOpen(false)}
+        onImported={() => {
+          void resources.notes.list().then(setNotes).catch(() => undefined);
+        }}
+      />
 
       <Modal
         open={Boolean(spaceForm)}

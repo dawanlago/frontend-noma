@@ -12,7 +12,8 @@ type FieldDef =
   | { key: string; label: string; kind: "text" | "textarea"; hint?: string; placeholder?: string }
   | { key: string; label: string; kind: "secret"; hint?: string }
   | { key: string; label: string; kind: "bool"; hint?: string }
-  | { key: string; label: string; kind: "select"; hint?: string; options: { value: string; label: string }[] }
+  | { key: string; label: string; kind: "select"; hint?: string; options: { value: string; label: string }[]; fallback?: string }
+  | { key: string; label: string; kind: "heading"; hint?: string }
   | { key: string; label: string; kind: "funnel"; hint?: string };
 
 interface ProviderDef {
@@ -23,6 +24,14 @@ interface ProviderDef {
   webhook?: string;
   fields: FieldDef[];
 }
+
+/** O que o Claude pode criar pelo Assistente (sem escolha salva = pedir confirmação). */
+const ACTION_LEVELS = [
+  { value: "confirm", label: "Pedir confirmação" },
+  { value: "auto", label: "Criar direto" },
+  { value: "off", label: "Não permitir" },
+];
+const actionField = (key: string, label: string): FieldDef => ({ key, label, kind: "select", options: ACTION_LEVELS, fallback: "confirm" });
 
 const PROVIDERS: ProviderDef[] = [
   {
@@ -62,7 +71,7 @@ const PROVIDERS: ProviderDef[] = [
     provider: "anthropic",
     title: "Inteligência artificial (Claude)",
     description:
-      "Liga o Assistente (menu lateral), que responde perguntas consultando CRM, agenda, propostas, contatos e financeiro conforme o acesso de cada usuário, e escreve a mensagem de confirmação (WhatsApp e e-mail) quando um lead agenda uma reunião. Também permite refinar com o Claude as demandas extraídas das anotações (a extração padrão é local e não gasta créditos). Sem chave, o assistente fica indisponível e a confirmação usa o texto padrão.",
+      "Liga o Assistente (menu lateral), que responde perguntas consultando CRM, agenda, propostas, contatos e financeiro conforme o acesso de cada usuário, cria tarefas, roteiros, lançamentos e negociações quando você pede, e escreve a mensagem de confirmação (WhatsApp e e-mail) quando um lead agenda uma reunião. Também permite refinar com o Claude as demandas extraídas das anotações (a extração padrão é local e não gasta créditos). Sem chave, o assistente fica indisponível e a confirmação usa o texto padrão.",
     fields: [
       { key: "apiKey", label: "Chave de API da Anthropic", kind: "secret", hint: "Vazio: usa a chave do servidor (ANTHROPIC_API_KEY), se houver." },
       {
@@ -82,6 +91,16 @@ const PROVIDERS: ProviderDef[] = [
         kind: "textarea",
         placeholder: "Ex.: Tom acolhedor, assine como Equipe Noma, lembre de trazer referências de vídeos que gosta.",
       },
+      {
+        key: "actions",
+        label: "O que o Claude pode criar",
+        kind: "heading",
+        hint: "Vale para toda a empresa. Cada pessoa também precisa ter acesso à área. O Claude nunca altera nem apaga registros.",
+      },
+      actionField("actTask", "Tarefas"),
+      actionField("actScript", "Roteiros"),
+      actionField("actFinance", "Lançamentos financeiros"),
+      actionField("actLead", "Negociações"),
     ],
   },
 ];
@@ -130,6 +149,14 @@ function ProviderCard({ def, initial, onSaved }: { def: ProviderDef; initial?: I
       <div className="grid gap-4 sm:grid-cols-2">
         {def.fields.map((field) => {
           const value = config[field.key];
+          if (field.kind === "heading") {
+            return (
+              <div key={field.key} className="border-t border-charcoal/[0.08] pt-4 sm:col-span-2">
+                <h3 className="text-sm font-semibold text-charcoal">{field.label}</h3>
+                {field.hint ? <p className="mt-0.5 text-xs text-charcoal/50">{field.hint}</p> : null}
+              </div>
+            );
+          }
           if (field.kind === "secret") {
             const filled = initial?.secrets?.[field.key];
             return (
@@ -170,7 +197,7 @@ function ProviderCard({ def, initial, onSaved }: { def: ProviderDef; initial?: I
                 : field.options;
             return (
               <Field key={field.key} label={field.label} hint={field.hint}>
-                <Select value={String(value || "")} onChange={(next) => setConfig({ ...config, [field.key]: next })} options={options} placeholder="Escolha" />
+                <Select value={String(value || (field.kind === "select" && field.fallback) || "")} onChange={(next) => setConfig({ ...config, [field.key]: next })} options={options} placeholder="Escolha" />
               </Field>
             );
           }

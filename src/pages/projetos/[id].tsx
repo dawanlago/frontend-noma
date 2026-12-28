@@ -21,6 +21,7 @@ import {
   HiOutlinePaperClip,
   HiOutlinePencilSquare,
   HiOutlinePhoto,
+  HiOutlineRectangleStack,
   HiOutlinePlus,
   HiOutlineTag,
   HiOutlineTrash,
@@ -1029,6 +1030,7 @@ export default function ProjectDetailPage() {
               { label: "Editar quadro", icon: <HiOutlinePencilSquare className="h-4 w-4" />, onClick: () => void router.push(`/projetos/${project._id}/editar`) },
               { label: "Trocar capa", icon: <HiOutlinePhoto className="h-4 w-4" />, onClick: () => setCoverOpen(true) },
               { label: "Ao concluir uma demanda", icon: <HiOutlineCheckCircle className="h-4 w-4" />, onClick: () => setFinishOpen(true) },
+              { label: project.simpleCards ? "Usar cartões completos" : "Usar cartões simples", icon: <HiOutlineRectangleStack className="h-4 w-4" />, onClick: () => void update({ simpleCards: !project.simpleCards }) },
               { label: exporting ? "Exportando…" : "Exportar demandas (planilha)", icon: <HiOutlineArrowDownTray className="h-4 w-4" />, onClick: () => void exportDemands() },
               { label: "Importar demandas", icon: <HiOutlineArrowUpTray className="h-4 w-4" />, onClick: () => setImportOpen(true) },
               { label: "Salvar como modelo", icon: <HiOutlineDocumentDuplicate className="h-4 w-4" />, onClick: () => setSaveTemplateOpen(true) },
@@ -1174,7 +1176,7 @@ export default function ProjectDetailPage() {
                       onRemove={() => void removeTask(task)}
                       onRename={(title) => renameTask(task, title)}
                       onLabelsChange={(labelIds) => patchTaskLocal(task._id, { labelIds })}
-                      onRequestChange={canRequestChange(project.phases, task.phaseId) ? () => selectTask(task._id, true) : undefined}
+                      onRequestChange={!project.simpleCards && canRequestChange(project.phases, task.phaseId) ? () => selectTask(task._id, true) : undefined}
                       dragProps={cardProps(task._id, key)}
                     />
                   )}

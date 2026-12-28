@@ -10,6 +10,7 @@ import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import Typography from "@mui/material/Typography";
 import AddRounded from "@mui/icons-material/AddRounded";
+import InstallDesktopOutlined from "@mui/icons-material/InstallDesktopOutlined";
 import LockOutlined from "@mui/icons-material/LockOutlined";
 import NotificationsActiveOutlined from "@mui/icons-material/NotificationsActiveOutlined";
 import LogoutRounded from "@mui/icons-material/LogoutRounded";
@@ -219,6 +220,17 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
             <NotificationsActiveOutlined fontSize="small" />
           </ListItemIcon>
           Lembretes e avisos
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            setUserAnchor(null);
+            void router.push("/instalar");
+          }}
+        >
+          <ListItemIcon>
+            <InstallDesktopOutlined fontSize="small" />
+          </ListItemIcon>
+          Instalar no computador
         </MenuItem>
         <MenuItem onClick={handleLogout}>
           <ListItemIcon>

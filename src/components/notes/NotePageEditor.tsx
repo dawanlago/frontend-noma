@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import dynamic from "next/dynamic";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
-import { HiOutlineEllipsisHorizontal, HiOutlineLink, HiOutlinePaperClip, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
+import {
+  HiOutlineArrowTopRightOnSquare, HiOutlineEllipsisHorizontal, HiOutlineLink, HiOutlinePaperClip, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
 import ChecklistTemplates, { loadChecklistTemplates, suggestedTemplate } from "@/components/notes/ChecklistTemplates";
 import NoteDemandsPanel from "@/components/notes/NoteDemandsPanel";
 import LeadMentions from "@/components/notes/LeadMentions";
@@ -687,6 +688,15 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
                   anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
                   transformOrigin={{ vertical: "top", horizontal: "right" }}
                 >
+                  {note?.source?.app === "obsidian" && note.ownerId === currentUserId ? (
+                    <MenuItem
+                      component="a"
+                      href={`obsidian://open?vault=${encodeURIComponent(note.source.vault)}&file=${encodeURIComponent(note.source.path)}`}
+                      onClick={() => setMoreAnchor(null)}
+                    >
+                      <HiOutlineArrowTopRightOnSquare className="mr-2.5 h-4 w-4" /> Abrir no Obsidian
+                    </MenuItem>
+                  ) : null}
                   <MenuItem
                     className="!text-burgundy"
                     onClick={() => {

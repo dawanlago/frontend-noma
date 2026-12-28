@@ -16,7 +16,17 @@ export interface ScriptLinks {
   shareActive: boolean;
 }
 
-export type ScriptListItem = Omit<ToolDocument<ScriptData>, "data"> & { links?: ScriptLinks | null };
+/** Resumo do roteiro para a galeria (só na listagem). */
+export interface ScriptPreview {
+  /** Primeira foto de referência (vazio = sem foto). */
+  cover: string;
+  format: string;
+  scenes: number;
+  seconds: number;
+  opening: { n: number; description: string; audio: string }[];
+}
+
+export type ScriptListItem = Omit<ToolDocument<ScriptData>, "data" | "preview"> & { links?: ScriptLinks | null; preview?: ScriptPreview };
 
 /** Link público do roteiro (/r/<token>). */
 export interface ScriptShare {
@@ -52,7 +62,7 @@ const sharePath = (id: string) => `/tools/script/documents/${id}/share`;
 /** `resources.tools.scripts` com o tipo dos dados do roteiro. */
 export const scriptsApi = {
   /** `briefingId` filtra os roteiros de um briefing. */
-  list: (params?: { ownerId?: string; briefingId?: string }) => base.list(params) as Promise<ScriptListItem[]>,
+  list: (params?: { ownerId?: string; briefingId?: string }) => base.list(params) as unknown as Promise<ScriptListItem[]>,
   get: (id: string) => base.get(id) as Promise<ToolDocument<ScriptData>>,
   create: (payload: { title: string; data: ScriptData }) => base.create(payload) as Promise<ToolDocument<ScriptData>>,
   update: (id: string, payload: { title?: string; data?: ScriptData }) => base.update(id, payload) as Promise<ToolDocument<ScriptData>>,

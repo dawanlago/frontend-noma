@@ -10,6 +10,7 @@ import { AppearanceProvider } from "@/contexts/AppearanceContext";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { WorkspaceProvider } from "@/contexts/WorkspaceContext";
 import { WorkspaceModeProvider } from "@/contexts/WorkspaceModeContext";
+import "@/lib/offline/install";
 import { isAuthRoute, isBackofficeRoute, isPublicRoute } from "@/lib/routes";
 import { inter } from "@/theme/font";
 import "@/styles/globals.css";

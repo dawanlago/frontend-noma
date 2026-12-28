@@ -1,3 +1,5 @@
+import type { AssistantAction } from "@/lib/assistantActions";
+import type { ObsidianImportResult } from "@/lib/obsidian";
 import { api } from "./api";
 import type { ImportBatch, ImportPayload, ImportRowResult, ImportSummary } from "./finance/importSheet";
 import type {
@@ -345,6 +347,12 @@ export const resources = {
     get: (id: string) => getOne<Note>(`/notes/${id}`),
     /** Negociações em aberto para mencionar numa nota (alcance do CRM da pessoa). */
     searchLeads: (q = "") => listData<NoteLeadMention>("/notes/leads", q ? { q } : undefined),
+    /** Notas do Obsidian: envia os arquivos e, no fim, liga os [[links]] entre elas. */
+    obsidian: {
+      import: async (payload: { vault: string; files: { path: string; content: string }[]; spaceId?: string; shared?: boolean }) =>
+        (await api.post<ApiItemResponse<ObsidianImportResult>>("/notes/obsidian/import", payload)).data.data,
+      link: async (vault: string) => (await api.post<ApiItemResponse<{ linked: number }>>("/notes/obsidian/links", { vault })).data.data,
+    },
     /** Notas criadas hoje que a pessoa vê (para o painel). */
     today: (spaceId?: string) => listData<Note>("/notes/today", spaceId ? { spaceId } : undefined),
     spaces: crud<NoteSpace & { resetMembers?: boolean }>("/note-spaces"),
@@ -416,7 +424,12 @@ export const resources = {
   assistant: {
     /** Pergunta ao assistente (a última mensagem); as anteriores vão como histórico. */
     chat: async (messages: { role: "user" | "assistant"; content: string }[]) => {
-      const { data } = await api.post<ApiItemResponse<{ reply: string; sources: string[] }>>("/assistant/chat", { messages });
+      const { data } = await api.post<ApiItemResponse<{ reply: string; sources: string[]; actions?: AssistantAction[] }>>("/assistant/chat", { messages });
+      return data.data;
+    },
+    /** Confirma uma criação proposta pelo Claude. */
+    confirm: async (action: Pick<AssistantAction, "kind" | "input">) => {
+      const { data } = await api.post<ApiItemResponse<AssistantAction>>("/assistant/actions", { kind: action.kind, input: action.input });
       return data.data;
     },
   },

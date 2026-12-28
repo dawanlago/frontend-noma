@@ -30,6 +30,7 @@ const CACHEABLE: RegExp[] = [
   /^\/task-labels$/,
   /^\/projects(\/.*)?$/,
   /^\/notes(\/[^/]+)?$/,
+  /^\/tools\/script\/documents(\/[a-f0-9]{24})?$/,
   /^\/note-spaces(\/[^/]+(\/messages)?)?$/,
   /^\/leads(\/[^/]+)?$/,
   /^\/funnels$/,

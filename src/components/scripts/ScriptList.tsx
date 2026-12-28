@@ -1,13 +1,17 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Head from "next/head";
 import {
   HiOutlineAdjustmentsHorizontal,
+  HiOutlineBars3,
   HiOutlineBuildingOffice2,
+  HiOutlineDocumentDuplicate,
   HiOutlineEye,
   HiOutlineFolder,
   HiOutlineLink,
   HiOutlineMagnifyingGlass,
   HiOutlineRectangleStack,
+  HiOutlineSquares2X2,
+  HiOutlineTrash,
   HiOutlineUser,
 } from "react-icons/hi2";
 import OwnerFilter from "@/components/tools/OwnerFilter";
@@ -20,10 +24,19 @@ import { apiError } from "@/lib/errors";
 import { scriptsApi, type ScriptListItem } from "@/lib/scripts/api";
 import { defaultData, titleOf } from "@/lib/scripts/model";
 import { formatDateTime } from "@/utils/format";
+import { OverflowMenu } from "@/components/projects/BoardKit";
 import BulkExportScriptsModal from "./BulkExportScriptsModal";
+import ScriptCard from "./ScriptCard";
 import ScriptQuickView from "./ScriptQuickView";
 
 const NONE = "__none__";
+
+type View = "galeria" | "lista";
+const VIEW_KEY = "noma:roteiros:visualizacao";
+const VIEWS: { value: View; label: string; icon: typeof HiOutlineBars3 }[] = [
+  { value: "galeria", label: "Ver em galeria", icon: HiOutlineSquares2X2 },
+  { value: "lista", label: "Ver em lista", icon: HiOutlineBars3 },
+];
 
 const fold = (value: string) =>
   value
@@ -57,6 +70,22 @@ export default function ScriptList({ onOpen }: { onOpen: (id: string) => void })
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [view, setView] = useState<View>("galeria");
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(VIEW_KEY) === "lista") setView("lista");
+    } catch {
+      // Sem armazenamento local.
+    }
+  }, []);
+  function changeView(next: View) {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Sem armazenamento local.
+    }
+  }
   const { data, isLoading, error, reload } = useAsyncData(() => scriptsApi.list({ ownerId }), [ownerId]);
 
   const clientOptions = useMemo(() => {
@@ -160,6 +189,66 @@ export default function ScriptList({ onOpen }: { onOpen: (id: string) => void })
     }
   }
 
+  /** Vínculos do roteiro (cliente e projeto filtram a lista ao clicar). */
+  function badges(doc: ScriptListItem) {
+    const links = doc.links;
+    return (
+      <>
+        {links?.client ? (
+          <button
+            type="button"
+            className="chip bg-charcoal/[0.05] text-charcoal/75 hover:bg-charcoal/10"
+            title="Filtrar por este cliente"
+            onClick={() => setClientFilter(clientKey(doc))}
+          >
+            {links.client.kind === "company" ? <HiOutlineBuildingOffice2 className="h-3.5 w-3.5" /> : <HiOutlineUser className="h-3.5 w-3.5" />}
+            {links.client.name}
+          </button>
+        ) : links?.clientText ? (
+          <button
+            type="button"
+            className="chip border border-dashed border-charcoal/20 text-charcoal/60 hover:bg-charcoal/[0.05]"
+            title="Cliente digitado (sem vínculo com a base) — filtrar por ele"
+            onClick={() => setClientFilter(clientKey(doc))}
+          >
+            <HiOutlineUser className="h-3.5 w-3.5" />
+            {links.clientText}
+          </button>
+        ) : null}
+        {links?.project ? (
+          <button
+            type="button"
+            className="chip bg-tan/10 text-tan hover:bg-tan/15"
+            title="Filtrar por este projeto"
+            onClick={() => setProjectFilter(links.project!.id)}
+          >
+            <HiOutlineFolder className="h-3.5 w-3.5" />
+            {links.project.name}
+          </button>
+        ) : null}
+        {links?.task ? (
+          <span className="chip bg-charcoal/[0.05] text-charcoal/65" title="Demanda vinculada">
+            <HiOutlineRectangleStack className="h-3.5 w-3.5" />
+            {links.task.title}
+          </span>
+        ) : null}
+        {links?.shareActive ? (
+          <span className="chip bg-sage/10 text-sage" title="Tem link público ativo">
+            <HiOutlineLink className="h-3.5 w-3.5" />
+            Link ativo
+          </span>
+        ) : null}
+        {doc.ownerId !== user?._id && doc.sharedWith?.some((person) => person.userId === user?._id) ? (
+          <span className="chip bg-gold/10 text-gold">Compartilhado com você{doc.access === "view" ? " · só leitura" : ""}</span>
+        ) : doc.sharedWith?.length ? (
+          <span className="chip bg-charcoal/[0.05] text-charcoal/65">
+            {doc.sharedWith.length} {doc.sharedWith.length === 1 ? "pessoa" : "pessoas"} com acesso
+          </span>
+        ) : null}
+      </>
+    );
+  }
+
   return (
     <>
       <Head>
@@ -255,6 +344,13 @@ export default function ScriptList({ onOpen }: { onOpen: (id: string) => void })
                 Limpar seleção
               </button>
             ) : null}
+            <div className="seg shrink-0" role="tablist" aria-label="Visualização">
+              {VIEWS.map(({ value, label, icon: Icon }) => (
+                <button key={value} type="button" role="tab" aria-selected={view === value} aria-label={label} title={label} className="seg-item !px-3" onClick={() => changeView(value)}>
+                  <Icon className="h-4 w-4" />
+                </button>
+              ))}
+            </div>
             <button type="button" className="btn-secondary !py-1.5" disabled={!selectedVisible.length} onClick={() => setExportOpen(true)}>
               Exportar selecionados{selectedVisible.length ? ` (${selectedVisible.length})` : ""}
             </button>
@@ -271,9 +367,39 @@ export default function ScriptList({ onOpen }: { onOpen: (id: string) => void })
         ) : !visible.length ? (
           <p className="text-sm text-charcoal/55">Nenhum roteiro com esses filtros.</p>
         ) : (
+          view === "galeria" ? (
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            {visible.map((doc) => (
+              <ScriptCard
+                key={doc._id}
+                title={doc.title || "Sem título"}
+                preview={doc.preview}
+                selected={selected.has(doc._id)}
+                onToggle={() => toggle(doc._id)}
+                onPreview={() => setPreviewId(doc._id)}
+                badges={badges(doc)}
+                meta={`atualizado ${formatDateTime(doc.updatedAt)}${doc.ownerName && doc.ownerId !== user?._id ? ` • ${doc.ownerName}` : ""}`}
+                menu={
+                  <OverflowMenu
+                    plain
+                    label={`Mais ações de ${doc.title || "roteiro"}`}
+                    items={[
+                      { label: "Duplicar", icon: <HiOutlineDocumentDuplicate className="h-4 w-4" />, onClick: () => void handleDuplicate(doc._id) },
+                      !doc.access || doc.access === "owner" ? { label: "Excluir", icon: <HiOutlineTrash className="h-4 w-4" />, onClick: () => void handleDelete(doc._id) } : null,
+                    ]}
+                  />
+                }
+                footer={
+                  <button type="button" className="btn-secondary !py-1.5" onClick={() => onOpen(doc._id)}>
+                    {doc.access === "view" ? "Abrir" : "Continuar editando"}
+                  </button>
+                }
+              />
+            ))}
+          </ul>
+          ) : (
           <ul className="divide-y divide-charcoal/[0.08]">
             {visible.map((doc) => {
-              const links = doc.links;
               const isSelected = selected.has(doc._id);
               return (
                 <li key={doc._id} className={`-mx-2 flex items-start gap-3 rounded-lg px-2 py-3 ${isSelected ? "bg-tan/[0.05]" : ""}`}>
@@ -295,57 +421,7 @@ export default function ScriptList({ onOpen }: { onOpen: (id: string) => void })
                         {doc.title || "Sem título"}
                       </button>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        {links?.client ? (
-                          <button
-                            type="button"
-                            className="chip bg-charcoal/[0.05] text-charcoal/75 hover:bg-charcoal/10"
-                            title="Filtrar por este cliente"
-                            onClick={() => setClientFilter(clientKey(doc))}
-                          >
-                            {links.client.kind === "company" ? <HiOutlineBuildingOffice2 className="h-3.5 w-3.5" /> : <HiOutlineUser className="h-3.5 w-3.5" />}
-                            {links.client.name}
-                          </button>
-                        ) : links?.clientText ? (
-                          <button
-                            type="button"
-                            className="chip border border-dashed border-charcoal/20 text-charcoal/60 hover:bg-charcoal/[0.05]"
-                            title="Cliente digitado (sem vínculo com a base) — filtrar por ele"
-                            onClick={() => setClientFilter(clientKey(doc))}
-                          >
-                            <HiOutlineUser className="h-3.5 w-3.5" />
-                            {links.clientText}
-                          </button>
-                        ) : null}
-                        {links?.project ? (
-                          <button
-                            type="button"
-                            className="chip bg-tan/10 text-tan hover:bg-tan/15"
-                            title="Filtrar por este projeto"
-                            onClick={() => setProjectFilter(links.project!.id)}
-                          >
-                            <HiOutlineFolder className="h-3.5 w-3.5" />
-                            {links.project.name}
-                          </button>
-                        ) : null}
-                        {links?.task ? (
-                          <span className="chip bg-charcoal/[0.05] text-charcoal/65" title="Demanda vinculada">
-                            <HiOutlineRectangleStack className="h-3.5 w-3.5" />
-                            {links.task.title}
-                          </span>
-                        ) : null}
-                        {links?.shareActive ? (
-                          <span className="chip bg-sage/10 text-sage" title="Tem link público ativo">
-                            <HiOutlineLink className="h-3.5 w-3.5" />
-                            Link ativo
-                          </span>
-                        ) : null}
-                        {doc.ownerId !== user?._id && doc.sharedWith?.some((person) => person.userId === user?._id) ? (
-                          <span className="chip bg-gold/10 text-gold">Compartilhado com você{doc.access === "view" ? " · só leitura" : ""}</span>
-                        ) : doc.sharedWith?.length ? (
-                          <span className="chip bg-charcoal/[0.05] text-charcoal/65">
-                            {doc.sharedWith.length} {doc.sharedWith.length === 1 ? "pessoa" : "pessoas"} com acesso
-                          </span>
-                        ) : null}
+                        {badges(doc)}
                       </div>
                       <p className="mt-1 text-xs text-charcoal/50">
                         atualizado {formatDateTime(doc.updatedAt)}
@@ -374,6 +450,7 @@ export default function ScriptList({ onOpen }: { onOpen: (id: string) => void })
               );
             })}
           </ul>
+          )
         )}
       </section>
       <BulkExportScriptsModal open={exportOpen} items={selectedVisible} onClose={() => setExportOpen(false)} />
