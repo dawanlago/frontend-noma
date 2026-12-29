@@ -218,6 +218,8 @@ export interface Project {
   completedAt?: string;
   progress: ProjectProgress;
   late: boolean;
+  /** Demandas em aberto fora do prazo. */
+  lateTasks?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -295,6 +297,8 @@ export type ProjectPayload = Partial<{
   simpleCards: boolean;
   /** null = volta ao aviso padrão. */
   finishNotice: FinishNotice | null;
+  /** Espaço que recebe as conclusões ("none" = nenhum). */
+  completionSpace: string;
 }>;
 
 export type ProjectTaskPayload = Partial<{
@@ -365,3 +369,10 @@ export const projectsApi = {
   /** Tira demandas da lista de modelos (continuam nos projetos). */
   unmarkDemandTemplates: async (ids: string[]) => (await api.post<{ data: { updated: number } }>("/projects/demand-templates/unmark", { ids })).data.data,
 };
+
+/** "2 demandas atrasadas"; quadro ainda sem cartões olha a própria data. "" = em dia. */
+export function lateLabel(project: Pick<Project, "late" | "lateTasks">) {
+  if (!project.late) return "";
+  const count = project.lateTasks || 0;
+  return count ? `${count} ${count === 1 ? "demanda atrasada" : "demandas atrasadas"}` : "Prazo do quadro vencido";
+}

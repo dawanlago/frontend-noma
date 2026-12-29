@@ -1,3 +1,4 @@
+import { lateLabel } from "@/lib/projects";
 import { forwardRef, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import CloseRounded from "@mui/icons-material/CloseRounded";
@@ -135,7 +136,7 @@ function ProjectInfoList({
       <InfoRow label="Contrato">{contractLabel(project).replace(/^Contrato: /, "")}</InfoRow>
       {project.dueDate && project.durationValue ? (
         <InfoRow label="Deadline do projeto">
-          <span className={project.late ? "font-semibold text-burgundy" : ""}>{formatDateOnly(project.dueDate)}</span>
+          <span className={project.late && !project.lateTasks ? "font-semibold text-burgundy" : ""}>{formatDateOnly(project.dueDate)}</span>
         </InfoRow>
       ) : null}
       <InfoRow label="Recorrência">{recurrenceLabel(recurrenceOf(project))}</InfoRow>
@@ -421,7 +422,7 @@ export default function ProjectModal({ projectId, project, stages, stageId, tota
                 <StatusChip status={current.status} />
                 <PipelineChip stageName={stage?.name} />
                 <ContractChip project={current} />
-                {current.late ? <span className="chip bg-burgundy/10 text-burgundy">Atrasado</span> : null}
+                {current.late ? <span className="chip bg-burgundy/10 text-burgundy">{lateLabel(current)}</span> : null}
               </div>
 
               <section aria-label="Informações do projeto">

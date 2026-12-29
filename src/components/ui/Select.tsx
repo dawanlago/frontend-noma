@@ -19,6 +19,8 @@ export default function Select({ value, onChange, options, placeholder = "Seleci
     <FormControl fullWidth size="small">
       <SelectMui
         displayEmpty
+        // Acima de qualquer janela (a de concluir demanda fica em 1500); senão a lista abre por trás.
+        MenuProps={{ sx: { zIndex: 1600 } }}
         value={value}
         onChange={(event) => onChange(String(event.target.value))}
         renderValue={(selected) => {

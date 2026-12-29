@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { HiOutlineArrowRight, HiOutlineCalendarDays, HiOutlineChatBubbleLeftRight, HiOutlineClipboardDocumentCheck, HiOutlineDocumentText, HiOutlineFilm, HiOutlineFolderOpen, HiOutlineHandThumbUp, HiOutlineHome, HiOutlineUserGroup } from "react-icons/hi2";
+import PortalLogo from "@/components/clientArea/PortalLogo";
 import Modal from "@/components/ui/Modal";
 import { alertDialog } from "@/components/ui/DialogHost";
 import { showToast } from "@/components/ui/Toast";
 import { coverGradient } from "@/lib/boards";
+import { useAppearance } from "@/contexts/AppearanceContext";
 import { formatDateOnly } from "@/utils/format";
 import { portalApi, shortDateTime, type PublicAreaData } from "@/lib/clientArea";
 import { PortalContext, usePortal, type PortalContextValue, type PortalTab } from "./PortalContext";
@@ -86,37 +88,44 @@ export default function ClientPortal({ token, initial, onGone }: Props) {
   );
 
   const waiting = data.counts.total;
+  const { look } = data.area;
+  const side = look.menu === "lateral";
+  const { setOverride } = useAppearance();
+  useEffect(() => {
+    setOverride({ mode: look.theme === "claro" ? "light" : "dark", accent: look.accent, custom: look.custom || undefined });
+    return () => setOverride(null);
+  }, [look.theme, look.accent, look.custom, setOverride]);
 
   return (
     <PortalContext.Provider value={value}>
       <div className="min-h-screen bg-canvas pb-24">
-        <div className="mx-auto max-w-5xl px-4 pt-5 sm:pt-8">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <p className="text-[13px] font-semibold text-charcoal/70">Área do cliente</p>
-            {data.brand.logo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={data.brand.logo} alt={data.brand.name || "Logo"} className="h-7 max-w-[140px] object-contain" />
-            ) : data.brand.name ? (
-              <span className="text-[13px] font-semibold text-charcoal/70">{data.brand.name}</span>
-            ) : null}
+        <div className={`mx-auto ${side ? "max-w-6xl" : "max-w-5xl"} px-4 pt-5 sm:pt-8`}>
+          <div className={`mb-3 flex min-h-7 items-center gap-3 ${look.logoPosition === "centro" ? "justify-center" : look.logoPosition === "esquerda" ? "flex-row-reverse justify-between" : "justify-between"}`}>
+            {look.logoPosition === "centro" && look.logo !== "nenhuma" ? null : <p className="text-[13px] font-semibold text-charcoal/70">Área do cliente</p>}
+            <PortalLogo look={look} brand={data.brand} />
           </div>
-          <header className="relative flex min-h-[190px] items-end overflow-hidden rounded-3xl sm:min-h-[260px]" style={data.area.cover ? undefined : { backgroundImage: coverGradient(data.area.id) }}>
-            {data.area.cover ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={data.area.cover} alt="" className="absolute inset-0 h-full w-full object-cover" />
-            ) : null}
-            {/* Escurece a base para o nome ficar legível sobre qualquer foto. */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" aria-hidden />
-            <div className="relative p-5 text-white sm:p-7">
-              <h1 className="text-[28px] font-semibold leading-tight tracking-tight sm:text-[38px]">{data.area.name}</h1>
-              {data.area.startDate || data.area.deliveryDate ? (
-                <p className="mt-1.5 flex flex-wrap gap-x-5 text-[13px] text-white/85">
-                  {data.area.startDate ? <span>Início em {formatDateOnly(data.area.startDate)}</span> : null}
-                  {data.area.deliveryDate ? <span>Entrega em {formatDateOnly(data.area.deliveryDate)}</span> : null}
-                </p>
+          {look.coverSize === "sem" ? (
+            <header className="pb-1 pt-2">
+              <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-charcoal sm:text-[38px]">{data.area.name}</h1>
+              <PortalDates className="text-charcoal/65" />
+            </header>
+          ) : (
+            <header
+              className={`relative flex items-end overflow-hidden rounded-3xl ${look.coverSize === "compacta" ? "min-h-[120px]" : "min-h-[190px] sm:min-h-[260px]"}`}
+              style={data.area.cover ? undefined : { backgroundImage: coverGradient(data.area.id) }}
+            >
+              {data.area.cover ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={data.area.cover} alt="" className="absolute inset-0 h-full w-full object-cover" />
               ) : null}
-            </div>
-          </header>
+              {/* Escurece a base para o nome ficar legível sobre qualquer foto. */}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" aria-hidden />
+              <div className="relative p-5 text-white sm:p-7">
+                <h1 className="text-[28px] font-semibold leading-tight tracking-tight sm:text-[38px]">{data.area.name}</h1>
+                <PortalDates className="text-white/85" />
+              </div>
+            </header>
+          )}
 
           {waiting ? (
             <button type="button" onClick={() => go("inicio")} className="mt-3 flex w-full items-center gap-3.5 rounded-2xl border border-tan/30 bg-tan/[0.08] px-4 py-3.5 text-left transition hover:bg-tan/[0.14]">
@@ -131,8 +140,9 @@ export default function ClientPortal({ token, initial, onGone }: Props) {
             </button>
           ) : null}
 
-          <nav className="sticky top-0 z-10 -mx-4 mb-5 mt-3 border-b border-charcoal/[0.09] bg-canvas/95 px-4 backdrop-blur">
-            <div className="flex gap-1 overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label="Seções">
+          <div className={side ? "lg:mt-5 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-8" : ""}>
+          <nav className={`sticky top-0 z-10 -mx-4 mb-5 mt-3 border-b border-charcoal/[0.09] bg-canvas/95 px-4 backdrop-blur ${side ? "lg:top-6 lg:mx-0 lg:mb-0 lg:mt-0 lg:self-start lg:border-0 lg:px-0" : ""}`}>
+            <div className={`flex gap-1 overflow-x-auto [scrollbar-width:none] ${side ? "lg:flex-col lg:overflow-visible" : ""}`} role="tablist" aria-label="Seções">
               {TABS.map((item) => {
                 const count = item.count ? data.counts[item.count] : 0;
                 const active = tab === item.key;
@@ -142,7 +152,7 @@ export default function ClientPortal({ token, initial, onGone }: Props) {
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-3.5 text-[13.5px] font-semibold transition focus:outline-none focus-visible:bg-charcoal/[0.06] ${active ? "border-tan text-charcoal" : "border-transparent text-charcoal/60 hover:text-charcoal"}`}
+                    className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-3.5 text-[13.5px] font-semibold transition focus:outline-none focus-visible:bg-charcoal/[0.06] ${active ? "border-tan text-charcoal" : "border-transparent text-charcoal/60 hover:text-charcoal"} ${side ? `lg:mb-0 lg:gap-2.5 lg:rounded-xl lg:border-b-0 lg:py-2.5 ${active ? "lg:bg-charcoal/[0.09]" : ""}` : ""}`}
                     onClick={() => go(item.key)}
                   >
                     <item.icon className="h-[17px] w-[17px]" aria-hidden />
@@ -154,7 +164,7 @@ export default function ClientPortal({ token, initial, onGone }: Props) {
             </div>
           </nav>
 
-          <main>
+          <main className="min-w-0">
             {tab === "inicio" ? <PortalHome /> : null}
             {tab === "videos" ? <PortalVideos /> : null}
             {tab === "roteiros" ? <PortalScripts /> : null}
@@ -163,6 +173,7 @@ export default function ClientPortal({ token, initial, onGone }: Props) {
             {tab === "entregas" ? <PortalDeliveries /> : null}
             {tab === "combinados" ? <PortalAgreements /> : null}
           </main>
+          </div>
         </div>
 
         <button
@@ -175,6 +186,17 @@ export default function ClientPortal({ token, initial, onGone }: Props) {
         <MessageDialog open={messageOpen} onClose={() => setMessageOpen(false)} />
       </div>
     </PortalContext.Provider>
+  );
+}
+
+function PortalDates({ className }: { className: string }) {
+  const { startDate, deliveryDate } = usePortal().data.area;
+  if (!startDate && !deliveryDate) return null;
+  return (
+    <p className={`mt-1.5 flex flex-wrap gap-x-5 text-[13px] ${className}`}>
+      {startDate ? <span>Início em {formatDateOnly(startDate)}</span> : null}
+      {deliveryDate ? <span>Entrega em {formatDateOnly(deliveryDate)}</span> : null}
+    </p>
   );
 }
 

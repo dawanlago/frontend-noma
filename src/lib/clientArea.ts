@@ -1,4 +1,6 @@
+import type { CSSProperties } from "react";
 import { api } from "@/lib/api";
+import { accentOf } from "@/theme/appearance";
 import { detectLink } from "@/lib/baseLibrary";
 
 /* Área do cliente: tipos, chamadas (link público e gestão interna) e utilitários do player. */
@@ -210,6 +212,19 @@ export interface AreaPlan {
   extraInfo: string;
 }
 
+/** Aparência do portal escolhida para cada cliente. */
+export interface PortalLook {
+  theme: "escuro" | "claro";
+  /** Chave de theme/appearance ou "custom" (com a cor em `custom`). */
+  accent: string;
+  custom: string;
+  logo: "auto" | "original" | "branca" | "preta" | "propria" | "nenhuma";
+  logoUrl: string;
+  logoPosition: "esquerda" | "centro" | "direita";
+  menu: "topo" | "lateral";
+  coverSize: "grande" | "compacta" | "sem";
+}
+
 export interface AreaSnapshot {
   area: {
     id: string;
@@ -219,6 +234,7 @@ export interface AreaSnapshot {
     cover: string;
     startDate: string;
     deliveryDate: string;
+    look: PortalLook;
     plan: AreaPlan;
     teamContacts: { id: string; role: string; name: string; phone: string; email: string }[];
     materials: AreaMaterial[];
@@ -339,16 +355,21 @@ export interface AreaListItem {
 }
 
 export interface AreaDetail extends AreaSnapshot {
+  brand: { name: string; logo: string };
   settings: {
     token: string;
     isActive: boolean;
-    contact: { id: string; name: string; phone: string } | null;
+    contact: { id: string; name: string; phone: string; email: string } | null;
     company: { id: string; name: string } | null;
     projectIds: string[];
     hiddenTaskIds: string[];
     internalNotes: string;
     lastVisitAt: string | null;
     whatsappReady: boolean;
+    /** E-mails do cliente que recebem "itens para aprovar", e o último envio. */
+    notifyEmails: string[];
+    notifiedAt: string | null;
+    emailReady: boolean;
   };
   options: {
     projects: { id: string; name: string; clientName: string; status: string; suggested: boolean }[];
@@ -378,6 +399,10 @@ export const areaAdminApi = {
   markRead: (id: string) => data(api.post(`/client-areas/${id}/messages/read`)),
   updateVideo: (id: string, taskId: string, body: { stageId?: string; stageIds?: string[] }) => data(api.patch(`/client-areas/${id}/videos/${taskId}`, body)),
   sendForApproval: (id: string, taskId: string, body: Record<string, unknown>) => data<{ id: string; tab: string }>(api.post(`/client-areas/${id}/videos/${taskId}/send`, body)),
+  /** E-mail para o cliente com os itens que esperam aprovação (`ids` = só estes). */
+  notify: (id: string, body: { emails: string[]; ids?: string[]; message?: string }) => data<{ sent: number; failed: string[]; items: number }>(api.post(`/client-areas/${id}/notify`, body)),
+  /** O arquivo do Drive abre para quem não está logado? */
+  checkVideo: (url: string) => data<{ access: "ok" | "private" | "missing" | "unknown" }>(api.post("/client-areas/video-check", { url })),
   removeApproval: (id: string, approvalId: string) => data(api.delete(`/client-areas/${id}/approvals/${approvalId}`)),
 };
 
@@ -445,17 +470,62 @@ export function parseTimecode(value: string): number | null {
 
 export type VideoSource = { kind: "file"; src: string } | { kind: "embed"; src: string; provider: string } | { kind: "link"; src: string };
 
+const VIDEO_FILE = /\.(mp4|webm|mov|m4v)$/i;
+
 /** Link do vídeo → player: arquivo direto (<video>), embed (YouTube, Vimeo, Drive, Loom) ou só link. */
 export function videoSource(url: string): VideoSource {
   const value = url.trim();
-  if (/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(value) || /res\.cloudinary\.com\/[^/]+\/video\//.test(value)) return { kind: "file", src: value };
-  let match = value.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/);
-  if (match) return { kind: "embed", provider: "YouTube", src: `https://www.youtube.com/embed/${match[1]}?enablejsapi=1&rel=0` };
-  match = value.match(/vimeo\.com\/(?:video\/)?(\d+)(?:\/(\w+))?/);
-  if (match) return { kind: "embed", provider: "Vimeo", src: `https://player.vimeo.com/video/${match[1]}${match[2] ? `?h=${match[2]}` : ""}` };
-  match = value.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]+)/);
-  if (match) return { kind: "embed", provider: "Google Drive", src: `https://drive.google.com/file/d/${match[1]}/preview` };
-  match = value.match(/loom\.com\/share\/(\w+)/);
-  if (match) return { kind: "embed", provider: "Loom", src: `https://www.loom.com/embed/${match[1]}` };
-  return { kind: "link", src: value };
+  const link: VideoSource = { kind: "link", src: value };
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return link;
+  }
+  if (!/^https?:$/.test(parsed.protocol)) return link;
+  const host = parsed.hostname.toLowerCase().replace(/^(www|m)\./, "");
+  const { pathname: path, searchParams: query } = parsed;
+
+  if (host === "youtu.be" || /(^|\.)youtube(-nocookie)?\.com$/.test(host)) {
+    const id = host === "youtu.be" ? path.split("/")[1] : query.get("v") || path.match(/^\/(?:shorts|embed|live|v)\/([^/]+)/)?.[1] || "";
+    return /^[\w-]{6,20}$/.test(id) ? { kind: "embed", provider: "YouTube", src: `https://www.youtube.com/embed/${id}?enablejsapi=1&rel=0&playsinline=1` } : link;
+  }
+  if (host === "vimeo.com" || host === "player.vimeo.com") {
+    const match = path.match(/\/(\d{5,})(?:\/(\w+))?/);
+    const hash = query.get("h") || match?.[2] || "";
+    return match ? { kind: "embed", provider: "Vimeo", src: `https://player.vimeo.com/video/${match[1]}${/^\w+$/.test(hash) ? `?h=${hash}` : ""}` } : link;
+  }
+  if (host === "drive.google.com" || host === "docs.google.com" || host === "drive.usercontent.google.com") {
+    const folder = path.match(/\/folders\/([\w-]{10,})/)?.[1];
+    if (folder) return { kind: "embed", provider: "Google Drive", src: `https://drive.google.com/embeddedfolderview?id=${folder}#grid` };
+    const id = path.match(/^\/file\/(?:u\/\d+\/)?d\/([\w-]{10,})/)?.[1] || (/^\/(open|uc|download)/.test(path) ? query.get("id") : "") || "";
+    const key = query.get("resourcekey") || "";
+    return /^[\w-]{10,}$/.test(id) ? { kind: "embed", provider: "Google Drive", src: `https://drive.google.com/file/d/${id}/preview${/^[\w-]+$/.test(key) ? `?resourcekey=${key}` : ""}` } : link;
+  }
+  if (host === "loom.com") {
+    const id = path.match(/^\/(?:share|embed)\/(\w+)/)?.[1];
+    return id ? { kind: "embed", provider: "Loom", src: `https://www.loom.com/embed/${id}` } : link;
+  }
+  if (host === "dropbox.com") {
+    // O link de compartilhar abre uma página; com raw=1 vem o arquivo.
+    if (!VIDEO_FILE.test(path)) return link;
+    parsed.searchParams.delete("dl");
+    parsed.searchParams.set("raw", "1");
+    return { kind: "file", src: parsed.toString() };
+  }
+  if (host === "res.cloudinary.com" && /\/video\/upload\//.test(path)) return { kind: "file", src: value.replace(/\.(mov|m4v)(\?|#|$)/i, ".mp4$2") };
+  return VIDEO_FILE.test(path) ? { kind: "file", src: value } : link;
+}
+
+/** Variáveis do tema do portal, para a prévia dentro da gestão (mesmos valores de styles/globals.css). */
+export function portalVars(look: PortalLook): CSSProperties {
+  const accent = accentOf(look.accent, look.custom);
+  const light = look.theme === "claro";
+  return {
+    "--c-tan": light ? accent.light : accent.dark,
+    "--c-on-accent": light ? "0 0% 100%" : "24 30% 8%",
+    "--c-ink": light ? "24 18% 9%" : "36 33% 95%",
+    "--c-surface": light ? "0 0% 100%" : "24 8% 18%",
+    "--c-canvas": light ? "36 25% 98%" : "20 12% 8%",
+  } as CSSProperties;
 }

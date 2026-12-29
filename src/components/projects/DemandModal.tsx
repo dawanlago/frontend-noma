@@ -13,6 +13,7 @@ import {
   HiStar,
 } from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
+import ChangeRequestDialog from "@/components/projects/ChangeRequestDialog";
 import DailyUpdates from "@/components/projects/DailyUpdates";
 import FilesPanel from "@/components/projects/FilesPanel";
 import TaskLabels from "@/components/projects/TaskLabels";
@@ -22,7 +23,7 @@ import DateInput from "@/components/ui/DateInput";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
-import { canRequestChange, defaultChangeTarget, roundsText } from "@/lib/demandFlow";
+import { canRequestChange, extraDeadlines, roundsText } from "@/lib/demandFlow";
 import { useDemandTime } from "@/lib/demandTime";
 import CompletionSpaceSelect from "@/components/tasks/CompletionSpaceSelect";
 import { finishPayload } from "@/components/projects/FinishDialog";
@@ -33,7 +34,7 @@ import { resources } from "@/lib/resources";
 import { tasksApi, type TaskPayload } from "@/lib/tasks";
 import { formatDuration } from "@/lib/time";
 import type { Task, TaskPerson, User } from "@/types";
-import { formatDateTime, todayISO } from "@/utils/format";
+import { formatDateOnly, formatDateTime, todayISO } from "@/utils/format";
 
 export const DEMAND_TITLE_HINT = "Padrão: PX.MÊS - Vídeo N - Cliente";
 
@@ -200,8 +201,8 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
   const [changeOpen, setChangeOpen] = useState(startChange);
-  const [changeText, setChangeText] = useState("");
-  const [changePhase, setChangePhase] = useState("");
+  // Celular: só o essencial aparece; o resto abre em "Mais detalhes".
+  const [details, setDetails] = useState(false);
   const [timeKey, setTimeKey] = useState(0);
   const time = useDemandTime(taskId, timeKey);
   const panel = useRef<HTMLDivElement>(null);
@@ -320,22 +321,6 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
     }
   }
 
-  async function sendChange(event: React.FormEvent) {
-    event.preventDefault();
-    if (!task || !changeText.trim()) return;
-    setSending(true);
-    setNotice("");
-    try {
-      publish(await tasksApi.requestChange(task._id, { text: changeText.trim(), phaseId: changePhase || undefined }));
-      setChangeText("");
-      setChangeOpen(false);
-    } catch (err) {
-      setNotice(apiError(err, "Não foi possível pedir a alteração."));
-    } finally {
-      setSending(false);
-    }
-  }
-
   async function remove() {
     if (!task) return;
     if (!(await confirmDialog({ title: `Excluir a demanda "${task.title}"?`, confirmLabel: "Excluir", danger: true }))) return;
@@ -350,10 +335,12 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
 
   const phases = project?.phases || [];
   const sections = project?.access?.sections || ALL_SECTIONS;
-  const target = defaultChangeTarget(phases);
   const allowChange = Boolean(task && canRequestChange(phases, task.phaseId));
   const late = Boolean(task && !task.done && task.dueDate && task.dueDate < todayISO());
   const comments = [...(task?.comments || [])].reverse();
+  const extra = task ? extraDeadlines(task) : 0;
+  const more = details ? "" : "max-sm:hidden";
+  const filledLinks = LINKS.filter((link) => /^https?:\/\//i.test(task?.[link.key] || ""));
   const history = [...(task?.history || [])].reverse();
 
   // No <body>: fica acima do menu lateral e do cabeçalho (fora do contexto de empilhamento da página).
@@ -409,10 +396,10 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
                     onSave={(title) => (title ? void patch({ title }) : undefined)}
                     className={`!border-transparent !bg-transparent !px-1 !text-xl font-semibold tracking-tight hover:!border-charcoal/[0.1] focus:!border-tan sm:!text-2xl ${task.done ? "text-charcoal/50 line-through" : "text-charcoal"}`}
                   />
-                  {simple ? null : <p className="mt-0.5 px-1 text-[11px] text-charcoal/40">{DEMAND_TITLE_HINT}</p>}
+                  {simple ? null : <p className="mt-0.5 px-1 text-[11px] text-charcoal/40 max-sm:hidden">{DEMAND_TITLE_HINT}</p>}
                 </div>
               </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2 pl-9">
+              <div className="mt-3 flex flex-wrap items-center gap-2 sm:pl-9">
                 <div className="w-48">
                   <Select
                     value={task.phaseId || ""}
@@ -425,9 +412,19 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
                 {late ? <span className="chip bg-burgundy/[0.08] text-burgundy">Atrasada</span> : null}
                 {task.changeRequestOpen ? <span className="chip bg-burgundy/[0.08] text-burgundy">Alteração pedida</span> : null}
                 {task.adjustmentRounds ? <span className="chip bg-charcoal/[0.06] text-charcoal/70">{roundsText(task.adjustmentRounds)}</span> : null}
+                {extra ? (
+                  <span className="chip bg-charcoal/[0.06] text-charcoal/70" title={`Prazo original: ${formatDateOnly(task.deadlines![0].dueDate) || "sem prazo"}`}>
+                    +{extra} {extra === 1 ? "prazo" : "prazos"}
+                  </span>
+                ) : null}
+                {!simple && allowChange ? (
+                  <button type="button" className="btn-secondary ml-auto !px-3 !py-1.5 text-[12.5px] max-sm:hidden" onClick={() => setChangeOpen(true)}>
+                    <HiOutlineArrowPath className="h-4 w-4" /> Pedir alteração
+                  </button>
+                ) : null}
               </div>
               <TaskLabels
-                className="mt-2 pl-9"
+                className="mt-2 sm:pl-9"
                 projectId={projectId}
                 taskId={task._id}
                 labels={task.labelIds}
@@ -438,17 +435,17 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
             {notice ? <p className="mx-4 mt-4 rounded-lg border border-burgundy/20 bg-burgundy/[0.06] px-4 py-3 text-sm text-burgundy sm:mx-6">{notice}</p> : null}
 
             <div className={`grid grid-cols-1 gap-6 p-4 sm:p-6 ${simple ? "" : "lg:grid-cols-[minmax(0,1fr)_280px]"}`}>
-              <div className="min-w-0 space-y-6">
+              <div className="flex min-w-0 flex-col gap-6">
                 {simple ? null : (
                 <>
-                <section aria-label="Dados da demanda" className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
-                  <Field label="Cliente">
+                <section aria-label="Dados da demanda" className="grid grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-4">
+                  <Field label="Cliente" className={`max-sm:col-span-2 ${more}`}>
                     <InlineInput value={task.clientName || ""} placeholder={project.clientName || "Cliente"} ariaLabel="Cliente" onSave={(clientName) => void patch({ clientName })} />
                   </Field>
-                  <Field label="Responsável">
+                  <Field label="Responsável" className="max-sm:order-first">
                     <Select value={task.ownerId} onChange={(ownerId) => ownerId && void patch({ ownerId })} options={people.map((person) => ({ value: person._id, label: person.name }))} />
                   </Field>
-                  <div className="sm:col-span-2">
+                  <div className={`col-span-2 ${more}`}>
                     <p className="mb-1 text-[11.5px] text-charcoal/55">Membros</p>
                       <UserMultiSelect
                         users={people}
@@ -462,27 +459,37 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
                         }}
                       />
                   </div>
-                  <Field label="Tipo de entrega">
+                  <Field label="Tipo de entrega" className={`max-sm:col-span-2 ${more}`}>
                     <InlineInput value={task.deliveryType || ""} placeholder="Reels, institucional, carrossel…" ariaLabel="Tipo de entrega" onSave={(deliveryType) => void patch({ deliveryType })} />
                   </Field>
-                  <Field label="Formato e duração">
+                  <Field label="Formato e duração" className={`max-sm:col-span-2 ${more}`}>
                     <InlineInput value={task.format || ""} placeholder="9:16 · 30s" ariaLabel="Formato e duração" onSave={(format) => void patch({ format })} />
                   </Field>
-                  <Field label="Entrou na ilha de edição">
+                  <Field label="Entrou na ilha de edição" className={`max-sm:col-span-2 ${more}`}>
                     <DateInput className="input-search" value={task.editStartDate || ""} aria-label="Entrou na ilha de edição" onChange={(editStartDate) => void patch({ editStartDate })} />
                   </Field>
-                  <Field label="Prazo de entrega">
+                  <Field label="Prazo de entrega" className="max-sm:order-first">
                     <DateInput className={`input-search ${late ? "!text-burgundy" : ""}`} value={task.dueDate || ""} aria-label="Prazo de entrega" onChange={(dueDate) => void patch({ dueDate })} />
                   </Field>
-                  <Field label="Espaço que recebe a conclusão">
+                  <Field label="Espaço que recebe a conclusão" className={`max-sm:col-span-2 ${more}`}>
                     <CompletionSpaceSelect value={task.completionSpaceOff ? "none" : task.completionSpaceId || ""} hasProject onChange={(completionSpace) => void patch({ completionSpace })} />
                   </Field>
-                  <Field label="Dificuldade (para estimar o tempo)">
+                  <Field label="Dificuldade (para estimar o tempo)" className={`max-sm:col-span-2 ${more}`}>
                     <DifficultyStars value={task.difficulty || 0} onChange={(difficulty) => void patch({ difficulty })} />
                   </Field>
                 </section>
 
-                <section aria-label="Links da demanda">
+                {filledLinks.length && !details ? (
+                  <div className="flex flex-wrap gap-2 sm:hidden">
+                    {filledLinks.map((link) => (
+                      <a key={link.key} href={task[link.key]} target="_blank" rel="noopener noreferrer" className="pill">
+                        <HiOutlineArrowTopRightOnSquare className="h-3.5 w-3.5" /> {link.label}
+                      </a>
+                    ))}
+                  </div>
+                ) : null}
+
+                <section aria-label="Links da demanda" className={more}>
                   <p className="label-caps mb-2">Links</p>
                   <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
                     {LINKS.map((link) => {
@@ -503,7 +510,7 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
                   </div>
                 </section>
 
-                <section aria-label="Campos extras">
+                <section aria-label="Campos extras" className={more}>
                   <p className="label-caps mb-2">Campos extras</p>
                   <ExtraFields fields={task.customFields || []} onSave={(customFields) => void patch({ customFields })} />
                 </section>
@@ -572,14 +579,14 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
                 </section>
 
                 {!simple && sections.includes("atualizacoes") ? (
-                  <section aria-label="Atualização do dia">
+                  <section aria-label="Atualização do dia" className={more}>
                     <p className="label-caps mb-3">Atualização do dia</p>
                     <DailyUpdates projectId={projectId} taskId={task._id} limit={3} />
                   </section>
                 ) : null}
 
                 {history.length || manager ? (
-                  <section aria-label="Registro de atividades">
+                  <section aria-label="Registro de atividades" className={simple ? "" : more}>
                     <p className="label-caps mb-2">{simple ? "Atividade" : "Registro de atividades"}</p>
                     <ul className="space-y-1.5 text-[12.5px] text-charcoal/65">
                       {history.map((entry, index) => (
@@ -594,6 +601,12 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
                   </section>
                 ) : null}
 
+                {simple ? null : (
+                  <button type="button" className="btn-secondary w-full sm:hidden" aria-expanded={details} onClick={() => setDetails(!details)}>
+                    {details ? "Mostrar menos" : "Mais detalhes"}
+                  </button>
+                )}
+
                 {simple ? (
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-charcoal/[0.07] pt-4 text-[12.5px]">
                     <button type="button" className="font-semibold text-tan hover:underline" onClick={() => setShowAll(true)}>
@@ -607,7 +620,7 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
               </div>
 
               {simple ? null : (
-              <aside className="min-w-0 space-y-4">
+              <aside className={`min-w-0 space-y-4 ${more}`}>
                 <section className="card-muted p-4">
                   <p className="label-caps mb-2 flex items-center gap-1.5">
                     <HiOutlineClock className="h-4 w-4" /> Tempo acumulado
@@ -624,45 +637,15 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
                 <section className="card-muted p-4">
                   <p className="label-caps mb-1">Rodadas de ajuste</p>
                   <p className="stat-number">{task.adjustmentRounds || 0}</p>
-                  <p className="mt-1 text-[11.5px] text-charcoal/50">Soma uma a cada “Pedir alteração”.</p>
-                  {allowChange ? (
-                    changeOpen ? (
-                      <form onSubmit={sendChange} className="mt-3 space-y-2">
-                        <textarea
-                          autoFocus
-                          className="input-search min-h-[90px] resize-y"
-                          placeholder="O que precisa mudar?"
-                          aria-label="O que precisa mudar"
-                          value={changeText}
-                          onChange={(event) => setChangeText(event.target.value)}
-                          onKeyDown={(event) => {
-                            if (event.key === "Escape") {
-                              event.stopPropagation();
-                              setChangeOpen(false);
-                            }
-                          }}
-                        />
-                        <Field label="Volta para a etapa">
-                          <Select
-                            value={changePhase || target?._id || ""}
-                            onChange={setChangePhase}
-                            options={phases.map((phase) => ({ value: phase._id, label: phase.name }))}
-                          />
-                        </Field>
-                        <div className="flex justify-end gap-1.5">
-                          <button type="button" className="btn-secondary !px-3 !py-1.5 text-[12.5px]" onClick={() => setChangeOpen(false)}>
-                            Cancelar
-                          </button>
-                          <button type="submit" className="btn-primary !px-3 !py-1.5 text-[12.5px]" disabled={sending || !changeText.trim()}>
-                            {sending ? "Enviando…" : "Enviar pedido"}
-                          </button>
-                        </div>
-                      </form>
-                    ) : (
-                      <button type="button" className="btn-secondary mt-3 w-full !rounded-full" onClick={() => setChangeOpen(true)}>
-                        <HiOutlineArrowPath className="h-4 w-4" /> Pedir alteração
-                      </button>
-                    )
+                  <p className="mt-1 text-[11.5px] text-charcoal/50">Cada “Pedir alteração” soma uma rodada e dá um prazo novo.</p>
+                  {task.deadlines?.length ? (
+                    <ul className="mt-2 space-y-1 text-[12px] text-charcoal/65">
+                      {task.deadlines.map((round, index) => (
+                        <li key={round.requestedAt || index}>
+                          {index + 1}ª: prazo {formatDateOnly(round.dueDate) || "não definido"}, pronta em {formatDateOnly(round.deliveredAt)}
+                        </li>
+                      ))}
+                    </ul>
                   ) : null}
                 </section>
 
@@ -698,6 +681,19 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
               </aside>
               )}
             </div>
+
+            {/* Celular: as ações do dia a dia ficam sempre à mão, sem rolar o cartão. */}
+            <div className="sticky bottom-0 z-10 mt-auto flex gap-2 border-t border-charcoal/[0.08] bg-surface px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:hidden">
+              {allowChange ? (
+                <button type="button" className="btn-secondary flex-1" onClick={() => setChangeOpen(true)}>
+                  <HiOutlineArrowPath className="h-4 w-4" /> Pedir alteração
+                </button>
+              ) : null}
+              <button type="button" className={`${task.done ? "btn-secondary" : "btn-primary"} flex-1`} onClick={() => void toggleDone()}>
+                <HiCheck className="h-4 w-4" /> {task.done ? "Reabrir" : "Concluir"}
+              </button>
+            </div>
+            {changeOpen && allowChange ? <ChangeRequestDialog task={task} phases={phases} onClose={() => setChangeOpen(false)} onSaved={publish} /> : null}
           </>
         )}
       </div>

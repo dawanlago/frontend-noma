@@ -1,3 +1,4 @@
+import { lateLabel } from "@/lib/projects";
 import Link from "next/link";
 import { HiOutlineArchiveBox, HiOutlineArrowUturnLeft, HiOutlinePhoto, HiOutlinePlus } from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
@@ -36,7 +37,7 @@ export default function ProjectGallery({ projects, stageName, onOpen, onCover, o
                   <span className="text-[11px] font-semibold tabular-nums text-charcoal/60">{percent}%</span>
                 </div>
                 <div className="mt-2.5 flex items-center justify-between gap-2 text-[11.5px]">
-                  <span className={project.late ? "font-semibold text-burgundy" : "text-charcoal/55"}>{project.dueDate ? `${project.late ? "Atrasado · " : "Prazo "}${formatDateOnly(project.dueDate)}` : "Sem prazo"}</span>
+                  <span className={project.late ? "font-semibold text-burgundy" : "text-charcoal/55"}>{lateLabel(project) || (project.dueDate ? `Prazo ${formatDateOnly(project.dueDate)}` : "Sem prazo")}</span>
                   <EntityAvatar name={project.ownerName || "?"} image={project.ownerAvatar} size={22} />
                 </div>
               </div>

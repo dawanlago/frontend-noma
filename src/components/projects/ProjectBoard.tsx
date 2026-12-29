@@ -1,3 +1,4 @@
+import { lateLabel } from "@/lib/projects";
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Menu from "@mui/material/Menu";
@@ -216,7 +217,7 @@ function OpenCard({
       <p className={`mt-0.5 text-[11.5px] leading-snug ${project.late ? "font-semibold text-burgundy" : "text-charcoal/55"}`}>
         {project.clientName ? `Cliente: ${project.clientName} · ` : ""}
         {contractLabel(project)}
-        {project.late ? " · atrasado" : ""}
+        {project.late ? ` · ${lateLabel(project).toLowerCase()}` : ""}
         {project.archivedAt ? " · arquivado" : ""}
       </p>
       {project.deliveryType || project.complexity ? (

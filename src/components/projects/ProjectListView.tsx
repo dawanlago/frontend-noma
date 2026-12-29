@@ -1,3 +1,4 @@
+import { lateLabel } from "@/lib/projects";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { HiOutlineCalendarDays } from "react-icons/hi2";
@@ -36,9 +37,9 @@ function ProjectRow({ project, onOpen }: { project: Project; onOpen?: (project: 
         <span className="w-28 shrink-0 max-sm:order-last max-sm:w-full">
           <ProgressBar percent={project.progress.percent} late={project.late} size="sm" />
         </span>
-        <span className={`flex w-28 shrink-0 items-center gap-1 text-xs max-md:hidden ${project.late ? "font-semibold text-burgundy" : "text-charcoal/60"}`} title={project.late ? "Atrasado" : "Prazo do projeto"}>
+        <span className={`flex w-28 shrink-0 items-center gap-1 text-xs max-md:hidden ${project.late ? "font-semibold text-burgundy" : "text-charcoal/60"}`} title={lateLabel(project) || "Prazo do projeto"}>
           <HiOutlineCalendarDays className="h-3.5 w-3.5" />
-          {project.dueDate ? formatDateOnly(project.dueDate) : "Sem prazo"}
+          {project.lateTasks ? `${project.lateTasks} ${project.lateTasks === 1 ? "atrasada" : "atrasadas"}` : project.dueDate ? formatDateOnly(project.dueDate) : "Sem prazo"}
         </span>
         <span className="shrink-0 max-sm:hidden">
           <PeopleAvatars ownerName={project.ownerName} ownerAvatar={project.ownerAvatar} supervisorName={project.supervisorName} supervisorAvatar={project.supervisorAvatar} />

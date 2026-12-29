@@ -16,13 +16,17 @@ interface AppearanceValue {
   /** Modo efetivo (o "automático" já resolvido). */
   mode: "light" | "dark";
   setAppearance: (next: Partial<Appearance>) => void;
+  /** Aparência imposta pela página (portal do cliente), sem mexer na escolha da pessoa. null = volta. */
+  setOverride: (next: Appearance | null) => void;
 }
 
 const AppearanceContext = createContext<AppearanceValue | undefined>(undefined);
 
 /** Tema claro/escuro e cor de destaque: aplica no CSS (variáveis) e no MUI. */
 export function AppearanceProvider({ children, forceLight = false }: { children: ReactNode; forceLight?: boolean }) {
-  const [appearance, setState] = useState<Appearance>(DEFAULT_APPEARANCE);
+  const [own, setState] = useState<Appearance>(DEFAULT_APPEARANCE);
+  const [override, setOverride] = useState<Appearance | null>(null);
+  const appearance = override || own;
   const [systemDark, setSystemDark] = useState(false);
 
   useEffect(() => {
@@ -57,7 +61,7 @@ export function AppearanceProvider({ children, forceLight = false }: { children:
   const accent = accentOf(appearance.accent, appearance.custom);
   const channels = mode === "dark" ? accent.dark : accent.light;
   const theme = useMemo(() => makeNomaTheme(mode, channels), [mode, channels]);
-  const value = useMemo(() => ({ appearance, mode, setAppearance }), [appearance, mode, setAppearance]);
+  const value = useMemo(() => ({ appearance, mode, setAppearance, setOverride }), [appearance, mode, setAppearance]);
 
   return (
     <AppearanceContext.Provider value={value}>

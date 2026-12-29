@@ -40,6 +40,8 @@ export interface DeliveryRow {
   doneDate: string;
   lateDays: number | null;
   changes: number;
+  /** Prazos a mais dados por pedidos de alteração. */
+  extraDeadlines: number;
 }
 
 export interface DeliveryReport {

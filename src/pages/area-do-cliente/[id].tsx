@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useRouter } from "next/router";
-import { HiOutlineArrowTopRightOnSquare, HiOutlineCalendarDays, HiOutlineChatBubbleLeftRight, HiOutlineClipboardDocumentList, HiOutlineCog6Tooth, HiOutlineDocumentText, HiOutlineFilm, HiOutlineHandThumbUp, HiOutlineLink, HiOutlineViewColumns } from "react-icons/hi2";
+import { HiOutlineArrowTopRightOnSquare, HiOutlineCalendarDays, HiOutlineChatBubbleLeftRight, HiOutlineClipboardDocumentList, HiOutlineCog6Tooth, HiOutlineDocumentText, HiOutlineEnvelope, HiOutlineFilm, HiOutlineHandThumbUp, HiOutlineLink, HiOutlineViewColumns } from "react-icons/hi2";
 import BoardSection from "@/components/clientArea/admin/BoardSection";
 import AgreementsSection from "@/components/clientArea/admin/AgreementsSection";
 import DeliveriesSection from "@/components/clientArea/admin/DeliveriesSection";
 import MeetingsSection from "@/components/clientArea/admin/MeetingsSection";
 import MessagesSection from "@/components/clientArea/admin/MessagesSection";
+import NotifyClient, { waitingApproval } from "@/components/clientArea/admin/NotifyClient";
 import OverviewSection from "@/components/clientArea/admin/OverviewSection";
 import RecordingsSection from "@/components/clientArea/admin/RecordingsSection";
 import ScriptsSection from "@/components/clientArea/admin/ScriptsSection";
@@ -22,6 +23,7 @@ export default function ClientAreaManagePage() {
   const id = typeof router.query.id === "string" ? router.query.id : "";
   const { data, error, reload } = useAsyncData(() => (id ? areaAdminApi.get(id) : Promise.resolve(null)), [id]);
   const [section, setSection] = useState<Section>("materiais");
+  const [notifying, setNotifying] = useState(false);
 
   if (error) return <p className="text-sm text-burgundy">{error}</p>;
   if (!data) return <p className="text-sm text-charcoal/55">Carregando…</p>;
@@ -53,6 +55,11 @@ export default function ClientAreaManagePage() {
         actions={
           data.settings.isActive ? (
             <>
+              {waitingApproval(data).length ? (
+                <button type="button" className="btn-secondary" onClick={() => setNotifying(true)}>
+                  <HiOutlineEnvelope className="h-4 w-4" /> Avisar cliente
+                </button>
+              ) : null}
               <a href={url} target="_blank" rel="noopener noreferrer" className="btn-secondary">
                 <HiOutlineArrowTopRightOnSquare className="h-4 w-4" /> Ver portal
               </a>
@@ -63,7 +70,8 @@ export default function ClientAreaManagePage() {
           ) : null
         }
       />
-      <div className="grid gap-5 lg:grid-cols-[190px_minmax(0,1fr)]">
+      {notifying ? <NotifyClient {...props} onClose={() => setNotifying(false)} /> : null}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[190px_minmax(0,1fr)]">
         <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] lg:sticky lg:top-24 lg:flex-col lg:self-start lg:overflow-visible" role="tablist" aria-label="Seções da área">
           {tabs.map((tab) => (
             <button

@@ -69,7 +69,7 @@ export default function PortalDeliveries() {
                 <MediaCard
                   id={item.id}
                   kind={item.kind}
-                  src={item.kind === "imagem" ? item.url : ""}
+                  src={item.kind === "imagem" ? item.url : videoThumb(item.url)}
                   title={item.title}
                   detail={[item.videoTitle, item.createdAt ? `enviado em ${shortDateTime(item.createdAt)}` : ""].filter(Boolean).join(" · ")}
                   tone={approvalTone(item.status)}
@@ -287,6 +287,8 @@ function ApprovalDialog({ item, onClose }: { item: AreaApproval; onClose: () => 
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={item.url} alt={item.title} className="max-h-[60vh] w-full rounded-xl bg-charcoal/[0.04] object-contain" />
           </a>
+        ) : videoSource(item.url).kind !== "link" ? (
+          <VideoPlayer url={item.url} />
         ) : (
           <a href={item.url} target="_blank" rel="noopener noreferrer" className="btn-secondary">
             <HiOutlineArrowTopRightOnSquare className="h-4 w-4" /> Abrir {what}

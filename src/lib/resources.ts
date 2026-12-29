@@ -447,6 +447,12 @@ export const resources = {
       await api.post("/settings/weekly-report/test", { toMe });
     },
   },
+  demandReport: {
+    /** Manda o relatório de demandas para quem está logado. */
+    test: async () => {
+      await api.post("/settings/demand-report/test");
+    },
+  },
   scheduling: {
     links: () => listData<SchedulingLink>("/scheduling/links"),
     createLink: (payload: Partial<SchedulingLink>) => create<SchedulingLink>("/scheduling/links", payload),

@@ -525,6 +525,8 @@ export interface Task extends Owned {
   /** Pedido de alteração aberto (sai ao concluir) e registro de atividades da demanda. */
   changeRequestOpen?: boolean;
   changeRequestAt?: string;
+  /** Rodadas encerradas por pedidos de alteração (o prazo que valia e o novo). */
+  deadlines?: { dueDate: string; deliveredAt: string; requestedAt: string; nextDue: string }[];
   history?: TaskHistoryEntry[];
   /** Atividade ligada ao projeto fora do quadro do projeto (não aparece nas colunas nem no progresso). */
   hiddenFromProjectBoard?: boolean;
@@ -1054,7 +1056,20 @@ export interface WeeklyReportSettings {
   lastSentAt?: string;
 }
 
+export interface DemandReportSettings {
+  enabled: boolean;
+  recipients: string[];
+  frequency: "daily" | "weekly" | "monthly";
+  /** 0 = domingo ... 6 = sábado */
+  weekday: number;
+  /** 1–28 */
+  monthday: number;
+  hour: number;
+  lastSentAt?: string;
+}
+
 export interface AppSettings {
+  demandReport?: DemandReportSettings;
   finance?: LateChargeRules;
   weeklyReport?: WeeklyReportSettings;
   companyName: string;

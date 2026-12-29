@@ -14,6 +14,7 @@ import {
   HiOutlineSun,
 } from "react-icons/hi2";
 import OptionSelect from "@/components/options/OptionSelect";
+import ActivityCalendar from "@/components/tasks/ActivityCalendar";
 import ActivityBoard, { type ActivityBoardHandle } from "@/components/tasks/ActivityBoard";
 import { AvatarStack, TaskIndicators, taskPeople } from "@/components/tasks/TaskBits";
 import TaskCreateModal from "@/components/tasks/TaskCreateModal";
@@ -39,7 +40,7 @@ import { formatDateOnly, todayISO } from "@/utils/format";
 type StatusFilter = "pending" | "overdue" | "today" | "changes" | "done" | "all";
 type GroupKey = "overdue" | "today" | "tomorrow" | "upcoming" | "nodate" | "done";
 
-type View = "list" | "board";
+type View = "list" | "board" | "calendar";
 const VIEW_KEY = "noma.atividades.view";
 
 const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
@@ -246,10 +247,11 @@ export default function TasksPage() {
     };
   }, [setData]);
 
-  // Lista ou quadro: lembra a última escolha neste navegador.
+  // Lista, quadro ou calendário: lembra a última escolha neste navegador.
   useEffect(() => {
     try {
-      if (window.localStorage.getItem(VIEW_KEY) === "board") setView("board");
+      const saved = window.localStorage.getItem(VIEW_KEY);
+      if (saved === "board" || saved === "calendar") setView(saved);
     } catch {
       // Sem acesso ao armazenamento: fica na lista.
     }
@@ -268,6 +270,12 @@ export default function TasksPage() {
   function pickStatus(next: BoardColumn) {
     if (view === "board") {
       boardRef.current?.focusColumn(next);
+      return;
+    }
+    // No calendário, o resumo abre a lista já filtrada.
+    if (view === "calendar") {
+      changeView("list");
+      setStatus(next);
       return;
     }
     setStatus(status === next && next !== "pending" ? "pending" : next);
@@ -355,6 +363,18 @@ export default function TasksPage() {
     }
   }
 
+  /** Calendário: soltar em outro dia muda a data. */
+  async function reschedule(task: Task, dueDate: string) {
+    setNotice("");
+    upsert({ ...task, dueDate });
+    try {
+      upsert(await tasksApi.update(task._id, { dueDate }));
+    } catch (err) {
+      upsert(task);
+      setNotice(apiError(err, "Não foi possível mudar a data."));
+    }
+  }
+
   async function toggle(task: Task) {
     const payload = task.done ? { done: false } : await finishTask(task);
     if (!payload) return;
@@ -430,11 +450,12 @@ export default function TasksPage() {
         search={{ value: query, onChange: setQuery, placeholder: "Buscar atividade, negociação ou projeto" }}
         chips={chips}
       >
-        <div className="seg shrink-0" role="tablist" aria-label="Visualização">
+        <div className="seg shrink-0 max-sm:col-span-2 max-sm:w-full max-sm:[&>button]:flex-1" role="tablist" aria-label="Visualização">
           {(
             [
               { value: "list", label: "Lista" },
               { value: "board", label: "Quadro" },
+              { value: "calendar", label: "Calendário" },
             ] as const
           ).map((option) => (
             <button key={option.value} type="button" role="tab" aria-selected={view === option.value} className="seg-item px-3 py-1 text-[12.5px]" onClick={() => changeView(option.value)}>
@@ -458,7 +479,9 @@ export default function TasksPage() {
 
       {notice || error ? <p className="mb-3 rounded-lg border border-burgundy/20 bg-burgundy/[0.06] px-4 py-3 text-sm text-burgundy">{notice || error}</p> : null}
 
-      {view === "board" ? (
+      {view === "calendar" ? (
+        isLoading ? <div className="skeleton h-[480px] rounded-3xl" /> : <ActivityCalendar tasks={base} today={today} onOpen={(task) => setOpenId(task._id)} onCreate={(dueDate) => setCreating({ dueDate })} onMove={(task, dueDate) => void reschedule(task, dueDate)} />
+      ) : view === "board" ? (
         isLoading ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {[0, 1, 2, 3].map((item) => (

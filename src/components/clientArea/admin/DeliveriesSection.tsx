@@ -4,8 +4,8 @@ import MediaThumb, { type MediaKind } from "@/components/clientArea/MediaThumb";
 import { OverflowMenu } from "@/components/projects/BoardKit";
 import Modal from "@/components/ui/Modal";
 import { confirmDialog } from "@/components/ui/DialogHost";
-import { TONE_CLASS, areaAdminApi, formatTimecode, latestVersions, shortDate, videoSource, videoThumb, type AreaDelivery, type AreaVideo, type Tone } from "@/lib/clientArea";
-import SendForApproval from "./SendForApproval";
+import { TONE_CLASS, areaAdminApi, formatTimecode, latestVersions, shortDate, videoThumb, type AreaDelivery, type AreaVideo, type Tone } from "@/lib/clientArea";
+import SendForApproval, { VideoPreview } from "./SendForApproval";
 import { Field, attempt, type SectionProps } from "./shared";
 
 type Draft = { delivery: AreaDelivery | null; taskId: string; title: string };
@@ -49,6 +49,7 @@ export default function DeliveriesSection({ areaId, detail, reload }: SectionPro
   const [filter, setFilter] = useState<State | "todos">("todos");
   const [search, setSearch] = useState("");
   const [picking, setPicking] = useState(false);
+  const [pickSearch, setPickSearch] = useState("");
   const [sending, setSending] = useState<AreaVideo | null>(null);
 
   const video = (taskId: string | null) => detail.videos.find((item) => item.id === taskId);
@@ -70,7 +71,7 @@ export default function DeliveriesSection({ areaId, detail, reload }: SectionPro
     ...detail.approvals.map((item) => ({
       id: item.id,
       kind: item.kind,
-      src: item.kind === "imagem" ? item.url : "",
+      src: item.kind === "imagem" ? item.url : videoThumb(item.url),
       url: item.url,
       title: item.title,
       detail: item.sentByName ? `Enviado por ${item.sentByName}` : "",
@@ -88,7 +89,7 @@ export default function DeliveriesSection({ areaId, detail, reload }: SectionPro
   items.forEach((item) => (count[item.state] += 1));
   const missingFile = items.filter((item) => item.delivery && item.state === "aprovado" && !item.delivery.hasDownload).length;
   const step = nextStep(count, missingFile);
-  const add = () => (detail.videos.length ? setPicking(true) : setEditing({ delivery: null, taskId: "", title: "" }));
+  const add = () => (detail.videos.length ? (setPickSearch(""), setPicking(true)) : setEditing({ delivery: null, taskId: "", title: "" }));
 
   async function removeApproval(item: Item) {
     if (!(await confirmDialog({ title: `Tirar "${item.title}" da área?`, message: "O cliente deixa de ver este material e a resposta dele some.", confirmLabel: "Tirar", danger: true }))) return;
@@ -201,8 +202,9 @@ export default function DeliveriesSection({ areaId, detail, reload }: SectionPro
 
       {picking ? (
         <Modal open onClose={() => setPicking(false)} title="Novo material" description="De qual vídeo é este material?">
+          <input autoFocus className="input-search mb-2" placeholder="Buscar vídeo" aria-label="Buscar vídeo" value={pickSearch} onChange={(event) => setPickSearch(event.target.value)} />
           <ul className="max-h-[50vh] space-y-1 overflow-y-auto">
-            {detail.videos.map((item) => (
+            {detail.videos.filter((item) => fold(item.title).includes(fold(pickSearch.trim()))).map((item) => (
               <li key={item.id}>
                 <button
                   type="button"
@@ -243,7 +245,6 @@ function DeliveryEditor({ areaId, detail, reload, draft, onClose }: SectionProps
   const [videoUrl, setVideoUrl] = useState(delivery?.videoUrl || "");
   const [downloadUrl, setDownloadUrl] = useState(delivery?.downloadUrl || "");
   const [busy, setBusy] = useState(false);
-  const source = videoUrl.trim() ? videoSource(videoUrl) : null;
 
   const save = async () => {
     setBusy(true);
@@ -307,15 +308,7 @@ function DeliveryEditor({ areaId, detail, reload, draft, onClose }: SectionProps
         <Field label="Link do vídeo (para assistir)">
           <input className="input-search" placeholder="https://youtu.be/… · vimeo · drive · .mp4" value={videoUrl} onChange={(event) => setVideoUrl(event.target.value)} />
         </Field>
-        {source ? (
-          <p className="text-xs text-charcoal/55">
-            {source.kind === "file"
-              ? "Arquivo de vídeo: o cliente comenta no momento exato em que pausou."
-              : source.kind === "embed"
-                ? `${source.provider}: o player aparece na área; o cliente informa o momento (min:seg) do comentário.`
-                : "Link sem player: o cliente abre em outra página e informa o momento."}
-          </p>
-        ) : null}
+        <VideoPreview url={videoUrl} />
         <Field label="Arquivo final para baixar (liberado após aprovação)">
           <input className="input-search" placeholder="https://…" value={downloadUrl} onChange={(event) => setDownloadUrl(event.target.value)} />
         </Field>

@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import Dialog from "@mui/material/Dialog";
-import FinishNoticeFields from "@/components/projects/FinishNoticeFields";
+import FinishNoticeForm, { NO_SPACE } from "@/components/projects/FinishNoticeForm";
 import { HiCheck, HiOutlineCheckCircle } from "react-icons/hi2";
-import Select from "@/components/ui/Select";
 import { alertDialog } from "@/components/ui/DialogHost";
 import { isFinalPhaseName } from "@/lib/demandFlow";
 import { finishApi, noticeDraft, noticeFromDraft, type FinishNotice, type FinishOptions, type NoticeDraft } from "@/lib/finishNotice";
@@ -11,7 +10,7 @@ import { FINISH_STAY, projectsApi } from "@/lib/projects";
 import type { Task } from "@/types";
 
 /*
- * "Para onde vai o cartão?" e "Quem avisar?" ao concluir uma demanda. O quadro pode ter um destino fixo
+ * "Para onde vai o cartão?", "Quem avisar?" e "Avisar no espaço" ao concluir uma demanda. O quadro pode ter um destino fixo
  * (`finishPhaseId`); sem ele, pergunta. Uso, em qualquer tela:
  *   const payload = await finishPayload({ projectId, taskId, phases, phaseId, finish });
  *   if (payload) await tasksApi.update(id, payload); // null = cancelou
@@ -41,6 +40,8 @@ interface FinishRequest {
   phaseId?: string;
   /** Destino fixo do quadro ("" = perguntar). */
   finish?: string;
+  /** Fora do quadro: não oferece "Usar sempre". */
+  loose?: boolean;
 }
 
 const STAY: FinishPayload = { done: true, stay: true };
@@ -48,12 +49,11 @@ const STAY: FinishPayload = { done: true, stay: true };
 let current: { request: FinishRequest; resolve: (value: FinishPayload | null) => void } | null = null;
 let notify: (() => void) | null = null;
 
-/** O que enviar para concluir a demanda: pergunta o destino só quando o quadro não tem um. */
+/** O que enviar para concluir a demanda: pergunta (etapa, quem avisar e espaço) só quando o quadro não tem um padrão. */
 export function finishPayload(request: FinishRequest): Promise<FinishPayload | null> {
   const { phases, phaseId, finish } = request;
-  const here = phases.find((phase) => phase._id === phaseId);
-  // Sem etapas, já na etapa final, ou com o destino do quadro definido: não pergunta.
-  if (!phases.length || (here && isFinalPhaseName(here.name) && !finish) || finish === FINISH_STAY) return Promise.resolve(STAY);
+  // Quadro com padrão definido: não pergunta.
+  if (finish === FINISH_STAY) return Promise.resolve(STAY);
   if (finish && phases.some((phase) => phase._id === finish)) return Promise.resolve(finish === phaseId ? STAY : { done: true, phaseId: finish });
   if (!notify) return Promise.resolve(STAY);
   current?.resolve(null);
@@ -65,8 +65,9 @@ export function finishPayload(request: FinishRequest): Promise<FinishPayload | n
 
 /** O mesmo, para uma atividade de qualquer tela (fora de um quadro, só conclui). */
 export function finishTask(task: Task): Promise<FinishPayload | null> {
-  if (!task.projectId || task.hiddenFromProjectBoard || !task.projectPhases?.length) return Promise.resolve({ done: true });
-  return finishPayload({ projectId: task.projectId, taskId: task._id, phases: task.projectPhases, phaseId: task.phaseId, finish: task.projectFinish });
+  if (!task.projectId) return Promise.resolve({ done: true });
+  const loose = Boolean(task.hiddenFromProjectBoard);
+  return finishPayload({ projectId: task.projectId, taskId: task._id, loose, phases: loose ? [] : task.projectPhases || [], phaseId: task.phaseId, finish: task.projectFinish });
 }
 
 export default function FinishDialogHost() {
@@ -75,13 +76,14 @@ export default function FinishDialogHost() {
   const [always, setAlways] = useState(false);
   const [options, setOptions] = useState<FinishOptions | null>(null);
   const [draft, setDraft] = useState<NoticeDraft | null>(null);
-  const [space, setSpace] = useState("none");
+  const [space, setSpace] = useState(NO_SPACE);
   const [problem, setProblem] = useState("");
 
   useEffect(() => {
     notify = () => {
       const request = current?.request;
-      const final = request?.phases.find((phase) => isFinalPhaseName(phase.name));
+      const here = request?.phases.find((phase) => phase._id === request.phaseId);
+      const final = here && isFinalPhaseName(here.name) ? undefined : request?.phases.find((phase) => isFinalPhaseName(phase.name));
       setChoice(final?._id || FINISH_STAY);
       setAlways(false);
       setOptions(null);
@@ -95,7 +97,7 @@ export default function FinishDialogHost() {
             if (current?.request !== request) return;
             setOptions(data);
             setDraft(noticeDraft(data.notice, data));
-            setSpace(data.space?._id || "none");
+            setSpace(data.space?._id || NO_SPACE);
           })
           .catch(() => undefined);
       }
@@ -126,11 +128,11 @@ export default function FinishDialogHost() {
         return;
       }
       notice = result.notice;
-      extra = { ...(notice ? { finishNotice: notice } : {}), ...(space !== (options.space?._id || "none") ? { completionSpace: space } : {}) };
+      extra = { ...(notice ? { finishNotice: notice } : {}), ...(space !== (options.space?._id || NO_SPACE) ? { completionSpace: space } : {}) };
     }
     if (always) {
       try {
-        await projectsApi.update(request.projectId, { finishPhaseId: choice, ...(options ? { finishNotice: notice } : {}) });
+        await projectsApi.update(request.projectId, { finishPhaseId: choice, ...(options ? { finishNotice: notice, completionSpace: space } : {}) });
       } catch (err) {
         void alertDialog({ title: "O destino padrão não foi salvo", message: apiError(err, "A demanda foi concluída, mas o quadro vai continuar perguntando.") });
       }
@@ -156,10 +158,12 @@ export default function FinishDialogHost() {
           }}
         >
           <h2 className="flex items-center gap-2 text-base font-semibold text-charcoal">
-            <HiOutlineCheckCircle className="h-5 w-5 text-sage" aria-hidden /> Para onde vai o cartão?
+            <HiOutlineCheckCircle className="h-5 w-5 text-sage" aria-hidden /> Concluir demanda
           </h2>
-          <p className="mt-1 text-[13px] text-charcoal/60">Escolha a etapa da demanda concluída.</p>
-          <div role="radiogroup" aria-label="Destino da demanda concluída" className="mt-3 max-h-[30vh] space-y-1 overflow-y-auto [scrollbar-width:thin]">
+          {request.phases.length ? (
+            <>
+          <p className="label-caps mb-1.5 mt-3">Para onde vai o cartão</p>
+          <div role="radiogroup" aria-label="Destino da demanda concluída" className="max-h-[26vh] space-y-1 overflow-y-auto [scrollbar-width:thin]">
             {destinations.map((option) => {
               const checked = choice === option.value;
               return (
@@ -174,31 +178,21 @@ export default function FinishDialogHost() {
               );
             })}
           </div>
+            </>
+          ) : null}
           {options && draft ? (
-            <div className="mt-4 space-y-3 border-t border-charcoal/[0.08] pt-4">
-              <div>
-                <p className="label-caps mb-1.5">Quem avisar</p>
-                <FinishNoticeFields
-                  draft={draft}
-                  options={options}
-                  onChange={(next) => {
-                    setDraft(next);
-                    setProblem("");
-                  }}
-                />
-              </div>
-              <div>
-                <p className="label-caps mb-1.5">Publicar no espaço</p>
-                <Select
-                  value={space}
-                  onChange={setSpace}
-                  options={[
-                    ...options.spaces.map((item) => ({ value: item._id, label: item.name })),
-                    ...(options.space && !options.spaces.some((item) => item._id === options.space!._id) ? [{ value: options.space._id, label: options.space.name }] : []),
-                    { value: "none", label: "Não publicar" },
-                  ]}
-                />
-              </div>
+            <div className={request.phases.length ? "mt-4 border-t border-charcoal/[0.08] pt-4" : "mt-4"}>
+              <FinishNoticeForm
+                draft={draft}
+                space={space}
+                options={options}
+                onDraft={(next) => {
+                  setDraft(next);
+                  setProblem("");
+                }}
+                onSpace={setSpace}
+                onPresets={(presets) => setOptions({ ...options, presets })}
+              />
             </div>
           ) : null}
           {problem ? (
@@ -206,10 +200,12 @@ export default function FinishDialogHost() {
               {problem}
             </p>
           ) : null}
-          <label className="mt-3 flex cursor-pointer items-center gap-2 text-[13px] text-charcoal/75">
+          {request.loose ? null : (
+          <label className="mt-4 flex cursor-pointer items-center gap-2 text-[13px] text-charcoal/75">
             <input type="checkbox" className="h-4 w-4 accent-[hsl(var(--c-tan))]" checked={always} onChange={(event) => setAlways(event.target.checked)} />
-            Usar sempre neste quadro (etapa e quem avisar), sem perguntar
+            Usar sempre neste quadro (etapa, quem avisar e espaço), sem perguntar
           </label>
+          )}
           <div className="mt-5 flex justify-end gap-2">
             <button type="button" className="btn-secondary" onClick={() => close(null)}>
               Cancelar

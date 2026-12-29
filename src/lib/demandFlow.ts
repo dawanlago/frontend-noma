@@ -53,3 +53,25 @@ export function roundsText(rounds?: number) {
   if (!rounds) return "";
   return `${rounds} rodada${rounds === 1 ? "" : "s"} de ajuste`;
 }
+
+/** Soma dias úteis (segunda a sexta) a uma data AAAA-MM-DD. */
+export function addBusinessDays(date: string, days: number) {
+  const value = new Date(`${date}T00:00:00Z`);
+  for (let left = days; left > 0; ) {
+    value.setUTCDate(value.getUTCDate() + 1);
+    if (value.getUTCDay() % 6 !== 0) left -= 1;
+  }
+  return value.toISOString().slice(0, 10);
+}
+
+/** Prazo sugerido para uma alteração: 2 dias úteis, sem encurtar o que já está combinado ("" = demanda sem prazo). */
+export function suggestedDeadline(current: string, today: string) {
+  if (!current) return "";
+  const next = addBusinessDays(today, 2);
+  return current > next ? current : next;
+}
+
+/** Prazos a mais dados por pedidos de alteração. */
+export function extraDeadlines(task: { deadlines?: { dueDate: string; nextDue: string }[] }) {
+  return (task.deadlines || []).filter((round) => round.nextDue && round.nextDue !== round.dueDate).length;
+}

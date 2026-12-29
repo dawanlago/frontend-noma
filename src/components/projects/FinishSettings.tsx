@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import FinishNoticeFields from "@/components/projects/FinishNoticeFields";
+import FinishNoticeForm, { NO_SPACE } from "@/components/projects/FinishNoticeForm";
 import Modal from "@/components/ui/Modal";
 import Select from "@/components/ui/Select";
 import { apiError } from "@/lib/errors";
@@ -24,6 +24,7 @@ export default function FinishSettings({
   const [phase, setPhase] = useState(ASK);
   const [options, setOptions] = useState<FinishOptions | null>(null);
   const [draft, setDraft] = useState<NoticeDraft | null>(null);
+  const [space, setSpace] = useState(NO_SPACE);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -40,6 +41,7 @@ export default function FinishSettings({
         if (!alive) return;
         setOptions(data);
         setDraft(noticeDraft(data.notice, data));
+        setSpace(data.space?._id || NO_SPACE);
       })
       .catch((err) => alive && setError(apiError(err, "Não foi possível carregar os avisos.")));
     return () => {
@@ -58,7 +60,7 @@ export default function FinishSettings({
     setSaving(true);
     setError("");
     try {
-      await onSave({ finishPhaseId: phase === ASK ? "" : phase, ...(result ? { finishNotice: result.notice } : {}) });
+      await onSave({ finishPhaseId: phase === ASK ? "" : phase, ...(result ? { finishNotice: result.notice, ...(space !== (options?.space?._id || NO_SPACE) ? { completionSpace: space } : {}) } : {}) });
       onClose();
     } catch (err) {
       setError(apiError(err, "Não foi possível salvar."));
@@ -71,7 +73,7 @@ export default function FinishSettings({
     <Modal
       open={open}
       title="Ao concluir uma demanda"
-      description="Para qual etapa vai o cartão e quem fica sabendo. Vale também para o que for concluído pelas Atividades."
+      description="Para qual etapa vai o cartão, quem fica sabendo e em qual espaço aparece. Vale também para o que for concluído pelas Atividades."
       onClose={onClose}
       footer={
         <>
@@ -94,8 +96,7 @@ export default function FinishSettings({
           />
         </div>
         <div>
-          <p className="label-caps mb-1.5">Quem avisar</p>
-          {options && draft ? <FinishNoticeFields draft={draft} options={options} onChange={setDraft} /> : error ? null : <div className="skeleton h-12" />}
+          {options && draft ? <FinishNoticeForm draft={draft} space={space} options={options} onDraft={setDraft} onSpace={setSpace} onPresets={(presets) => setOptions({ ...options, presets })} /> : error ? null : <div className="skeleton h-12" />}
         </div>
         {error ? (
           <p className="text-[12.5px] text-burgundy" role="alert">

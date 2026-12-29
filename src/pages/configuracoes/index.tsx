@@ -98,8 +98,8 @@ const settingsLinks = [
   },
   {
     href: "/configuracoes/relatorio",
-    title: "Relatório semanal",
-    description: "E-mail automático com negociações criadas, em andamento, vendas e valor vendido na semana.",
+    title: "Relatórios por e-mail",
+    description: "Envio automático do relatório de demandas e do relatório de vendas: dia, horário e quem recebe.",
     icon: HiOutlineChartBar,
   },
   {

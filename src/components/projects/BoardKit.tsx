@@ -427,14 +427,88 @@ export const BoardScroller = forwardRef<HTMLDivElement, { children: ReactNode; s
   ref,
 ) {
   const dragging = useDragValue(store, (state) => Boolean(state.dragId));
-  return (
-    <div
-      ref={ref}
-      data-board-scroll
-      style={{ height }}
-      className={`board-scroll -mx-3 flex items-start gap-3 overflow-x-auto overflow-y-hidden px-3 sm:mx-0 sm:px-0 ${dragging ? "" : "snap-x snap-mandatory sm:snap-none"} ${className}`}
+  const inner = useRef<HTMLDivElement | null>(null);
+  const [more, setMore] = useState({ left: false, right: false });
+
+  const setRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      inner.current = node;
+      if (typeof ref === "function") ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref],
+  );
+
+  // Setas nas laterais só quando há colunas escondidas daquele lado.
+  useEffect(() => {
+    const el = inner.current;
+    if (!el) return;
+    const measure = () => {
+      const next = { left: el.scrollLeft > 8, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 8 };
+      setMore((current) => (current.left === next.left && current.right === next.right ? current : next));
+    };
+    measure();
+    el.addEventListener("scroll", measure, { passive: true });
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    [...el.children].forEach((child) => observer.observe(child));
+    return () => {
+      el.removeEventListener("scroll", measure);
+      observer.disconnect();
+    };
+  }, [children]);
+
+  /** Arrastar o fundo do quadro com o mouse anda para os lados. */
+  function pan(event: React.PointerEvent<HTMLDivElement>) {
+    const el = inner.current;
+    if (!el || event.pointerType !== "mouse" || event.button !== 0) return;
+    if ((event.target as HTMLElement).closest(`[data-drag-id], [role='button'], ${NO_DRAG}`)) return;
+    // Clique na própria barra de rolagem continua sendo dela.
+    if (event.clientY > el.getBoundingClientRect().top + el.clientHeight || el.scrollWidth <= el.clientWidth) return;
+    const from = { x: event.clientX, left: el.scrollLeft };
+    const move = (next: PointerEvent) => {
+      if (Math.abs(next.clientX - from.x) > 3) {
+        document.body.style.userSelect = "none";
+        document.body.style.cursor = "grabbing";
+      }
+      el.scrollLeft = from.left - (next.clientX - from.x);
+    };
+    const end = () => {
+      document.body.style.removeProperty("user-select");
+      document.body.style.removeProperty("cursor");
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  }
+
+  const arrow = (side: "left" | "right") => (
+    <button
+      type="button"
+      aria-label={side === "left" ? "Ver colunas anteriores" : "Ver próximas colunas"}
+      className={`absolute top-1/2 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-charcoal/[0.12] bg-surface text-charcoal shadow-lift transition hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-tan sm:flex ${side === "left" ? "left-1" : "right-1"}`}
+      onClick={() => inner.current?.scrollBy({ left: (side === "left" ? -1 : 1) * Math.max(292, inner.current.clientWidth - 292), behavior: "smooth" })}
     >
-      {children}
+      {side === "left" ? <HiOutlineChevronLeft className="h-5 w-5" /> : <HiOutlineChevronRight className="h-5 w-5" />}
+    </button>
+  );
+
+  return (
+    <div className="relative min-w-0">
+      <div
+        ref={setRef}
+        data-board-scroll
+        style={{ height }}
+        onPointerDown={pan}
+        className={`board-scroll -mx-3 flex items-start gap-3 overflow-x-auto overflow-y-hidden overscroll-x-contain px-3 sm:mx-0 sm:px-0 ${dragging ? "" : "snap-x snap-mandatory sm:snap-none"} ${className}`}
+      >
+        {children}
+      </div>
+      {more.left && !dragging ? arrow("left") : null}
+      {more.right && !dragging ? arrow("right") : null}
     </div>
   );
 });
@@ -533,7 +607,7 @@ export function BoardColumn({
         </div>
         {subheader}
       </header>
-      <div data-col-scroll className="flex min-h-[48px] flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-2 pb-2 [scrollbar-width:thin]">
+      <div data-col-scroll className="flex min-h-[48px] flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2 [scrollbar-width:thin]">
         {children}
       </div>
       {footer ? <div className="shrink-0 px-2 pb-2">{footer}</div> : null}

@@ -1,3 +1,4 @@
+import { lateLabel } from "@/lib/projects";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
@@ -977,7 +978,7 @@ export default function ProjectDetailPage() {
             <span className="text-[11.5px] font-semibold tabular-nums text-charcoal/70">{progress}%</span>
           </div>
           {project.archivedAt ? <span className="chip shrink-0 bg-charcoal/[0.08] text-charcoal/70">Arquivado</span> : null}
-          {project.late ? <span className="shrink-0 text-[11.5px] font-semibold text-burgundy max-sm:hidden">Atrasado</span> : null}
+          {project.late ? <span className="shrink-0 text-[11.5px] font-semibold text-burgundy max-sm:hidden">{lateLabel(project)}</span> : null}
         </div>
         <label className="relative w-[132px] shrink-0 transition-[width] focus-within:w-[200px] max-sm:w-full 2xl:w-[190px]">
           <span className="sr-only">Buscar demanda neste quadro</span>
@@ -1349,7 +1350,7 @@ export default function ProjectDetailPage() {
             </div>
             <div>
               <dt className="label-caps mb-1">Prazo</dt>
-              <dd className={project.late ? "font-semibold text-burgundy" : ""}>{formatDateOnly(project.dueDate || project.endDate) || "—"}</dd>
+              <dd className={project.late && !project.lateTasks ? "font-semibold text-burgundy" : ""}>{formatDateOnly(project.dueDate || project.endDate) || "—"}</dd>
             </div>
           </div>
           {stageName ? (

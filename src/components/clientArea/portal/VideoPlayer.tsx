@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { formatTimecode, videoSource } from "@/lib/clientArea";
 
 export interface PlayerHandle {
@@ -20,6 +20,8 @@ const VideoPlayer = forwardRef<PlayerHandle, Props>(function VideoPlayer({ url, 
   const video = useRef<HTMLVideoElement>(null);
   const [duration, setDuration] = useState(0);
   const [time, setTime] = useState(0);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [url]);
 
   useImperativeHandle(
     ref,
@@ -35,11 +37,11 @@ const VideoPlayer = forwardRef<PlayerHandle, Props>(function VideoPlayer({ url, 
     [source.kind],
   );
 
-  if (source.kind === "link") {
+  if (source.kind === "link" || failed) {
     return (
       <div className="card-muted flex flex-wrap items-center justify-between gap-3 px-4 py-4">
-        <p className="text-sm text-charcoal/70">O vídeo abre em outra página.</p>
-        <a href={source.src} target="_blank" rel="noopener noreferrer" className="btn-primary">
+        <p className="text-sm text-charcoal/70">{failed ? "Este navegador não conseguiu tocar o arquivo." : "O vídeo abre em outra página."}</p>
+        <a href={url} target="_blank" rel="noopener noreferrer" className="btn-primary">
           Abrir vídeo
         </a>
       </div>
@@ -57,7 +59,8 @@ const VideoPlayer = forwardRef<PlayerHandle, Props>(function VideoPlayer({ url, 
             controls
             playsInline
             preload="metadata"
-            className="aspect-video w-full bg-charcoal/[0.08]"
+            className="aspect-video max-h-[70vh] w-full bg-black object-contain"
+            onError={() => setFailed(true)}
             onLoadedMetadata={(event) => setDuration(event.currentTarget.duration || 0)}
             onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
           />
@@ -72,7 +75,7 @@ const VideoPlayer = forwardRef<PlayerHandle, Props>(function VideoPlayer({ url, 
           />
         )}
       </div>
-      {source.kind === "file" && duration > 0 ? (
+      {source.kind === "file" && duration > 0 && markers.length ? (
         <div className="relative mt-3 h-6" aria-label="Linha do tempo">
           <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-charcoal/[0.1]" />
           <div className="absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-tan/50" style={{ width: `${Math.min(100, (time / duration) * 100)}%` }} />

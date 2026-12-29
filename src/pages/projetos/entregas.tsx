@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
-import { HiOutlineArrowDownTray } from "react-icons/hi2";
+import { HiOutlineArrowDownTray, HiOutlineEnvelope } from "react-icons/hi2";
 import HubCard, { Segmented } from "@/components/hub/HubCard";
 import ProjectsNav from "@/components/projects/ProjectsNav";
 import DateInput from "@/components/ui/DateInput";
@@ -164,8 +164,8 @@ const ROW_FILTERS: { value: RowFilter; label: string }[] = [
 function downloadCsv(rows: DeliveryRow[], period: { from: string; to: string }) {
   // Aspas dobradas e apóstrofo antes de =, +, - e @: a planilha não executa como fórmula.
   const cell = (value: string | number | null) => `"${String(value ?? "").replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`;
-  const head = ["Demanda", "Cliente", "Projeto", "Responsável", "Tipo", "Prazo", "Entrega", "Dias de atraso", "Alterações"];
-  const lines = rows.map((row) => [row.title, row.client, row.project, row.owner, row.type, row.dueDate, row.doneDate, row.lateDays, row.changes].map(cell).join(";"));
+  const head = ["Demanda", "Cliente", "Projeto", "Responsável", "Tipo", "Prazo", "Entrega", "Dias de atraso", "Alterações", "Prazos a mais"];
+  const lines = rows.map((row) => [row.title, row.client, row.project, row.owner, row.type, row.dueDate, row.doneDate, row.lateDays, row.changes, row.extraDeadlines].map(cell).join(";"));
   const url = URL.createObjectURL(new Blob(["\ufeff", [head.map(cell).join(";"), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
@@ -212,7 +212,7 @@ function RowsTable({ report }: { report: DeliveryReport }) {
                     <span className="block truncate text-[11.5px] text-charcoal/50">{row.project}</span>
                   </td>
                   <td className="py-2.5 pr-3 text-charcoal/75">{row.owner}</td>
-                  <td className="py-2.5 pr-3 tabular-nums text-charcoal/75">{row.dueDate ? formatDateOnly(row.dueDate) : "Sem prazo"}</td>
+                  <td className="py-2.5 pr-3 tabular-nums text-charcoal/75">{row.dueDate ? formatDateOnly(row.dueDate) : "Sem prazo"}{row.extraDeadlines ? <span className="block text-[11.5px] text-charcoal/50">+{plural(row.extraDeadlines, "prazo", "prazos")} por alteração</span> : null}</td>
                   <td className="py-2.5 pr-3 tabular-nums text-charcoal/75">{formatDateOnly(row.doneDate)}</td>
                   <td className={`py-2.5 pr-3 tabular-nums ${row.lateDays ? "font-semibold text-burgundy" : "text-charcoal/55"}`}>{row.lateDays === null ? "—" : row.lateDays ? plural(row.lateDays, "dia", "dias") : "No prazo"}</td>
                   <td className="py-2.5 tabular-nums text-charcoal/75">{row.changes || "—"}</td>
@@ -235,7 +235,7 @@ function RowsTable({ report }: { report: DeliveryReport }) {
 
 /** Dashboard de entregas: total, taxa de atraso, dias além do prazo e alterações, geral ou por cliente/projeto. */
 export default function DeliveriesDashboardPage() {
-  const { seesAll, isLoading: authLoading } = useAuth();
+  const { seesAll, isAdmin, isLoading: authLoading } = useAuth();
   const allowed = seesAll("projetos");
   const today = localDay();
   const [preset, setPreset] = useState<Preset>("6m");
@@ -287,6 +287,11 @@ export default function DeliveriesDashboardPage() {
               <button type="button" className="text-[13px] font-semibold text-tan hover:underline" onClick={() => { setClient(ALL); setProjectId(ALL); }}>
                 Ver geral
               </button>
+            ) : null}
+            {isAdmin ? (
+              <Link href="/configuracoes/relatorio#demandas" className="ml-auto inline-flex items-center gap-1.5 text-[13px] font-semibold text-charcoal/65 hover:text-charcoal">
+                <HiOutlineEnvelope className="h-4 w-4" /> Receber por e-mail
+              </Link>
             ) : null}
           </div>
           {!validRange ? <p className="mb-4 text-sm text-burgundy">A data final precisa ser depois da inicial.</p> : null}

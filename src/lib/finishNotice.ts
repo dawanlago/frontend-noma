@@ -16,6 +16,15 @@ export interface CompletionSpaceOption {
   name: string;
 }
 
+/** Predefinição de aviso, compartilhada com a equipe ("space": "" = o do projeto, "none" = não avisar). */
+export interface NoticePreset {
+  _id: string;
+  name: string;
+  notice: FinishNotice;
+  space: string;
+  createdBy: string;
+}
+
 export interface FinishOptions {
   people: { _id: string; name: string; avatarUrl: string; whatsapp: boolean }[];
   /** Quem recebe quando ninguém escolhe. */
@@ -26,10 +35,23 @@ export interface FinishOptions {
   space: CompletionSpaceOption | null;
   /** Padrão guardado no quadro. */
   notice: FinishNotice | null;
+  presets: NoticePreset[];
+  /** Administração: apaga predefinições de qualquer pessoa. */
+  canManagePresets: boolean;
+}
+
+/** Espaços para escolher (inclui o do quadro, mesmo sem participar dele). */
+export function spaceChoices(options: Pick<FinishOptions, "spaces" | "space">): CompletionSpaceOption[] {
+  const { space, spaces } = options;
+  return space && !spaces.some((item) => item._id === space._id) ? [...spaces, space] : spaces;
 }
 
 export const finishApi = {
   options: async (params: { taskId?: string; projectId?: string }) => (await api.get<{ data: FinishOptions }>("/finish-options", { params })).data.data,
+  savePreset: async (payload: { name: string; notice: FinishNotice; space: string }) => (await api.post<{ data: NoticePreset }>("/finish-presets", payload)).data.data,
+  removePreset: async (id: string) => {
+    await api.delete(`/finish-presets/${id}`);
+  },
   spaces: async () => (await api.get<{ data: CompletionSpaceOption[] }>("/completion-spaces")).data.data,
 };
 

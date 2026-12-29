@@ -1,8 +1,9 @@
-import { useMemo, useState, type DragEvent } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import { HiOutlineAdjustmentsHorizontal, HiOutlineCheck, HiOutlineCheckCircle, HiOutlinePaperAirplane, HiOutlinePencilSquare, HiOutlineTrash } from "react-icons/hi2";
+import { BoardColumn, BoardScroller, DropList, EmptyColumn, boardCardClass, columnMax, useBoardDrag, useFillHeight } from "@/components/projects/BoardKit";
 import Modal from "@/components/ui/Modal";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import {
@@ -20,8 +21,6 @@ import {
 import SendForApproval from "./SendForApproval";
 import StagesModal from "./StagesModal";
 import { CheckList, attempt, type SectionProps } from "./shared";
-
-const DRAG_TYPE = "text/area-video-id";
 
 function MoveMenu({ stages, current, onMove }: { stages: AreaStage[]; current: string; onMove: (stageId: string) => void }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -73,8 +72,7 @@ function MoveMenu({ stages, current, onMove }: { stages: AreaStage[]; current: s
  */
 export default function BoardSection({ areaId, detail, reload }: SectionProps) {
   const { stages, videos } = detail;
-  const [draggingId, setDraggingId] = useState("");
-  const [overStage, setOverStage] = useState("");
+  const board = useRef<HTMLDivElement>(null);
   // Etapa escolhida enquanto o servidor confirma (cartão já aparece na coluna nova).
   const [pending, setPending] = useState<Record<string, string>>({});
   const [openId, setOpenId] = useState("");
@@ -106,14 +104,15 @@ export default function BoardSection({ areaId, detail, reload }: SectionProps) {
     });
   };
 
-  const drop = (event: DragEvent<HTMLElement>, stageId: string) => {
-    event.preventDefault();
-    const id = event.dataTransfer.getData(DRAG_TYPE) || draggingId;
-    setDraggingId("");
-    setOverStage("");
-    const video = videos.find((item) => item.id === id);
-    if (video) void move(video, stageId);
-  };
+  const { store, cardProps } = useBoardDrag({
+    rootRef: board,
+    canDrop: (_id, from, to) => from !== to,
+    onDrop: ({ id, to }) => {
+      const video = videos.find((item) => item.id === id);
+      if (video) void move(video, to);
+    },
+  });
+  const height = useFillHeight(board, [videos.length > 0], { min: 380 });
 
   const used = detail.options.usedProjects;
 
@@ -142,59 +141,36 @@ export default function BoardSection({ areaId, detail, reload }: SectionProps) {
       </div>
 
       {videos.length ? (
-        <div className="-mx-3 flex snap-x snap-mandatory gap-3 overflow-x-auto px-3 pb-2 [scrollbar-width:thin] sm:mx-0 sm:snap-none sm:px-0" style={{ height: "min(72vh, 760px)" }}>
-          {columns.map(({ stage, items, last }) => {
-            const isOver = overStage === stage.id && Boolean(draggingId);
-            return (
-              <section
-                key={stage.id}
-                aria-label={stage.name}
-                onDragOver={(event) => {
-                  if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
-                  event.preventDefault();
-                  if (overStage !== stage.id) setOverStage(stage.id);
-                }}
-                onDragLeave={(event) => {
-                  if (!event.currentTarget.contains(event.relatedTarget as Node)) setOverStage((current) => (current === stage.id ? "" : current));
-                }}
-                onDrop={(event) => drop(event, stage.id)}
-                className={`flex w-[85vw] shrink-0 snap-start flex-col rounded-2xl border bg-charcoal/[0.03] transition sm:w-[272px] ${
-                  isOver ? "border-gold/60 bg-charcoal/[0.06]" : "border-charcoal/[0.08]"
-                }`}
-              >
-                <header className="flex shrink-0 items-center justify-between gap-2 px-3 pb-2 pt-3">
-                  <h3 className="flex min-w-0 items-center gap-1.5 truncate text-[13px] font-semibold text-charcoal">
-                    <span className="truncate">{stage.name}</span>
-                    {stage.clientTurn ? <span className="chip shrink-0 bg-tan/15 !py-0 text-[10px] text-tan">cliente</span> : null}
-                  </h3>
-                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-charcoal/[0.08] px-1.5 text-[11px] font-semibold tabular-nums text-charcoal/70">{items.length}</span>
-                </header>
-                <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-2 pb-2 [scrollbar-width:thin]">
-                  {items.map((video) => (
+        <BoardScroller ref={board} store={store} height={height}>
+          {columns.map(({ stage, items, last }) => (
+            <BoardColumn
+              key={stage.id}
+              id={stage.id}
+              label={stage.name}
+              title={
+                <span className="flex items-center gap-1.5">
+                  <span className="truncate">{stage.name}</span>
+                  {stage.clientTurn ? <span className="chip shrink-0 bg-tan/15 !py-0 text-[10px] text-tan">cliente</span> : null}
+                </span>
+              }
+              count={items.length}
+              maxHeight={columnMax(height)}
+              store={store}
+            >
+              <DropList
+                items={items}
+                colId={stage.id}
+                store={store}
+                getId={(video) => video.id}
+                empty={<EmptyColumn />}
+                render={(video) => (
                     <article
                       key={video.id}
-                      draggable
                       tabIndex={0}
                       aria-label={video.title}
-                      onDragStart={(event) => {
-                        event.dataTransfer.setData(DRAG_TYPE, video.id);
-                        event.dataTransfer.effectAllowed = "move";
-                        setDraggingId(video.id);
-                      }}
-                      onDragEnd={() => {
-                        setDraggingId("");
-                        setOverStage("");
-                      }}
+                      {...cardProps(video.id, stage.id)}
                       onClick={() => setOpenId(video.id)}
-                      onKeyDown={(event) => {
-                        if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
-                          event.preventDefault();
-                          setOpenId(video.id);
-                        }
-                      }}
-                      className={`card-muted shrink-0 cursor-pointer border border-transparent p-3 transition hover:border-charcoal/[0.12] focus:outline-none focus-visible:ring-2 focus-visible:ring-tan/40 ${
-                        draggingId === video.id ? "opacity-40" : ""
-                      } ${pending[video.id] ? "opacity-70" : ""}`}
+                      className={boardCardClass({ extra: pending[video.id] ? "opacity-70" : "" })}
                     >
                       <p className="flex items-start gap-1.5 break-words text-[13.5px] font-semibold leading-snug text-charcoal">
                         {last ? <HiOutlineCheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-sage" aria-hidden /> : null}
@@ -221,15 +197,11 @@ export default function BoardSection({ areaId, detail, reload }: SectionProps) {
                         <MoveMenu stages={stages} current={stageOf(video)} onMove={(stageId) => void move(video, stageId)} />
                       </div>
                     </article>
-                  ))}
-                  {!items.length ? (
-                    <p className="rounded-xl border border-dashed border-charcoal/[0.12] px-3 py-5 text-center text-[12px] text-charcoal/45">Arraste um cartão para cá</p>
-                  ) : null}
-                </div>
-              </section>
-            );
-          })}
-        </div>
+                )}
+              />
+            </BoardColumn>
+          ))}
+        </BoardScroller>
       ) : (
         <p className="card-muted px-4 py-6 text-center text-sm text-charcoal/60">
           Nenhum vídeo ainda. Os cartões são as demandas dos projetos ligados: escolha os projetos acima ou crie demandas no projeto.
