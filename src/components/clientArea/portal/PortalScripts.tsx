@@ -82,7 +82,7 @@ function ScriptDialog({ script, onClose }: { script: AreaScript | null; onClose:
   const approve = async () => {
     const ok = await confirmDialog({
       title: "Aprovar este roteiro?",
-      message: "O vídeo segue para a etapa de Gravação e a Noma é avisada.",
+      message: "O roteiro fica fechado para alterações e a Noma é avisada para seguir com o vídeo.",
       confirmLabel: "Aprovar roteiro",
     });
     if (!ok) return;
@@ -149,6 +149,16 @@ function ScriptDialog({ script, onClose }: { script: AreaScript | null; onClose:
                 {scene.audio ? (
                   <div className="mt-2 border-l-2 border-tan/50 pl-3">
                     <Paragraphs text={scene.audio} className="italic" />
+                  </div>
+                ) : null}
+                {scene.images?.length ? (
+                  <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
+                    {scene.images.map((image) => (
+                      <a key={image.id} href={image.url} target="_blank" rel="noopener noreferrer" title={image.caption || "Abrir referência"}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={image.url} alt={image.caption || `Referência da cena ${index + 1}`} loading="lazy" className="aspect-[16/10] w-full rounded-lg object-cover" />
+                      </a>
+                    ))}
                   </div>
                 ) : null}
               </div>

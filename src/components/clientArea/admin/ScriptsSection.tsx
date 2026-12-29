@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { HiOutlinePlus, HiOutlineTrash } from "react-icons/hi2";
+import EntityPicker from "@/components/base/EntityPicker";
 import Modal from "@/components/ui/Modal";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import { CHANGE_PARTS, SCRIPT_STATUS_LABELS, TONE_CLASS, areaAdminApi, scriptTone, shortDateTime, type AreaScript, type ScriptStatus } from "@/lib/clientArea";
@@ -113,15 +114,7 @@ function ScriptEditor({ areaId, detail, reload, script, onClose }: SectionProps 
           </select>
         </Field>
         <Field label="Roteiro da base (ferramenta Roteiros)">
-          <select className="input-search" value={scriptId} onChange={(event) => setScriptId(event.target.value)}>
-            <option value="">Nenhum (usar as partes abaixo)</option>
-            {detail.options.scripts.map((doc) => (
-              <option key={doc.id} value={doc.id}>
-                {doc.title}
-                {doc.linked ? " · deste cliente" : ""}
-              </option>
-            ))}
-          </select>
+          <EntityPicker items={detail.options.scripts.map((doc) => ({ id: doc.id, label: doc.title, sublabel: doc.linked ? "deste cliente" : "" }))} value={scriptId} onChange={setScriptId} placeholder="Buscar em Roteiros (vazio = usar as partes abaixo)" square />
         </Field>
         {scriptId ? (
           <p className="text-xs text-charcoal/55">

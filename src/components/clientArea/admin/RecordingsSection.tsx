@@ -159,6 +159,7 @@ function RecordingEditor({ areaId, detail, reload, recording, onClose }: Section
             empty="Nenhum roteiro na área."
           />
         </div>
+        <p className="text-xs text-charcoal/55">O cliente só confirma a presença depois de aprovar os roteiros do dia. Se a gravação não tem roteiro, mude o status para Confirmada por aqui.</p>
         {recording ? (
           <Field label="Resposta ao cliente (aparece no cartão da gravação)">
             <textarea className="input-search min-h-[60px]" value={teamReply} onChange={(event) => setTeamReply(event.target.value)} />

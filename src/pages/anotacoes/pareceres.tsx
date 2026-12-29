@@ -166,7 +166,7 @@ export default function PareceresHistoryPage() {
       </Head>
 
       <Link href="/anotacoes" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-tan hover:underline">
-        <HiOutlineArrowLeft className="h-4 w-4" /> Voltar às anotações
+        <HiOutlineArrowLeft className="h-4 w-4" /> Voltar aos Espaços
       </Link>
       <header className="mb-5 mt-3 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">

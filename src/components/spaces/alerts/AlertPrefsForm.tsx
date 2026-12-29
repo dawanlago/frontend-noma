@@ -8,6 +8,8 @@ import { CHANNEL_OPTIONS, EVENT_ROWS, FREQUENCY_OPTIONS, LEVEL_OPTIONS, type Ale
  */
 
 interface Props {
+  /** Um aviso personalizado usa WhatsApp: pede o número mesmo sem o canal marcado acima. */
+  needsPhone?: boolean;
   prefs: SpaceAlertPrefs;
   channels: { email: boolean; whatsapp: boolean };
   onChange: (patch: Partial<SpaceAlertPrefs>) => void;
@@ -54,7 +56,7 @@ export function ChannelHints({ value, available }: { value: AlertChannel[]; avai
   return <p className={`mt-1.5 text-[11.5px] ${warn ? "text-tan" : "text-charcoal/50"}`}>{hints.join(" ")}</p>;
 }
 
-export default function AlertPrefsForm({ prefs, channels, onChange }: Props) {
+export default function AlertPrefsForm({ prefs, channels, onChange, needsPhone = false }: Props) {
   const [phone, setPhone] = useState(prefs.phone);
   useEffect(() => setPhone(prefs.phone), [prefs.phone]);
   const off = !prefs.enabled;
@@ -74,7 +76,7 @@ export default function AlertPrefsForm({ prefs, channels, onChange }: Props) {
           <p className="label-caps mb-2">Como receber</p>
           <ChannelPills value={prefs.channels} onChange={(next) => onChange({ channels: next })} available={channels} disabled={off} />
           <ChannelHints value={prefs.channels} available={channels} />
-          {prefs.channels.includes("whatsapp") && channels.whatsapp && (
+          {(prefs.channels.includes("whatsapp") || needsPhone) && channels.whatsapp && (
             <label className="mt-2 block">
               <span className="mb-1 block text-[12px] text-charcoal/60">Seu WhatsApp (vale para todos os espaços)</span>
               <input

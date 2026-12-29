@@ -18,6 +18,7 @@ export default function SpaceAlertsPanel({ spaceId }: { spaceId: string }) {
   const [error, setError] = useState("");
   const [status, setStatus] = useState<"" | "saving" | "saved">("");
   const [building, setBuilding] = useState(false);
+  const [ruleWhatsapp, setRuleWhatsapp] = useState(false);
   const saveTimer = useRef<number>();
 
   useEffect(() => {
@@ -99,7 +100,7 @@ export default function SpaceAlertsPanel({ spaceId }: { spaceId: string }) {
 
       {error && <p className="text-[12.5px] text-burgundy">{error}</p>}
 
-      <AlertPrefsForm prefs={data.prefs} channels={data.channels} onChange={savePrefs} />
+      <AlertPrefsForm prefs={data.prefs} channels={data.channels} onChange={savePrefs} needsPhone={ruleWhatsapp || data.rules.some((rule) => rule.channels.includes("whatsapp"))} />
 
       <section className={`transition-opacity ${off ? "pointer-events-none select-none opacity-40" : ""}`}>
         <div className="mb-2 flex items-center justify-between gap-2">
@@ -117,7 +118,12 @@ export default function SpaceAlertsPanel({ spaceId }: { spaceId: string }) {
             <RuleBuilder
               spaceId={spaceId}
               channels={data.channels}
-              onCancel={() => setBuilding(false)}
+              phone={data.prefs.phone}
+              onWhatsapp={setRuleWhatsapp}
+              onCancel={() => {
+                setBuilding(false);
+                setRuleWhatsapp(false);
+              }}
               onCreated={(rule) => {
                 setRules((rules) => [...rules, rule]);
                 setBuilding(false);

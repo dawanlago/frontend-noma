@@ -64,10 +64,10 @@ export function VideoPreview({ url }: { url: string }) {
 }
 
 /** "Enviar para aprovação": escolhe o que é, cola o link (com prévia) e, se quiser, avisa o cliente por e-mail. */
-export default function SendForApproval({ areaId, detail, video, reload, onClose }: SectionProps & { video: AreaVideo; onClose: () => void }) {
+export default function SendForApproval({ areaId, detail, video, reload, onClose, startKind, startTitle = "" }: SectionProps & { video: AreaVideo; onClose: () => void; startKind?: SendKind; startTitle?: string }) {
   const stageKind = detail.stages.find((stage) => stage.id === video.stageId)?.kind;
-  const [kind, setKind] = useState<SendKind>(stageKind === "roteiro" ? "roteiro" : "video");
-  const [title, setTitle] = useState("");
+  const [kind, setKind] = useState<SendKind>(startKind || (stageKind === "roteiro" ? "roteiro" : "video"));
+  const [title, setTitle] = useState(startTitle);
   const [url, setUrl] = useState("");
   const [downloadUrl, setDownloadUrl] = useState("");
   const [note, setNote] = useState("");

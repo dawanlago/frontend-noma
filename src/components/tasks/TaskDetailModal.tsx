@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { HiCheck, HiOutlineArrowTopRightOnSquare, HiOutlineChatBubbleLeftRight, HiOutlineTrash } from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
 import CompletionSpaceSelect from "@/components/tasks/CompletionSpaceSelect";
@@ -105,9 +106,27 @@ export default function TaskDetailModal({ taskId, initial, onClose, onChanged, o
     return [...users, ...extra.map((person) => ({ _id: person._id, name: person.name, avatarUrl: person.avatarUrl }))];
   }, [users, task?.assignees]);
 
+  // O que outras pessoas mudam aparece com a janela aberta.
+  const saving = useRef(0);
+  useLiveRefresh(Boolean(taskId && task), (free) => {
+    if (!taskId || saving.current || sending) return;
+    const typed = title !== task?.title || notes !== (task?.notes || "");
+    void tasksApi
+      .get(taskId)
+      .then((fresh) => {
+        if (!free() || saving.current) return;
+        setTask(fresh);
+        if (typed) return;
+        setTitle(fresh.title);
+        setNotes(fresh.notes || "");
+      })
+      .catch(() => undefined);
+  });
+
   async function save(payload: TaskPayload) {
     if (!task) return;
     setError("");
+    saving.current += 1;
     setTask({ ...task, ...payload } as Task);
     try {
       const saved = await tasksApi.update(task._id, payload);
@@ -115,6 +134,8 @@ export default function TaskDetailModal({ taskId, initial, onClose, onChanged, o
       onChanged?.(saved);
     } catch (err) {
       setError(apiError(err, "Não foi possível salvar."));
+    } finally {
+      saving.current -= 1;
     }
   }
 

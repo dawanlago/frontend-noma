@@ -94,7 +94,9 @@ function DeliveryDialog({ delivery, onClose }: { delivery: AreaDelivery; onClose
   const [text, setText] = useState("");
   const [at, setAt] = useState("0:00");
   const [busy, setBusy] = useState(false);
-  const canReadTime = videoSource(delivery.videoUrl).kind === "file";
+  // Arquivo, YouTube e Vimeo dizem em que momento estão; no Drive e no Loom o cliente digita.
+  const [now, setNow] = useState<number | null>(null);
+  const canReadTime = videoSource(delivery.videoUrl).kind === "file" || now !== null;
 
   const addComment = async () => {
     const seconds = canReadTime ? player.current?.currentTime() ?? 0 : parseTimecode(at);
@@ -163,7 +165,7 @@ function DeliveryDialog({ delivery, onClose }: { delivery: AreaDelivery; onClose
     >
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div>
-          {delivery.videoUrl ? <VideoPlayer ref={player} url={delivery.videoUrl} markers={delivery.comments} /> : <p className="text-sm text-charcoal/55">Sem link do vídeo.</p>}
+          {delivery.videoUrl ? <VideoPlayer ref={player} url={delivery.videoUrl} markers={delivery.comments} onTime={setNow} /> : <p className="text-sm text-charcoal/55">Sem link do vídeo.</p>}
         </div>
         <div className="space-y-3">
           <p className="label-caps">Comentários por momento</p>
@@ -182,7 +184,7 @@ function DeliveryDialog({ delivery, onClose }: { delivery: AreaDelivery; onClose
                     inputMode="numeric"
                     aria-invalid={invalidTime}
                   />
-                  <span>(min:seg)</span>
+                  <span>(min:seg, como aparece no vídeo)</span>
                 </label>
               )}
               <textarea
@@ -193,7 +195,7 @@ function DeliveryDialog({ delivery, onClose }: { delivery: AreaDelivery; onClose
                 maxLength={2000}
               />
               <button type="button" className="btn-primary w-full" disabled={!text.trim() || invalidTime || busy} onClick={addComment}>
-                Comentar {canReadTime ? "neste momento" : `em ${at || "0:00"}`}
+                Comentar {canReadTime ? `em ${formatTimecode(now ?? 0)}` : `em ${at || "0:00"}`}
               </button>
             </div>
           ) : null}

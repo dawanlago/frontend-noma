@@ -88,6 +88,7 @@ export default function ClientPortal({ token, initial, onGone }: Props) {
   );
 
   const waiting = data.counts.total;
+  const unread = data.unreadReplies || 0;
   const { look } = data.area;
   const side = look.menu === "lateral";
   const { setOverride } = useAppearance();
@@ -101,7 +102,12 @@ export default function ClientPortal({ token, initial, onGone }: Props) {
       <div className="min-h-screen bg-canvas pb-24">
         <div className={`mx-auto ${side ? "max-w-6xl" : "max-w-5xl"} px-4 pt-5 sm:pt-8`}>
           <div className={`mb-3 flex min-h-7 items-center gap-3 ${look.logoPosition === "centro" ? "justify-center" : look.logoPosition === "esquerda" ? "flex-row-reverse justify-between" : "justify-between"}`}>
-            {look.logoPosition === "centro" && look.logo !== "nenhuma" ? null : <p className="text-[13px] font-semibold text-charcoal/70">Área do cliente</p>}
+            {look.logoPosition === "centro" && look.logo !== "nenhuma" ? null : (
+              <p className="flex items-center gap-2 text-[13px] font-semibold text-charcoal/70">
+                {data.area.sigla ? <span className="rounded-md bg-tan/15 px-1.5 py-0.5 text-[11.5px] font-bold tracking-wide text-tan">{data.area.sigla}</span> : null}
+                Área do cliente
+              </p>
+            )}
             <PortalLogo look={look} brand={data.brand} />
           </div>
           {look.coverSize === "sem" ? (
@@ -181,7 +187,8 @@ export default function ClientPortal({ token, initial, onGone }: Props) {
           onClick={() => setMessageOpen(true)}
           className="btn-secondary fixed bottom-4 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap bg-surface shadow-soft"
         >
-          <HiOutlineChatBubbleLeftRight className="h-4 w-4" /> Mandar uma mensagem
+          <HiOutlineChatBubbleLeftRight className="h-4 w-4" /> {unread ? (unread === 1 ? "A Noma respondeu" : `${unread} respostas da Noma`) : "Mandar uma mensagem"}
+          {unread ? <span className="h-2.5 w-2.5 rounded-full bg-tan" aria-hidden /> : null}
         </button>
         <MessageDialog open={messageOpen} onClose={() => setMessageOpen(false)} />
       </div>
@@ -201,9 +208,19 @@ function PortalDates({ className }: { className: string }) {
 }
 
 function MessageDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { token, data, run } = usePortal();
+  const { token, data, run, reload } = usePortal();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const unread = data.unreadReplies || 0;
+
+  // Abriu a conversa: as respostas da equipe contam como lidas.
+  useEffect(() => {
+    if (!open || !unread) return;
+    void portalApi
+      .readMessages(token)
+      .then(reload)
+      .catch(() => undefined);
+  }, [open, unread, token, reload]);
 
   const send = async () => {
     if (!text.trim()) return;

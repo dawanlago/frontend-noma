@@ -1,5 +1,6 @@
 import { lateLabel } from "@/lib/projects";
 import { forwardRef, useEffect, useMemo, useState } from "react";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import Link from "next/link";
 import CloseRounded from "@mui/icons-material/CloseRounded";
 import Dialog from "@mui/material/Dialog";
@@ -351,6 +352,15 @@ export default function ProjectModal({ projectId, project, stages, stageId, tota
       alive = false;
     };
   }, [projectId]);
+
+  // O que outras pessoas mudam aparece com a janela aberta.
+  useLiveRefresh(Boolean(projectId && detail), (free) => {
+    if (!projectId) return;
+    void projectsApi
+      .get(projectId)
+      .then((fresh) => free() && setDetail((shown) => (shown?._id === fresh._id ? fresh : shown)))
+      .catch(() => undefined);
+  });
 
   // Sem o cartão na lista (ex.: link antigo), usa o que veio do servidor.
   const current: Project | null = project || detail;

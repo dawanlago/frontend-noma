@@ -101,7 +101,7 @@ export default function AgreementsSection({ areaId, detail, reload }: SectionPro
                       checked={current.status === "received"}
                       onChange={(event) => void attempt(() => areaAdminApi.receiveMaterial(areaId, current.id, event.target.checked), reload)}
                     />
-                    Recebido pela Noma
+                    Conferido (o cliente não envia mais)
                   </label>
                 </div>
               ) : null}

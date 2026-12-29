@@ -95,6 +95,8 @@ export interface AreaRecording {
   status: RecordingStatus;
   displayStatus: RecordingDisplayStatus;
   canConfirm: boolean;
+  /** Falta a equipe enviar roteiro deste dia. */
+  scriptsMissing?: boolean;
   canReschedule: boolean;
   pendingScripts: { id: string; code: string; title: string }[];
   videos: { id: string; title: string }[];
@@ -261,6 +263,8 @@ export interface AreaSnapshot {
   meetings: AreaMeeting[];
   activities: { id: string; text: string; at: string }[];
   messages: { id: string; from: "client" | "team"; text: string; authorName: string; at: string; readAt?: string | null }[];
+  /** Respostas da equipe que o cliente ainda não abriu. */
+  unreadReplies?: number;
 }
 
 export interface PublicAreaData extends AreaSnapshot {
@@ -317,6 +321,7 @@ export const portalApi = {
   approveItem: (token: string, id: string) => call(token, `/approvals/${id}/approve`, { method: "POST", body: {} }),
   requestItemChanges: (token: string, id: string, text: string) => call(token, `/approvals/${id}/changes`, { method: "POST", body: { text } }),
   addMaterialFile: (token: string, id: string, name: string, url: string) => call(token, `/materials/${id}/files`, { method: "POST", body: { name, url } }),
+  readMessages: (token: string) => call(token, "/messages/read", { method: "POST" }),
   sendMessage: (token: string, text: string) => call(token, "/messages", { method: "POST", body: { text } }),
   /** Envia o arquivo direto ao Cloudinary com a assinatura do link (pasta "arquivos"). */
   upload: async (token: string, file: File): Promise<string> => {
@@ -451,7 +456,7 @@ export function videoThumb(url: string): string {
 export function latestVersions(deliveries: AreaDelivery[]): { current: AreaDelivery; older: AreaDelivery[] }[] {
   const groups = new Map<string, AreaDelivery[]>();
   deliveries.forEach((item) => {
-    const key = item.taskId || item.id;
+    const key = item.taskId || `titulo:${item.title.trim().toLowerCase()}`;
     groups.set(key, [...(groups.get(key) || []), item]);
   });
   return [...groups.values()].map((list) => {

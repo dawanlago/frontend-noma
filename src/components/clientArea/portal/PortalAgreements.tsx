@@ -75,14 +75,14 @@ function MaterialRow({ material }: { material: AreaMaterial }) {
     await run(async () => {
       const url = await portalApi.upload(token, file);
       await portalApi.addMaterialFile(token, material.id, file.name, url);
-    }, "Arquivo enviado.");
+    }, "Arquivo recebido pela Noma.");
     setBusy(false);
     if (input.current) input.current.value = "";
   };
 
   const sendLink = async () => {
     setBusy(true);
-    if (await run(() => portalApi.addMaterialFile(token, material.id, "Link", link.trim()), "Link enviado.")) {
+    if (await run(() => portalApi.addMaterialFile(token, material.id, "Link", link.trim()), "Link recebido pela Noma.")) {
       setLink("");
       setLinking(false);
     }
@@ -96,10 +96,8 @@ function MaterialRow({ material }: { material: AreaMaterial }) {
           <p className="text-sm font-semibold text-charcoal">{material.title}</p>
           {material.description ? <p className="text-xs text-charcoal/60">{material.description}</p> : null}
         </div>
-        {material.status === "received" ? (
+        {material.status === "received" || material.files.length ? (
           <StatusBadge tone="done">Recebido pela Noma</StatusBadge>
-        ) : material.files.length ? (
-          <StatusBadge tone="progress">Enviado</StatusBadge>
         ) : (
           <StatusBadge tone="attention">Pendente</StatusBadge>
         )}
@@ -120,7 +118,7 @@ function MaterialRow({ material }: { material: AreaMaterial }) {
         <div className="mt-2.5 flex flex-wrap gap-2">
           <input ref={input} type="file" className="hidden" onChange={(event) => void upload(event.target.files?.[0])} />
           <button type="button" className="btn-secondary px-3 py-1.5 text-xs" disabled={busy} onClick={() => input.current?.click()}>
-            <HiOutlineArrowUpTray className="h-4 w-4" /> {busy ? "Enviando…" : "Enviar arquivo"}
+            <HiOutlineArrowUpTray className="h-4 w-4" /> {busy ? "Enviando…" : material.files.length ? "Enviar outro arquivo" : "Enviar arquivo"}
           </button>
           <button type="button" className="btn-secondary px-3 py-1.5 text-xs" disabled={busy} onClick={() => setLinking((value) => !value)}>
             <HiOutlineLink className="h-4 w-4" /> Colar link

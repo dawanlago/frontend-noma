@@ -5,6 +5,9 @@ import { OverflowMenu } from "@/components/projects/BoardKit";
 import Modal from "@/components/ui/Modal";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import { TONE_CLASS, areaAdminApi, formatTimecode, latestVersions, shortDate, videoThumb, type AreaDelivery, type AreaVideo, type Tone } from "@/lib/clientArea";
+import { showToast } from "@/components/ui/Toast";
+import { apiError } from "@/lib/errors";
+import { NotifyFields, notifyClient, parseEmails, savedEmails } from "./NotifyClient";
 import SendForApproval, { VideoPreview } from "./SendForApproval";
 import { Field, attempt, type SectionProps } from "./shared";
 
@@ -50,7 +53,7 @@ export default function DeliveriesSection({ areaId, detail, reload }: SectionPro
   const [search, setSearch] = useState("");
   const [picking, setPicking] = useState(false);
   const [pickSearch, setPickSearch] = useState("");
-  const [sending, setSending] = useState<AreaVideo | null>(null);
+  const [sending, setSending] = useState<{ video: AreaVideo; title?: string } | null>(null);
 
   const video = (taskId: string | null) => detail.videos.find((item) => item.id === taskId);
   const items: Item[] = [
@@ -90,6 +93,13 @@ export default function DeliveriesSection({ areaId, detail, reload }: SectionPro
   const missingFile = items.filter((item) => item.delivery && item.state === "aprovado" && !item.delivery.hasDownload).length;
   const step = nextStep(count, missingFile);
   const add = () => (detail.videos.length ? (setPickSearch(""), setPicking(true)) : setEditing({ delivery: null, taskId: "", title: "" }));
+
+  /** Próxima versão pela mesma janela de envio (com prévia e aviso por e-mail). */
+  function newVersion(item: Item) {
+    const target = video(item.delivery?.taskId || null);
+    if (target) setSending({ video: target, title: item.title });
+    else setEditing({ delivery: null, taskId: item.delivery?.taskId || "", title: item.title });
+  }
 
   async function removeApproval(item: Item) {
     if (!(await confirmDialog({ title: `Tirar "${item.title}" da área?`, message: "O cliente deixa de ver este material e a resposta dele some.", confirmLabel: "Tirar", danger: true }))) return;
@@ -134,7 +144,7 @@ export default function DeliveriesSection({ areaId, detail, reload }: SectionPro
                         label={`Ações de ${item.title}`}
                         items={[
                           Boolean(edit) && { label: item.delivery?.hasDownload ? "Editar" : "Editar e pôr arquivo final", onClick: edit! },
-                          Boolean(item.delivery) && item.state !== "aprovado" && { label: "Mandar nova versão", onClick: () => setEditing({ delivery: null, taskId: item.delivery!.taskId || "", title: item.title }) },
+                          Boolean(item.delivery) && item.state !== "aprovado" && { label: "Mandar nova versão", onClick: () => newVersion(item) },
                           ...item.older.map((old) => ({ label: `Ver versão ${old.version}`, onClick: () => setEditing({ delivery: old, taskId: old.taskId || "", title: old.title }) })),
                           !item.delivery && { label: "Tirar da área", danger: true, onClick: () => void removeApproval(item) },
                         ]}
@@ -211,7 +221,7 @@ export default function DeliveriesSection({ areaId, detail, reload }: SectionPro
                   className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-charcoal/[0.06]"
                   onClick={() => {
                     setPicking(false);
-                    setSending(item);
+                    setSending({ video: item });
                   }}
                 >
                   <span className="min-w-0 flex-1 truncate text-sm font-medium text-charcoal">{item.title}</span>
@@ -232,7 +242,7 @@ export default function DeliveriesSection({ areaId, detail, reload }: SectionPro
           </button>
         </Modal>
       ) : null}
-      {sending ? <SendForApproval areaId={areaId} detail={detail} video={sending} onClose={() => setSending(null)} reload={reload} /> : null}
+      {sending ? <SendForApproval areaId={areaId} detail={detail} video={sending.video} startKind={sending.title ? "video" : undefined} startTitle={sending.title} onClose={() => setSending(null)} reload={reload} /> : null}
       {editing ? <DeliveryEditor key={editing.delivery?.id || `new-${editing.taskId}`} areaId={areaId} detail={detail} reload={reload} draft={editing} onClose={() => setEditing(null)} /> : null}
     </div>
   );
@@ -244,12 +254,26 @@ function DeliveryEditor({ areaId, detail, reload, draft, onClose }: SectionProps
   const [title, setTitle] = useState(draft.title);
   const [videoUrl, setVideoUrl] = useState(delivery?.videoUrl || "");
   const [downloadUrl, setDownloadUrl] = useState(delivery?.downloadUrl || "");
+  const [mail, setMail] = useState(false);
+  const [emails, setEmails] = useState(savedEmails(detail));
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
+    const parsed = mail ? parseEmails(emails) : { emails: [], error: "" };
+    setError(parsed.error);
+    if (parsed.error) return;
     setBusy(true);
     const body = delivery ? { title, videoUrl, downloadUrl } : { taskId: taskId || undefined, title, videoUrl, downloadUrl };
-    if (await attempt(() => areaAdminApi.save(areaId, "deliveries", delivery?.id || null, body), reload, delivery ? "Entrega salva" : "Vídeo enviado ao cliente")) onClose();
+    if (await attempt(() => areaAdminApi.save(areaId, "deliveries", delivery?.id || null, body), reload, delivery ? "Entrega salva" : "Vídeo enviado ao cliente")) {
+      onClose();
+      if (mail) {
+        await notifyClient(areaId, { emails: parsed.emails, message: message.trim() || undefined }).catch((err) =>
+          showToast({ message: `O vídeo está no portal, mas o e-mail não saiu: ${apiError(err, "tente em Avisar cliente.")}` }),
+        );
+      }
+    }
     setBusy(false);
   };
 
@@ -314,6 +338,24 @@ function DeliveryEditor({ areaId, detail, reload, draft, onClose }: SectionProps
         </Field>
         {!delivery && taskId && detail.deliveries.some((item) => item.taskId === taskId) ? (
           <p className="text-xs text-charcoal/55">Este vídeo já tem versões: esta será a próxima versão.</p>
+        ) : null}
+        {!delivery && detail.settings.emailReady ? (
+          <div className="border-t border-charcoal/[0.08] pt-3">
+            <label className="flex cursor-pointer items-center gap-2.5 text-[13.5px] font-medium text-charcoal">
+              <input type="checkbox" className="h-4 w-4 accent-[hsl(var(--c-tan))]" checked={mail} onChange={(event) => setMail(event.target.checked)} />
+              Avisar o cliente por e-mail
+            </label>
+            {mail ? (
+              <div className="mt-3">
+                <NotifyFields emails={emails} message={message} onEmails={setEmails} onMessage={setMessage} />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        {error ? (
+          <p className="text-[13px] text-burgundy" role="alert">
+            {error}
+          </p>
         ) : null}
       </div>
     </Modal>

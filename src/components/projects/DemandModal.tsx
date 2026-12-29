@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import {
@@ -264,6 +265,19 @@ export default function DemandModal({ projectId, taskId, project: given, onClose
     const team = new Set([project?.ownerId, project?.supervisorId, ...((project as ProjectDetail & { memberIds?: string[] })?.memberIds || [])].filter(Boolean) as string[]);
     return [...byId.values()].sort((a, b) => Number(team.has(b._id)) - Number(team.has(a._id)) || a.name.localeCompare(b.name, "pt-BR"));
   }, [users, task, project]);
+
+  // O que outras pessoas mudam aparece com a janela aberta.
+  const busy = useRef(false);
+  busy.current = saving || sending || changeOpen;
+  useLiveRefresh(Boolean(task), (free) => {
+    if (busy.current) return;
+    void tasksApi
+      .get(taskId)
+      .then((fresh) => {
+        if (free() && !busy.current) setTask(fresh);
+      })
+      .catch(() => undefined);
+  });
 
   const publish = useCallback(
     (saved: Task) => {

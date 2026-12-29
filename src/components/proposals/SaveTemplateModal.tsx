@@ -12,7 +12,7 @@ export default function SaveTemplateModal({
   onSaved,
 }: {
   source: { id: string; title: string } | null;
-  beforeSave?: () => Promise<void>;
+  beforeSave?: () => Promise<boolean>;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -32,7 +32,10 @@ export default function SaveTemplateModal({
     setBusy(true);
     setError("");
     try {
-      await beforeSave?.();
+      if (beforeSave && !(await beforeSave())) {
+        setError("A última alteração da proposta ainda não foi salva. Confira a conexão e tente de novo.");
+        return;
+      }
       await resources.tools.proposals.duplicate(source.id, { asTemplate: true, title: name.trim() });
       showToast({ message: "Modelo salvo na aba Modelos." });
       onSaved();

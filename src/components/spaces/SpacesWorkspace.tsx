@@ -102,6 +102,11 @@ function HeaderButton({ icon, label, count, active, onClick }: { icon: JSX.Eleme
   );
 }
 
+const MURAL_TITLE = "Atualização do dia";
+
+/** Recado publicado no mural (os antigos são reconhecidos pelo título): aparece só no mural. */
+const isMuralPost = (note: Note) => note.mural === true || (Boolean(note.spaceId) && note.shared && (note.kind || "nota") === "nota" && note.title.trim() === MURAL_TITLE);
+
 export default function SpacesWorkspace() {
   const router = useRouter();
   const { user } = useAuth();
@@ -148,6 +153,8 @@ export default function SpacesWorkspace() {
   /* ---------- Endereço (?pagina= / ?espaco=&aba= / ?nova=1) ---------- */
 
   const isNarrow = () => typeof window !== "undefined" && window.innerWidth <= 760;
+  /** Até esta largura o painel da direita ocupa o lugar da página. */
+  const rightCoversPage = () => typeof window !== "undefined" && window.innerWidth <= 1180;
 
   useEffect(() => {
     if (loading || !router.isReady) return;
@@ -170,7 +177,7 @@ export default function SpacesWorkspace() {
       setMobilePane("page");
     } else if (!selection) {
       // Primeira visita: abre a página mais recente do espaço da área escolhida no topo (no celular, a árvore).
-      const first = notes.filter((note) => spaceOfNote(note) === defaultSpaceId).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+      const first = notes.filter((note) => spaceOfNote(note) === defaultSpaceId && !isMuralPost(note)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
       if (first && !isNarrow()) openPage(first._id, defaultSpaceId, false);
       else if (defaultSpaceId) setSelection({ spaceId: defaultSpaceId, pageId: "", editorKey: `space-${defaultSpaceId}` });
     }
@@ -188,7 +195,7 @@ export default function SpacesWorkspace() {
     setSelection({ spaceId: spaceId === NO_SPACE ? "" : spaceId, pageId, editorKey: pageId });
     setEditing(false);
     setMobilePane("page");
-    if (isNarrow()) setRightOpen(false);
+    if (rightCoversPage()) setRightOpen(false);
     if (updateUrl) syncUrl({ pagina: pageId });
   }
 
@@ -197,6 +204,7 @@ export default function SpacesWorkspace() {
     setSelection({ spaceId, pageId: "", editorKey: `nova-${newCounter.current}`, preset: { spaceId, kind } });
     setEditing(true);
     setMobilePane("page");
+    if (rightCoversPage()) setRightOpen(false);
     if (spaceId) setCollapsed((current) => new Set([...current].filter((id) => id !== spaceId)));
   }
 
@@ -232,7 +240,7 @@ export default function SpacesWorkspace() {
   async function publishToMural(content: string, spaceId: string) {
     setError("");
     try {
-      const note = await resources.notes.create({ title: "Atualização do dia", content, kind: "nota", spaceId, shared: true });
+      const note = await resources.notes.create({ title: MURAL_TITLE, content, kind: "nota", spaceId, shared: true, mural: true });
       upsertNote(note);
     } catch (err) {
       setError(apiError(err, "Não foi possível publicar no mural."));
@@ -312,6 +320,7 @@ export default function SpacesWorkspace() {
   const visibleNotes = useMemo(
     () =>
       notes
+        .filter((note) => !isMuralPost(note))
         .filter((note) => kindFilter === "todas" || (note.kind || "nota") === kindFilter)
         .filter((note) => !query || normalize(`${note.title} ${note.content}`).includes(query))
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || b.updatedAt.localeCompare(a.updatedAt)),
@@ -368,7 +377,7 @@ export default function SpacesWorkspace() {
           <p className="mt-0.5 text-[13px] text-charcoal/55">Páginas, mural e conversa de cada equipe.</p>
         </div>
         <div className="flex items-center gap-2">
-          <Link href="/anotacoes/pareceres" className="btn-ghost h-10 rounded-full px-3" title="Histórico de pareceres" aria-label="Histórico de pareceres">
+          <Link href="/anotacoes/pareceres" className="btn-ghost h-10 w-auto shrink-0 gap-1.5 px-3 text-[13px] font-semibold" title="Histórico de pareceres" aria-label="Histórico de pareceres">
             <HiOutlineClipboardDocumentCheck className="h-4 w-4" />
             <span className="hidden sm:inline">Histórico</span>
           </Link>
@@ -457,6 +466,7 @@ export default function SpacesWorkspace() {
                           setSelection({ spaceId: group.id, pageId: "", editorKey: `space-${group.id}` });
                           setEditing(false);
                           setMobilePane("page");
+                          if (isNarrow()) setRightOpen(false);
                           syncUrl({ espaco: group.id });
                         }}
                       >

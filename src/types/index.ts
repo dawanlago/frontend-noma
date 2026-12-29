@@ -685,6 +685,8 @@ export interface Note {
   spaceId?: string;
   /** Compartilhada com os membros do espaço. */
   shared: boolean;
+  /** Recado do mural (não entra na lista de páginas). */
+  mural?: boolean;
   checklist?: NoteChecklistItem[];
   /** Detalhes extras do parecer. */
   review?: { result: string; steps: string; nextStep: string };

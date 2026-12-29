@@ -11,9 +11,10 @@ import { getOfflineStatus, setOfflineStatus } from "./status";
  * fora do ar) a mesma chamada devolve a última resposta salva, e o aviso "Você está offline" aparece.
  *
  * Escrita: só um conjunto pequeno de ações entra na fila quando não há conexão — criar atividade,
- * concluir/reabrir atividade ou demanda, criar anotação e mandar mensagem no espaço. A tela recebe
- * uma resposta provisória (com `offlinePending: true`) e a ação é reenviada, em ordem, quando a
- * conexão volta. Se o servidor recusar, a ação fica na fila marcada com erro para revisão.
+ * editar/concluir/reabrir atividade ou demanda, criar e editar anotação, editar roteiro e mandar
+ * mensagem no espaço. Várias edições do mesmo registro viram um envio só. A tela recebe uma resposta provisória (com `offlinePending: true`) e a ação é reenviada, em ordem, quando a
+ * conexão volta. Se o servidor recusar, a ação fica na fila marcada com erro para revisão. Anotação que
+ * outra pessoa mudou nesse meio tempo não é sobrescrita: o texto escrito offline vira uma cópia.
  */
 
 const AUTH_TOKEN_KEY = "noma_token";
@@ -240,10 +241,19 @@ export async function clearOfflineCache() {
 // ---------- fila de envio ----------
 
 interface QueueRule {
-  kind: "create" | "toggle";
+  kind: "create" | "toggle" | "edit";
   label: string;
   append?: boolean;
   defaults?: (userId: string, body: Record<string, unknown>) => Record<string, unknown>;
+}
+
+const NOTE_PATH = /^\/notes\/[a-f0-9]{24}$/;
+
+/** Revisão de uma anotação antes e depois do envio da fila: o editor aberto ainda manda a antiga. */
+const syncedRevs = new Map<string, { from: number; to: number }>();
+
+async function queuedPatch(scope: string, url: string) {
+  return (await idbAll<OutboxItem>("outbox")).find((item) => item.scope === scope && item.status === "pending" && item.method === "patch" && rewriteUrl(item.url) === url);
 }
 
 const onlyDoneFields = (body: Record<string, unknown>) => {
@@ -300,6 +310,11 @@ function queueRule(method: string, path: string, body: Record<string, unknown>):
     const done = "status" in body ? body.status === "done" : Boolean(body.done);
     return { kind: "toggle", label: done ? "Concluir atividade" : "Reabrir atividade" };
   }
+  if (method === "patch" && Object.keys(body).length) {
+    if (/^\/tasks\/[^/]+$/.test(path) || /^\/projects\/[^/]+\/tasks\/[^/]+$/.test(path)) return { kind: "edit", label: "Editar atividade" };
+    if (NOTE_PATH.test(path)) return { kind: "edit", label: "Editar anotação" };
+    if (/^\/tools\/script\/documents\/[a-f0-9]{24}$/.test(path)) return { kind: "edit", label: "Editar roteiro" };
+  }
   return null;
 }
 
@@ -316,7 +331,7 @@ export async function refreshOutboxStatus() {
   }
 }
 
-async function enqueue(config: InternalAxiosRequestConfig, scope: string, path: string, query: string, body: Record<string, unknown>, rule: QueueRule) {
+async function enqueue(config: InternalAxiosRequestConfig, scope: string, path: string, query: string, body: Record<string, unknown>, rule: QueueRule, offline = true) {
   const now = new Date();
   const userId = scope.split("|")[0];
   const url = query ? `${path}?${query}` : path;
@@ -332,19 +347,32 @@ async function enqueue(config: InternalAxiosRequestConfig, scope: string, path: 
     data = { data: entity };
   } else {
     const id = path.split("/").pop() || "";
-    const done = "status" in body ? body.status === "done" : Boolean(body.done);
-    const patch = { ...body, done, status: "status" in body ? body.status : done ? "done" : "todo", offlinePending: true };
+    const patch: Record<string, unknown> = { ...body, offlinePending: true };
+    // A revisão é a que o servidor conhece: só muda quando o envio acontece.
+    delete patch.rev;
+    if ("status" in body || "done" in body) {
+      const done = "status" in body ? body.status === "done" : Boolean(body.done);
+      patch.done = done;
+      patch.status = "status" in body ? body.status : done ? "done" : "todo";
+    }
     const current = await findCachedEntity(scope, id);
     await patchCachedEntity(scope, id, patch);
     if (current?.title) item.label = `${rule.label}: ${String(current.title)}`;
     data = { data: { ...(current || { _id: id }), ...patch } };
-    // Marcar e desmarcar de novo offline: fica só a última.
-    const queued = (await idbAll<OutboxItem>("outbox")).find((other) => other.scope === scope && other.status === "pending" && other.method === "patch" && other.url === url);
-    if (queued) item.id = queued.id;
+    // Outra mudança do mesmo registro na fila: junta as duas (vale o último valor de cada campo).
+    const queued = await queuedPatch(scope, url);
+    if (queued) {
+      item.id = queued.id;
+      item.createdAt = queued.createdAt;
+      const firstRev = "rev" in queued.data ? { rev: queued.data.rev } : {};
+      item.data = { ...queued.data, ...body, ...firstRev };
+      if ("status" in body && !("done" in body)) delete item.data.done;
+      if ("done" in body && !("status" in body)) delete item.data.status;
+    }
   }
 
   await idbPut("outbox", item);
-  setOfflineStatus({ offline: true });
+  if (offline) setOfflineStatus({ offline: true });
   await refreshOutboxStatus();
   return respond(config, data, rule.kind === "create" ? 201 : 200);
 }
@@ -359,6 +387,7 @@ export async function replayOutbox() {
   if (typeof navigator !== "undefined" && !navigator.onLine) return;
   replaying = true;
   let sent = 0;
+  let again = false;
   try {
     const items = (await idbAll<OutboxItem>("outbox")).filter((item) => item.scope === scope && item.status === "pending").sort((a, b) => (a.id || 0) - (b.id || 0));
     if (!items.length) return;
@@ -371,7 +400,17 @@ export async function replayOutbox() {
           idMap = { ...idMap, [item.tempId]: realId };
           await idbPut("meta", idMap, "idMap");
         }
-        await idbDelete("outbox", item.id!);
+        const noteId = NOTE_PATH.test(rewriteUrl(item.url) || "") ? realId : "";
+        const newRev = (response.data as { data?: { rev?: number } })?.data?.rev;
+        if (noteId && item.method === "patch" && typeof item.data.rev === "number" && typeof newRev === "number") syncedRevs.set(noteId, { from: item.data.rev, to: newRev });
+        // Mudou de novo enquanto enviava: a versão mais nova continua na fila.
+        const latest = await idbGet<OutboxItem>("outbox", item.id!);
+        if (latest && JSON.stringify(latest.data) !== JSON.stringify(item.data)) {
+          await idbPut("outbox", { ...latest, data: typeof newRev === "number" && "rev" in latest.data ? { ...latest.data, rev: newRev } : latest.data });
+          again = true;
+        } else {
+          await idbDelete("outbox", item.id!);
+        }
         sent += 1;
       } catch (error) {
         if (isNetworkError(error)) {
@@ -380,6 +419,29 @@ export async function replayOutbox() {
         }
         const response = (error as AxiosError<{ error?: string }>).response;
         if (!response || response.status >= 500) break;
+        // Outra pessoa mudou a anotação enquanto isso: o texto daqui vira uma cópia, sem apagar o dela.
+        if (response.status === 409 && item.method === "patch" && NOTE_PATH.test(rewriteUrl(item.url) || "")) {
+          const saved = (await idbGet<OutboxItem>("outbox", item.id!)) || item;
+          // O envio anterior chegou e só a resposta se perdeu: o servidor já tem este texto.
+          const server = (response.data as { data?: Record<string, unknown> | null })?.data;
+          if (server && ["title", "content"].every((field) => !(field in saved.data) || saved.data[field] === server[field])) {
+            await idbDelete("outbox", item.id!);
+            sent += 1;
+            continue;
+          }
+          const cached = await findCachedEntity(scope, item.url.split("/").pop() || "");
+          const title = String(saved.data.title || cached?.title || "Anotação");
+          await idbPut("outbox", {
+            ...saved,
+            method: "post",
+            url: "/notes",
+            data: { kind: cached?.kind || "nota", title: `${title} (cópia offline)`, content: String(saved.data.content ?? cached?.content ?? "") },
+            label: `Cópia offline: ${title}`,
+          } satisfies OutboxItem);
+          again = true;
+          showToast({ message: `"${title}" foi alterada por outra pessoa. O que você escreveu sem internet foi salvo em uma cópia.`, duration: 9000 });
+          continue;
+        }
         // Recusado (validação, sem acesso, registro apagado...): fica para revisão.
         const message = response.data?.error || `Erro ${response.status}`;
         await idbPut("outbox", { ...item, status: "error", error: message } satisfies OutboxItem);
@@ -393,6 +455,7 @@ export async function replayOutbox() {
     setOfflineStatus({ syncing: false, ...(sent ? { lastSynced: getOfflineStatus().lastSynced + sent } : {}) });
     await refreshOutboxStatus();
     if (sent && typeof window !== "undefined") window.dispatchEvent(new CustomEvent("noma:offline-synced", { detail: { sent } }));
+    if (again) void replayOutbox();
   }
 }
 
@@ -470,6 +533,17 @@ function offlineAdapter(base: AxiosAdapter): AxiosAdapter {
     const body = method === "post" || method === "patch" ? bodyOf(config) : {};
     const rule = scope && target ? queueRule(method, target.path, body) : null;
     if (rule && scope && target && browserOffline) return enqueue(config, scope, target.path, target.query, body, rule);
+    if (rule && scope && target && rule.kind !== "create") {
+      // Ainda há mudança deste registro para enviar: entra depois dela, para não chegar fora de ordem.
+      const waiting = await queuedPatch(scope, target.query ? `${target.path}?${target.query}` : target.path).catch(() => undefined);
+      if (waiting) {
+        const response = await enqueue(config, scope, target.path, target.query, body, rule, false);
+        void replayOutbox();
+        return response;
+      }
+      const synced = syncedRevs.get(target.path.split("/").pop() || "");
+      if (synced && NOTE_PATH.test(target.path) && body.rev === synced.from) config.data = JSON.stringify({ ...body, rev: synced.to });
+    }
     try {
       const response = await base(config);
       markOnline();

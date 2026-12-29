@@ -28,7 +28,7 @@ interface SignaturePanelProps {
   accent: string;
   step?: number;
   /** Salva as alterações pendentes antes de gerar o PDF. */
-  flush: () => Promise<void>;
+  flush: () => Promise<boolean>;
 }
 
 /** Limite do PDF enviado (o corpo da requisição na Vercel não passa de ~4,5 MB). */
@@ -139,7 +139,10 @@ export default function SignaturePanel({ documentId, data, doc, title, accent, s
     if (!ok) return;
     setBusy("send");
     try {
-      await flush();
+      if (!(await flush())) {
+        void alertDialog({ title: "Contrato não enviado", message: "A última alteração ainda não foi salva. Confira a conexão e tente de novo." });
+        return;
+      }
       const pdf = await contractPdfBase64(doc, { logo: data.logo, accent, title });
       if (base64Size(pdf) > MAX_PDF_BYTES) {
         void alertDialog({ title: "PDF muito grande", message: "O PDF passou de 3 MB. Use um logo menor e tente de novo." });

@@ -11,6 +11,9 @@ import { AREA_EVENTS, alertsApi, isStageEvent, type AlertArea, type AlertOptions
 interface Props {
   spaceId: string;
   channels: { email: boolean; whatsapp: boolean };
+  /** WhatsApp da pessoa (vazio = falta cadastrar). */
+  phone: string;
+  onWhatsapp: (on: boolean) => void;
   onCreated: (rule: AlertRule) => void;
   onCancel: () => void;
 }
@@ -41,7 +44,7 @@ function Pills<T extends string>({ options, value, onChange }: { options: { valu
 
 const emptyDraft = (): RuleDraft => ({ scope: "all", channels: ["system"] });
 
-export default function RuleBuilder({ spaceId, channels, onCreated, onCancel }: Props) {
+export default function RuleBuilder({ spaceId, channels, phone, onWhatsapp, onCreated, onCancel }: Props) {
   const [options, setOptions] = useState<AlertOptions | null>(null);
   const [draft, setDraft] = useState<RuleDraft>(emptyDraft);
   const [sentence, setSentence] = useState("");
@@ -266,8 +269,12 @@ export default function RuleBuilder({ spaceId, channels, onCreated, onCancel }: 
 
       {draft.area && draft.event && (
         <Step n={++n} title="Por onde avisar">
-          <ChannelPills value={draft.channels} onChange={(next) => patch({ channels: next })} available={channels} />
+          <ChannelPills value={draft.channels} onChange={(next) => {
+              patch({ channels: next });
+              onWhatsapp(next.includes("whatsapp"));
+            }} available={channels} />
           <ChannelHints value={draft.channels} available={channels} />
+          {draft.channels.includes("whatsapp") && channels.whatsapp && !phone ? <p className="mt-1.5 text-[11.5px] text-tan">Preencha “Seu WhatsApp” em Como receber, acima. Sem o número, a mensagem não chega.</p> : null}
         </Step>
       )}
 

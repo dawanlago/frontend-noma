@@ -419,7 +419,7 @@ export default function ProjectsPage() {
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <ProjectsNav current="crm" />
 
-        <p className="hidden shrink-0 text-[12px] tabular-nums text-charcoal/55 min-[1500px]:block" aria-live="polite">
+        <p className="shrink-0 text-[12px] tabular-nums text-charcoal/55 max-[1499px]:order-last max-[1499px]:basis-full" aria-live="polite">
           <span title="No quadro, sem contar arquivados">
             <b className="font-semibold text-charcoal">{loading ? "—" : counted.length}</b> no quadro
           </span>

@@ -14,11 +14,12 @@ const MANUAL = [
 
 const OFFLINE_OK = [
   "Consultar atividades, agenda, projetos, anotações, roteiros e negociações já baixados",
-  "Criar atividade e anotação",
+  "Criar e editar atividade e anotação",
+  "Editar roteiro que já existe",
   "Concluir ou reabrir atividade",
   "Escrever na conversa dos espaços",
 ];
-const OFFLINE_NO = ["Editar o que já existe, como roteiros, anotações e negociações", "Financeiro, propostas e relatórios", "Assistente, WhatsApp e envio de arquivos"];
+const OFFLINE_NO = ["Editar negociações e projetos, e criar roteiros", "Financeiro, propostas e relatórios", "Assistente, WhatsApp e envio de arquivos"];
 
 /** Instalar o Noma como programa e baixar os dados para usar sem internet. */
 export default function InstallPage() {

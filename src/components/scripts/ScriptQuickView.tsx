@@ -3,6 +3,7 @@ import { useRouter } from "next/router";
 import { HiOutlineArrowTopRightOnSquare, HiOutlineEye, HiOutlinePencilSquare } from "react-icons/hi2";
 import Field from "@/components/tools/Field";
 import SaveStatus from "@/components/tools/SaveStatus";
+import { confirmDialog } from "@/components/ui/DialogHost";
 import Modal from "@/components/ui/Modal";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import { useToolDocument } from "@/hooks/useToolDocument";
@@ -41,7 +42,7 @@ export default function ScriptQuickView({ id, onClose, onOpenFull, onSaved, star
 }
 
 function QuickViewBody({ id, open, onClose, onOpenFull, onSaved, startEditing }: Omit<ScriptQuickViewProps, "id"> & { id: string; open: boolean }) {
-  const { data, setData, isLoading, error, saveState, ownerName, access, flush } = useToolDocument<ScriptData>({ api: scriptsApi, id, normalize, titleOf });
+  const { data, setData, isLoading, error, saveState, ownerName, access, flush, discard } = useToolDocument<ScriptData>({ api: scriptsApi, id, normalize, titleOf });
   const readOnly = access === "view";
   const [wantsEdit, setEditing] = useState(Boolean(startEditing));
   const editing = wantsEdit && !readOnly;
@@ -54,8 +55,21 @@ function QuickViewBody({ id, open, onClose, onOpenFull, onSaved, startEditing }:
   const briefingId = data?.briefingId || "";
   const { data: briefing } = useAsyncData(() => (briefingId ? briefingsApi.get(briefingId).catch(() => null) : Promise.resolve(null)), [briefingId]);
 
+  /** Salva antes de sair. Sem salvar, a pessoa decide se continua aqui. */
+  async function saveOrStay() {
+    if (await flush()) return true;
+    const leave = await confirmDialog({
+      title: "A última alteração não foi salva",
+      message: "Continue aqui para o sistema tentar de novo, ou saia sem salvar.",
+      confirmLabel: "Sair sem salvar",
+      cancelLabel: "Continuar aqui",
+    });
+    if (leave) discard();
+    return leave;
+  }
+
   async function close() {
-    await flush();
+    if (!(await saveOrStay())) return;
     onClose();
     if (saved.current) {
       saved.current = false;
@@ -64,7 +78,7 @@ function QuickViewBody({ id, open, onClose, onOpenFull, onSaved, startEditing }:
   }
 
   async function openFull() {
-    await flush();
+    if (!(await saveOrStay())) return;
     if (onOpenFull) onOpenFull(id);
     else void router.push({ pathname: "/roteiros", query: { id } });
   }

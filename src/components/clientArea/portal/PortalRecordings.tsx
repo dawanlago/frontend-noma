@@ -77,7 +77,9 @@ function RecordingCard({ recording, highlighted, onReschedule }: { recording: Ar
 
       {recording.displayStatus === "aguardando_roteiros" ? (
         <p className="mt-3 rounded-xl bg-burgundy/10 px-3 py-2 text-xs text-charcoal/80">
-          Para confirmar esta data, aprove antes os roteiros: {recording.pendingScripts.map((script) => script.code || script.title).join(", ")}.
+          {recording.pendingScripts.length
+            ? `Para confirmar esta data, aprove antes os roteiros: ${recording.pendingScripts.map((script) => script.code || script.title).join(", ")}.`
+            : "A Noma ainda vai enviar os roteiros desta gravação. Depois que você aprovar, dá para confirmar a presença."}
         </p>
       ) : null}
       {recording.rescheduleRequest && recording.status === "remarcacao_pedida" ? (

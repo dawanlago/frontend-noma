@@ -5,7 +5,7 @@ import { attempt, type SectionProps } from "./shared";
 
 export default function MessagesSection({ areaId, detail, reload }: SectionProps) {
   const [text, setText] = useState("");
-  const [whatsapp, setWhatsapp] = useState(false);
+  const [whatsapp, setWhatsapp] = useState(true);
   const [busy, setBusy] = useState(false);
   const unread = detail.messages.some((message) => message.from === "client" && !message.readAt);
   const canWhatsapp = detail.settings.whatsappReady && Boolean(detail.settings.contact?.phone);

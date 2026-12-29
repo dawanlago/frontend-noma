@@ -49,6 +49,9 @@ const NoteEditor = dynamic(() => import("@/components/notes/NoteEditor"), {
 });
 
 const AUTOSAVE_MS = 900;
+/** Falha passageira ao salvar: nova tentativa. */
+const RETRY_MS = 10_000;
+const RETRY_MESSAGE = "Ainda não foi possível salvar. O texto continua aqui e o sistema vai tentar de novo.";
 
 type Review = { result: string; steps: string; nextStep: string };
 interface Draft {
@@ -305,6 +308,7 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
 
   /* ---------- Salvamento automático ---------- */
 
+  const flushRef = useRef<() => void>(() => undefined);
   const flush = useCallback(() => {
     window.clearTimeout(timerRef.current);
     const job = pendingRef.current;
@@ -346,6 +350,7 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
         if ("links" in job && saved.leadMentions) setLeadMentions(saved.leadMentions);
         if (saved.stepSync) setSyncNotice(stepSyncMessage(saved.stepSync));
         setSaveState(pendingRef.current ? "pending" : "saved");
+        setError((message) => (message === RETRY_MESSAGE ? "" : message));
       } catch (err) {
         const response = (err as { response?: { status?: number; data?: { data?: Note | null } } }).response;
         setSaveState("idle");
@@ -353,11 +358,22 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
           setConflict(response.data?.data || null);
           pendingRef.current = null;
         } else {
-          setError(apiError(err, "Não foi possível salvar a nota."));
+          // Nada se perde: o que não foi salvo volta para a fila e, se a falha for passageira, tenta de novo.
+          pendingRef.current = { ...job, ...(pendingRef.current || {}) };
+          setSaveState("pending");
+          if (!response || (response.status || 500) >= 500) {
+            window.clearTimeout(timerRef.current);
+            timerRef.current = window.setTimeout(() => flushRef.current(), RETRY_MS);
+            setError(RETRY_MESSAGE);
+          } else {
+            setError(apiError(err, "Não foi possível salvar a nota."));
+          }
         }
       }
     });
   }, []);
+
+  flushRef.current = flush;
 
   function queueSave(changes: Changes, immediate = false) {
     if (myPermission !== "edit" || conflict !== false) return;
