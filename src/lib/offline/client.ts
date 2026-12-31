@@ -28,6 +28,7 @@ const CACHEABLE: RegExp[] = [
   /^\/options$/,
   /^\/settings$/,
   /^\/tasks(\/[^/]+)?$/,
+  /^\/agenda$/,
   /^\/task-labels$/,
   /^\/projects(\/.*)?$/,
   /^\/notes(\/[^/]+)?$/,

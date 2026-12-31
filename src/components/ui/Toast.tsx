@@ -10,7 +10,8 @@ import { HiOutlineCheckCircle, HiOutlineXMark } from "react-icons/hi2";
 
 export interface ToastOptions {
   message: string;
-  action?: { label: string; href: string };
+  /** Link ("Ver atividade") ou ação na hora ("Desfazer"). */
+  action?: { label: string; href: string } | { label: string; onClick: () => void };
   /** Tempo na tela em ms (padrão 6s). */
   duration?: number;
 }
@@ -56,7 +57,18 @@ export default function ToastHost() {
         >
           <HiOutlineCheckCircle className="h-5 w-5 shrink-0 text-sage" aria-hidden />
           <span className="min-w-0 flex-1 font-medium">{item.message}</span>
-          {item.action ? (
+          {item.action && "onClick" in item.action ? (
+            <button
+              type="button"
+              className="shrink-0 font-semibold text-tan hover:underline"
+              onClick={() => {
+                if (item.action && "onClick" in item.action) item.action.onClick();
+                dismiss(item.id);
+              }}
+            >
+              {item.action.label}
+            </button>
+          ) : item.action ? (
             <Link href={item.action.href} className="shrink-0 font-semibold text-tan hover:underline" onClick={() => dismiss(item.id)}>
               {item.action.label}
             </Link>

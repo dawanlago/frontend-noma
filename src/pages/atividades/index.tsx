@@ -1,51 +1,48 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Head from "next/head";
-import Link from "next/link";
 import { useRouter } from "next/router";
-import type { IconType } from "react-icons";
-import {
-  HiCheck,
-  HiOutlineCalendarDays,
-  HiOutlineCheckCircle,
-  HiOutlineClipboardDocumentList,
-  HiOutlineArrowPath,
-  HiOutlineExclamationTriangle,
-  HiOutlinePlus,
-  HiOutlineSun,
-} from "react-icons/hi2";
+import { HiCheck, HiOutlineArchiveBox, HiOutlineArrowUturnLeft, HiOutlineCheckCircle, HiOutlinePlus } from "react-icons/hi2";
+import { OverflowMenu } from "@/components/projects/BoardKit";
 import OptionSelect from "@/components/options/OptionSelect";
 import ActivityCalendar from "@/components/tasks/ActivityCalendar";
-import ActivityBoard, { type ActivityBoardHandle } from "@/components/tasks/ActivityBoard";
-import { AvatarStack, TaskIndicators, taskPeople } from "@/components/tasks/TaskBits";
+import ActivityBoard from "@/components/tasks/ActivityBoard";
+import { AvatarStack, TaskMeta, taskPeople } from "@/components/tasks/TaskBits";
 import TaskCreateModal from "@/components/tasks/TaskCreateModal";
 import TaskDetailModal from "@/components/tasks/TaskDetailModal";
-import { TaskTypeBadge } from "@/components/tasks/TaskType";
 import FilterBar from "@/components/ui/FilterBar";
+import { confirmDialog } from "@/components/ui/DialogHost";
 import ListHeader from "@/components/ui/ListHeader";
 import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useAsyncData } from "@/hooks/useAsyncData";
-import { boardColumnOf, boardMove, inChanges, type BoardColumn } from "@/lib/activityBoard";
+import { boardMove, inChanges, type BoardColumn } from "@/lib/activityBoard";
 import { foldName } from "@/lib/demandFlow";
 import { useTaskLabels } from "@/lib/taskLabels";
 import { useOnCreated } from "@/lib/createdEvents";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
 import { finishTask } from "@/components/projects/FinishDialog";
-import { taskBoardHref, tasksApi } from "@/lib/tasks";
+import { monthLabel } from "@/lib/projectBoard";
+import { archivedByHand, finishedMonth, isArchived } from "@/lib/taskArchive";
+import { tasksApi } from "@/lib/tasks";
 import type { Task } from "@/types";
-import { formatDateOnly, todayISO } from "@/utils/format";
+import { todayISO } from "@/utils/format";
 
 type StatusFilter = "pending" | "overdue" | "today" | "changes" | "done" | "all";
 type GroupKey = "overdue" | "today" | "tomorrow" | "upcoming" | "nodate" | "done";
 
 type View = "list" | "board" | "calendar";
+const VIEWS: { value: View; label: string }[] = [
+  { value: "list", label: "Lista" },
+  { value: "board", label: "Quadro" },
+  { value: "calendar", label: "Calendário" },
+];
 const VIEW_KEY = "noma.atividades.view";
 
 const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
-  { value: "overdue", label: "Atrasadas" },
   { value: "pending", label: "Pendentes" },
+  { value: "overdue", label: "Atrasadas" },
   { value: "today", label: "Para hoje" },
   { value: "changes", label: "Alterações" },
   { value: "done", label: "Concluídas" },
@@ -99,55 +96,11 @@ function normalize(text: string) {
     .toLowerCase();
 }
 
-function weekday(iso: string) {
-  const [year, month, day] = iso.split("-").map(Number);
-  return new Intl.DateTimeFormat("pt-BR", { weekday: "short", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, day))).replace(".", "");
-}
-
-function StatTile({
-  icon: Icon,
-  label,
-  hint,
-  value,
-  tone,
-  active,
-  onClick,
-}: {
-  icon: IconType;
-  label: string;
-  hint?: string;
-  value: number;
-  tone: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`card flex items-center gap-3 p-3.5 text-left transition hover:border-tan/30 sm:p-4 ${active ? "!border-tan/50 ring-1 ring-tan/30" : ""}`}
-    >
-      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-beige ${tone}`}>
-        <Icon className="h-5 w-5" />
-      </span>
-      <span className="min-w-0">
-        <span className="block text-xl font-semibold leading-none text-charcoal [font-variant-numeric:tabular-nums]">{value}</span>
-        <span className="mt-1 block truncate text-xs text-charcoal/55">
-          {label}
-          {hint ? <span className="hidden text-charcoal/45 xl:inline"> · {hint}</span> : null}
-        </span>
-      </span>
-    </button>
-  );
-}
-
-function TaskRow({ task, today, onOpen, onToggle }: { task: Task; today: string; onOpen: () => void; onToggle: () => void }) {
-  const late = !task.done && task.dueDate && task.dueDate < today;
-  const people = taskPeople(task);
+function TaskRow({ task, today, onOpen, onToggle, onArchive, archived = false }: { task: Task; today: string; onOpen: () => void; onToggle: () => void; onArchive: () => void; archived?: boolean }) {
+  const archiveLabel = archived ? "Desarquivar" : "Arquivar";
   return (
     <li
-      className="group flex cursor-pointer items-start gap-3 rounded-xl px-2 py-2.5 transition hover:bg-beige sm:px-3"
+      className="group flex cursor-pointer items-start gap-3 rounded-xl px-2 py-2.5 transition hover:bg-charcoal/[0.04] sm:px-3"
       onClick={onOpen}
       role="button"
       tabIndex={0}
@@ -167,43 +120,26 @@ function TaskRow({ task, today, onOpen, onToggle }: { task: Task; today: string;
         {task.done ? <HiCheck className="h-3 w-3" /> : null}
       </button>
       <div className="min-w-0 flex-1">
-        <p className={`break-words text-sm font-medium ${task.done ? "text-charcoal/40 line-through" : "text-charcoal"}`}>{task.title}</p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
-          {task.dueDate ? (
-            <span className={`inline-flex items-center gap-1 ${task.done ? "text-charcoal/45" : late ? "font-semibold text-burgundy" : task.dueDate === today ? "font-semibold text-gold" : "text-charcoal/55"}`}>
-              <HiOutlineCalendarDays className="h-3.5 w-3.5" />
-              {formatDateOnly(task.dueDate)}
-              {task.time ? ` · ${task.time}` : ""}
-            </span>
-          ) : task.time ? (
-            <span className="text-charcoal/55">{task.time}</span>
-          ) : null}
-          <TaskTypeBadge type={task.type} />
-          {task.projectId ? (
-            <Link href={taskBoardHref(task)} onClick={(event) => event.stopPropagation()} className="font-medium text-tan hover:underline">
-              {task.projectName || "Projeto"}
-            </Link>
-          ) : null}
-          {task.leadId && !task.projectId ? (
-            <Link href={`/crm/${task.leadId}`} onClick={(event) => event.stopPropagation()} className="font-medium text-tan hover:underline">
-              {task.leadName || "Negociação"}
-            </Link>
-          ) : null}
-          <TaskIndicators task={task} />
-          {task.adjustmentRounds ? (
-            <span className={`text-[11.5px] font-semibold tabular-nums ${task.changeRequestOpen && !task.done ? "text-burgundy" : "text-charcoal/55"}`} title="Rodadas de ajuste">
-              {task.adjustmentRounds} {task.adjustmentRounds === 1 ? "rodada" : "rodadas"}
-            </span>
-          ) : null}
-        </p>
+        <p className={`break-words text-sm font-medium ${task.done ? "text-charcoal/45 line-through" : "text-charcoal"}`}>{task.title}</p>
+        <TaskMeta task={task} today={today} />
       </div>
-      <div className="hidden shrink-0 items-center gap-2 sm:flex">
-        <span className="max-w-[9rem] truncate text-xs text-charcoal/50">{task.ownerName}</span>
-        <AvatarStack people={people} />
-      </div>
-      <div className="shrink-0 sm:hidden">
-        <AvatarStack people={people} max={2} size={20} />
-      </div>
+      {task.done ? (
+        <button
+          type="button"
+          className="btn-ghost !h-7 !w-7 shrink-0 text-charcoal/55 sm:opacity-0 sm:focus:opacity-100 sm:group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+          aria-label={`${archiveLabel} ${task.title}`}
+          title={archiveLabel}
+          onClick={(event) => {
+            event.stopPropagation();
+            onArchive();
+          }}
+        >
+          {archived ? <HiOutlineArrowUturnLeft className="h-4 w-4" /> : <HiOutlineArchiveBox className="h-4 w-4" />}
+        </button>
+      ) : null}
+      <span className="shrink-0 pt-px">
+        <AvatarStack people={taskPeople(task)} max={3} size={22} />
+      </span>
     </li>
   );
 }
@@ -223,7 +159,7 @@ export default function TasksPage() {
   const [creating, setCreating] = useState<{ title?: string; dueDate?: string } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [view, setView] = useState<View>("list");
-  const boardRef = useRef<ActivityBoardHandle>(null);
+  const [showArchived, setShowArchived] = useState(false);
   // Etiqueta "Alteração" dos projetos: as demandas com ela (ou com pedido de alteração aberto) vão para "Alterações".
   const taskLabels = useTaskLabels();
   const changeLabelId = taskLabels.find((label) => foldName(label.name) === "alteracao")?._id;
@@ -266,52 +202,35 @@ export default function TasksPage() {
     }
   }
 
-  /** Cartões de resumo: na lista filtram; no quadro levam à coluna. */
-  function pickStatus(next: BoardColumn) {
-    if (view === "board") {
-      boardRef.current?.focusColumn(next);
-      return;
-    }
-    // No calendário, o resumo abre a lista já filtrada.
-    if (view === "calendar") {
-      changeView("list");
-      setStatus(next);
-      return;
-    }
-    setStatus(status === next && next !== "pending" ? "pending" : next);
-  }
-
   const today = todayISO();
   const tomorrow = addDays(today, 1);
-  const tasks = useMemo(() => data || [], [data]);
+  const all = useMemo(() => data || [], [data]);
 
   // Filtros de pessoa, tipo e busca (o status fica de fora para os contadores).
-  const base = useMemo(() => {
+  const filtered = useMemo(() => {
     const q = normalize(query.trim());
-    return tasks.filter(
+    return all.filter(
       (task) =>
         (!person || task.ownerId === person || (task.assigneeIds || []).includes(person)) &&
         (!type || task.type === type) &&
         (!q || normalize(`${task.title} ${task.leadName || ""} ${task.projectName || ""} ${task.notes || ""}`).includes(q)),
     );
-  }, [tasks, person, type, query]);
+  }, [all, person, type, query]);
 
-  const counts = useMemo(() => {
-    const result = { pending: 0, overdue: 0, today: 0, week: 0, done: 0, changes: 0, boardPending: 0 };
-    const week = addDays(today, 7);
-    for (const task of base) {
-      if (inChanges(task, changeLabelId)) result.changes += 1;
-      if (boardColumnOf(task, today, changeLabelId) === "pending") result.boardPending += 1;
-      if (task.done) result.done += 1;
-      else {
-        result.pending += 1;
-        if (task.dueDate && task.dueDate < today) result.overdue += 1;
-        if (task.dueDate === today) result.today += 1;
-        if (task.dueDate && task.dueDate > today && task.dueDate <= week) result.week += 1;
-      }
-    }
-    return result;
-  }, [base, today, changeLabelId]);
+  const base = useMemo(() => filtered.filter((task) => !isArchived(task, today)), [filtered, today]);
+  // Calendário: as dos meses passados continuam no próprio dia; só sai o que foi arquivado à mão.
+  const calendarTasks = useMemo(() => filtered.filter((task) => !archivedByHand(task)), [filtered]);
+
+  /** Arquivadas por mês de conclusão, do mais recente para o mais antigo. */
+  const archivedMonths = useMemo(() => {
+    const map = new Map<string, Task[]>();
+    const list = filtered.filter((task) => isArchived(task, today));
+    list.sort((a, b) => String(b.doneAt || b.updatedAt).localeCompare(String(a.doneAt || a.updatedAt)));
+    for (const task of list) map.set(finishedMonth(task), [...(map.get(finishedMonth(task)) || []), task]);
+    return [...map];
+  }, [filtered, today]);
+
+  const finished = useMemo(() => base.filter((task) => task.done), [base]);
 
   const visible = useMemo(() => base.filter((task) => matchesStatus(task, status, today, changeLabelId)), [base, status, today, changeLabelId]);
 
@@ -363,6 +282,31 @@ export default function TasksPage() {
     }
   }
 
+  /** Arquiva ou traz de volta concluídas (várias de uma vez pedem confirmação). */
+  async function archive(list: Task[], archived: boolean) {
+    if (!list.length) return;
+    if (
+      list.length > 1 &&
+      !(await confirmDialog({
+        title: `Arquivar ${list.length} atividades concluídas?`,
+        message: "Elas saem desta tela e ficam em ⋯ → Ver arquivadas, de onde dá para trazer de volta.",
+        confirmLabel: "Arquivar",
+      }))
+    )
+      return;
+    setNotice("");
+    try {
+      const saved = new Map<string, Pick<Task, "archivedAt" | "unarchivedAt">>();
+      for (let index = 0; index < list.length; index += 500) {
+        const part = await tasksApi.archive(list.slice(index, index + 500).map((task) => task._id), archived);
+        part.forEach((item) => saved.set(item._id, { archivedAt: item.archivedAt, unarchivedAt: item.unarchivedAt }));
+      }
+      setData((current) => (current || []).map((task) => (saved.has(task._id) ? { ...task, ...saved.get(task._id) } : task)));
+    } catch (err) {
+      setNotice(apiError(err, archived ? "Não foi possível arquivar." : "Não foi possível desarquivar."));
+    }
+  }
+
   /** Calendário: soltar em outro dia muda a data. */
   async function reschedule(task: Task, dueDate: string) {
     setNotice("");
@@ -406,7 +350,39 @@ export default function TasksPage() {
     ...(person ? [{ key: "person", label: personName || "Pessoa", onRemove: () => setPerson("") }] : []),
     ...(type ? [{ key: "type", label: labelOf("taskType", type), onRemove: () => setType("") }] : []),
   ];
-  const openTask = openId ? tasks.find((task) => task._id === openId) || null : null;
+  const openTask = openId ? all.find((task) => task._id === openId) || null : null;
+
+  const viewSwitch = (
+    <div className="seg max-sm:grid max-sm:w-full max-sm:grid-cols-3" role="tablist" aria-label="Visualização">
+      {VIEWS.map((option) => (
+        <button key={option.value} type="button" role="tab" aria-selected={view === option.value} className="seg-item px-4 max-sm:!px-2 max-sm:!py-1 max-sm:!text-[12.5px]" onClick={() => changeView(option.value)}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+  const newButton = (
+    <button type="button" className="btn-primary" onClick={() => setCreating({})}>
+      <HiOutlinePlus className="h-4 w-4" /> Nova atividade
+    </button>
+  );
+  const moreMenu = (
+    <OverflowMenu
+      plain
+      items={[
+        { label: "Ver arquivadas", icon: <HiOutlineArchiveBox className="h-4 w-4" />, onClick: () => setShowArchived(true) },
+        finished.length > 0 && { label: `Arquivar concluídas (${finished.length})`, icon: <HiOutlineCheckCircle className="h-4 w-4" />, onClick: () => void archive(finished, true) },
+      ]}
+    />
+  );
+  const backButton = (
+    <button type="button" className="btn-secondary" onClick={() => setShowArchived(false)}>
+      <span aria-hidden>←</span> Atividades
+    </button>
+  );
+  const row = (task: Task, archived: boolean) => (
+    <TaskRow key={task._id} task={task} today={today} archived={archived} onOpen={() => setOpenId(task._id)} onToggle={() => void toggle(task)} onArchive={() => void archive([task], !archived)} />
+  );
 
   return (
     <>
@@ -414,86 +390,96 @@ export default function TasksPage() {
         <title>Atividades | Noma</title>
       </Head>
       <ListHeader
-        title="Atividades"
-        description="Tudo o que precisa ser feito: suas atividades, as que você participa e as demandas dos projetos."
-        actions={
-          <button type="button" className="btn-primary" onClick={() => setCreating({})}>
-            <HiOutlinePlus className="h-4 w-4" /> Nova atividade
-          </button>
+        title={showArchived ? "Atividades arquivadas" : "Atividades"}
+        actions={showArchived ? backButton : <>{viewSwitch}{newButton}{moreMenu}</>}
+        mobile={
+          showArchived
+            ? { below: backButton }
+            : {
+                aside: <span className="flex-1" />,
+                actions: (
+                  <>
+                    <button type="button" className="btn-secondary h-9 w-9 border-transparent bg-charcoal/[0.12] !p-0 hover:bg-charcoal/[0.18]" aria-label="Nova atividade" title="Nova atividade" onClick={() => setCreating({})}>
+                      <HiOutlinePlus className="h-5 w-5" />
+                    </button>
+                    {moreMenu}
+                  </>
+                ),
+                below: viewSwitch,
+              }
         }
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-        <StatTile icon={HiOutlineExclamationTriangle} label="Atrasadas" value={counts.overdue} tone="text-burgundy" active={view === "list" && status === "overdue"} onClick={() => pickStatus("overdue")} />
-        <StatTile
-          icon={HiOutlineClipboardDocumentList}
-          label="Pendentes"
-          hint={`${counts.week} nos próximos 7 dias`}
-          value={view === "board" ? counts.boardPending : counts.pending}
-          tone="text-tan"
-          active={view === "list" && status === "pending"}
-          onClick={() => pickStatus("pending")}
-        />
-        <StatTile icon={HiOutlineSun} label="Para hoje" value={counts.today} tone="text-gold" active={view === "list" && status === "today"} onClick={() => pickStatus("today")} />
-        <StatTile
-          icon={HiOutlineArrowPath}
-          label="Alterações"
-          value={counts.changes}
-          tone="text-burgundy"
-          active={view === "list" && status === "changes"}
-          onClick={() => pickStatus("changes")}
-        />
-        <StatTile icon={HiOutlineCheckCircle} label="Concluídas" value={counts.done} tone="text-sage" active={view === "list" && status === "done"} onClick={() => pickStatus("done")} />
-      </div>
-
-      <FilterBar
-        search={{ value: query, onChange: setQuery, placeholder: "Buscar atividade, negociação ou projeto" }}
-        chips={chips}
-      >
-        <div className="seg shrink-0 max-sm:col-span-2 max-sm:w-full max-sm:[&>button]:flex-1" role="tablist" aria-label="Visualização">
-          {(
-            [
-              { value: "list", label: "Lista" },
-              { value: "board", label: "Quadro" },
-              { value: "calendar", label: "Calendário" },
-            ] as const
-          ).map((option) => (
-            <button key={option.value} type="button" role="tab" aria-selected={view === option.value} className="seg-item px-3 py-1 text-[12.5px]" onClick={() => changeView(option.value)}>
-              {option.label}
-            </button>
-          ))}
-        </div>
-        {view === "list" ? (
-          <Select
-            value={status}
-            onChange={(value) => setStatus(value as StatusFilter)}
-            options={STATUS_FILTERS.map((item) => ({
-              value: item.value,
-              label: `${item.label} (${base.filter((task) => matchesStatus(task, item.value, today, changeLabelId)).length})`,
-            }))}
-          />
-        ) : null}
+      <FilterBar popover mobileSheet search={{ value: query, onChange: setQuery, placeholder: "Buscar atividade, negociação ou projeto" }} chips={chips}>
         <Select value={person} onChange={setPerson} placeholder="Todas as pessoas" options={[{ value: "", label: "Todas as pessoas" }, ...userOptions]} />
         <OptionSelect list="taskType" value={type} onChange={setType} emptyLabel="Todos os tipos" placeholder="Todos os tipos" noAdd />
       </FilterBar>
 
       {notice || error ? <p className="mb-3 rounded-lg border border-burgundy/20 bg-burgundy/[0.06] px-4 py-3 text-sm text-burgundy">{notice || error}</p> : null}
 
-      {view === "calendar" ? (
-        isLoading ? <div className="skeleton h-[480px] rounded-3xl" /> : <ActivityCalendar tasks={base} today={today} onOpen={(task) => setOpenId(task._id)} onCreate={(dueDate) => setCreating({ dueDate })} onMove={(task, dueDate) => void reschedule(task, dueDate)} />
+      {showArchived ? (
+        <section className="card p-3 sm:p-5">
+          {isLoading ? (
+            <div className="skeleton h-40" />
+          ) : archivedMonths.length ? (
+            <div className="space-y-5">
+              {archivedMonths.map(([month, list]) => (
+                <section key={month} aria-label={monthLabel(month)}>
+                  <h2 className="mb-1 px-2 text-[13px] font-semibold text-charcoal sm:px-3">
+                    {monthLabel(month)} <span className="ml-1 font-normal tabular-nums text-charcoal/50">{list.length}</span>
+                  </h2>
+                  <ul>{list.map((task) => row(task, true))}</ul>
+                </section>
+              ))}
+            </div>
+          ) : (
+            <p className="px-4 py-12 text-center text-sm text-charcoal/55">
+              {chips.length || query.trim() ? "Nenhuma arquivada com esses filtros." : "Nada arquivado ainda. As concluídas vêm para cá sozinhas na virada do mês."}
+            </p>
+          )}
+        </section>
+      ) : view === "calendar" ? (
+        isLoading ? <div className="skeleton h-[480px] rounded-3xl" /> : <ActivityCalendar tasks={calendarTasks} today={today} onOpen={(task) => setOpenId(task._id)} onCreate={(dueDate) => setCreating({ dueDate })} onMove={(task, dueDate) => void reschedule(task, dueDate)} />
       ) : view === "board" ? (
         isLoading ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {[0, 1, 2, 3].map((item) => (
-              <div key={item} className="skeleton h-48 rounded-3xl" />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+            {[0, 1, 2, 3, 4].map((item) => (
+              <div key={item} className="skeleton h-72 rounded-2xl" />
             ))}
           </div>
         ) : (
-          <ActivityBoard ref={boardRef} tasks={base} today={today} changeLabelId={changeLabelId} onOpen={(task) => setOpenId(task._id)} onMove={(task, target) => void move(task, target)} />
+          <ActivityBoard
+            tasks={base}
+            today={today}
+            changeLabelId={changeLabelId}
+            onOpen={(task) => setOpenId(task._id)}
+            onMove={(task, target) => void move(task, target)}
+            onArchive={(list) => void archive(list, true)}
+            onCreate={(dueDate) => setCreating({ dueDate })}
+          />
         )
       ) : (
       <section className="card p-3 sm:p-5">
-        <form onSubmit={quickAdd} className="mb-2 flex items-center gap-2 px-1 sm:px-0">
+        <div role="tablist" aria-label="Situação" className="-mx-1 mb-3 flex gap-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {STATUS_FILTERS.map((item) => {
+            const count = base.filter((task) => matchesStatus(task, item.value, today, changeLabelId)).length;
+            const active = status === item.value;
+            return (
+              <button
+                key={item.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setStatus(item.value)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] transition ${active ? "bg-charcoal/[0.09] font-semibold text-charcoal" : "text-charcoal/60 hover:bg-charcoal/[0.05] hover:text-charcoal"}`}
+              >
+                {item.label}
+                <span className={`tabular-nums ${item.value === "overdue" && count ? "font-semibold text-burgundy" : "opacity-60"}`}>{count}</span>
+              </button>
+            );
+          })}
+        </div>
+        <form onSubmit={quickAdd} className="mb-2 flex items-center gap-1">
           <input
             id="nova-atividade"
             className="input-search min-w-0 flex-1"
@@ -501,7 +487,7 @@ export default function TasksPage() {
             value={quick}
             onChange={(event) => setQuick(event.target.value)}
           />
-          <button type="button" className="btn-secondary shrink-0" onClick={() => setCreating({ title: quick.trim(), dueDate: status === "today" ? today : "" })}>
+          <button type="button" className="shrink-0 rounded-full px-3 py-2 text-[13px] font-medium text-charcoal/60 transition hover:bg-charcoal/[0.05] hover:text-charcoal" onClick={() => setCreating({ title: quick.trim(), dueDate: status === "today" ? today : "" })}>
             Mais detalhes
           </button>
         </form>
@@ -516,20 +502,10 @@ export default function TasksPage() {
           <div className="space-y-5 pt-2">
             {groups.map((group) => (
               <section key={group.key} aria-label={group.label}>
-                <header className="mb-1 flex items-center gap-2 border-b border-charcoal/[0.06] px-2 pb-1.5 sm:px-3">
-                  <h2 className={`text-[13px] font-semibold ${group.tone}`}>{group.label}</h2>
-                  <span className="rounded-md bg-charcoal/[0.06] px-1.5 py-0.5 text-[11px] font-semibold text-charcoal/60">{group.tasks.length}</span>
-                  {group.key === "today" || group.key === "tomorrow" ? (
-                    <span className="text-xs text-charcoal/45">
-                      {weekday(group.key === "today" ? today : tomorrow)}, {formatDateOnly(group.key === "today" ? today : tomorrow)}
-                    </span>
-                  ) : null}
-                </header>
-                <ul className="divide-y divide-charcoal/[0.04]">
-                  {group.tasks.map((task) => (
-                    <TaskRow key={task._id} task={task} today={today} onOpen={() => setOpenId(task._id)} onToggle={() => void toggle(task)} />
-                  ))}
-                </ul>
+                <h2 className={`mb-1 px-2 text-[13px] font-semibold sm:px-3 ${group.tone}`}>
+                  {group.label} <span className="ml-1 font-normal tabular-nums text-charcoal/50">{group.tasks.length}</span>
+                </h2>
+                <ul>{group.tasks.map((task) => row(task, false))}</ul>
               </section>
             ))}
           </div>
@@ -539,10 +515,10 @@ export default function TasksPage() {
               <HiOutlineCheckCircle className="h-6 w-6" />
             </span>
             <p className="mt-3 text-sm font-semibold text-charcoal">
-              {tasks.length === 0 ? "Nenhuma atividade ainda" : status === "overdue" ? "Nada atrasado. Tudo em dia!" : status === "today" ? "Nada para hoje" : "Nenhuma atividade com esses filtros"}
+              {all.length === 0 ? "Nenhuma atividade ainda" : status === "overdue" ? "Nada atrasado. Tudo em dia!" : status === "today" ? "Nada para hoje" : "Nenhuma atividade com esses filtros"}
             </p>
             <p className="mt-1 max-w-sm text-xs text-charcoal/55">
-              {tasks.length === 0
+              {all.length === 0
                 ? "Crie tarefas, reuniões e compromissos, defina responsável e mencione quem participa."
                 : "Ajuste os filtros ou crie uma nova atividade."}
             </p>
@@ -569,6 +545,7 @@ export default function TasksPage() {
         initial={openTask}
         onClose={() => setOpenId(null)}
         onChanged={upsert}
+        onArchive={(task, archived) => archive([task], archived)}
         onDeleted={(id) => setData((current) => (current || []).filter((task) => task._id !== id))}
       />
     </>

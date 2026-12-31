@@ -33,10 +33,10 @@ export default function OptionListsPage() {
       </Head>
       <SettingsHeader
         title="Listas de opções"
-        description="Tudo o que aparece nos campos de seleção do sistema. Você também pode cadastrar direto do formulário pelo atalho “+ Cadastrar nova opção”."
+        description="O que aparece nos campos de seleção do sistema."
       />
 
-      <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <div className="grid gap-6 lg:grid-cols-[250px_minmax(0,1fr)]">
         <nav className="card self-start p-3 max-lg:overflow-x-auto max-lg:[scrollbar-width:thin]">
           <div className="flex min-w-max gap-1 lg:hidden">
             {OPTION_LISTS.map((item) => {

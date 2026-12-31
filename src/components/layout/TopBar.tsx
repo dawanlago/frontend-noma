@@ -68,7 +68,7 @@ interface CreateItem {
 const CREATE_ITEMS: CreateItem[] = [
   { label: "Negociação", hint: "Nova negociação no funil", href: "/crm?novo=1", quick: "lead", module: "crm", icon: <HiOutlineBriefcase /> },
   { label: "Contato", hint: "Pessoa da base", href: "/contatos?novo=contato", quick: "contact", module: "base", icon: <HiOutlineUser /> },
-  { label: "Empresa", hint: "Cliente, fornecedor ou parceiro", href: "/empresas?novo=empresa", quick: "company", module: "base", icon: <HiOutlineBuildingOffice2 /> },
+  { label: "Empresa", hint: "Cliente, fornecedor ou parceiro", href: "/contatos?novo=empresa", quick: "company", module: "base", icon: <HiOutlineBuildingOffice2 /> },
   { label: "Atividade", hint: "Tarefa do checklist", href: "/atividades?novo=1", quick: "task", module: "atividades", icon: <HiOutlineCheckCircle /> },
   { label: "Entrada", hint: "Valor recebido ou a receber", href: "/financeiro?novo=entrada", module: "financeiro", icon: <HiOutlineArrowTrendingUp />, divider: true },
   { label: "Despesa", hint: "Custo pago ou previsto", href: "/financeiro?novo=despesa", module: "financeiro", icon: <HiOutlineArrowTrendingDown /> },
@@ -76,9 +76,11 @@ const CREATE_ITEMS: CreateItem[] = [
 
 interface TopBarProps {
   onMenuClick: () => void;
+  /** Mostra o ☰ também no computador (telas sem o menu lateral). */
+  menuAlways?: boolean;
 }
 
-export default function TopBar({ onMenuClick }: TopBarProps) {
+export default function TopBar({ onMenuClick, menuAlways }: TopBarProps) {
   const router = useRouter();
   const { user, logout, can } = useAuth();
   const [userAnchor, setUserAnchor] = useState<null | HTMLElement>(null);
@@ -100,7 +102,7 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
     // à moldura, que é fixa na janela, para o conteúdo passar por baixo sem emenda).
     <header className="relative z-[1100] flex h-14 shrink-0 flex-nowrap items-center gap-1.5 px-2 sm:h-[72px] sm:gap-2 sm:px-5 lg:sticky lg:top-0 lg:h-[var(--app-top)] lg:px-8 noma-topbar">
       <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-3">
-        <IconButton onClick={onMenuClick} sx={{ display: { lg: "none" }, p: { xs: 0.75, sm: 1 } }} aria-label="Abrir menu">
+        <IconButton onClick={onMenuClick} sx={{ display: menuAlways ? undefined : { lg: "none" }, p: { xs: 0.75, sm: 1 } }} aria-label="Abrir menu">
           <MenuRounded />
         </IconButton>
         {/* No celular a logo fica menor para sobrar espaço para o seletor de empresa. */}

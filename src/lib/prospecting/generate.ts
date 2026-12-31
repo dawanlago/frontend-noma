@@ -441,11 +441,11 @@ export function generateProspecting(form: ProspectForm, settings: ProspectSettin
   const assessmentCopy: Record<BaseQuality, { title: string; text: string }> = {
     missing: {
       title: "Falta um motivo específico",
-      text: "Sem uma observação real, a mensagem vira mais uma oferta genérica. Olhe o perfil, o site ou o espaço da empresa e anote algo concreto: um lançamento, um tipo de post, algo que falta. Por enquanto, usamos um argumento do segmento.",
+      text: "Sem uma observação real, a mensagem vira mais uma oferta genérica. Olhe o perfil, o site ou o espaço da empresa e anote algo concreto: um lançamento, um tipo de post, algo que falta. Por enquanto, usamos um argumento da área escolhida.",
     },
     generic: {
       title: "Falta um motivo específico",
-      text: "Essa observação poderia ser dita para qualquer empresa. Cite algo concreto que você viu — um produto, um post, uma mudança recente — para mostrar que olhou de verdade. Por enquanto, usamos um argumento do segmento.",
+      text: "Essa observação poderia ser dita para qualquer empresa. Cite algo concreto que você viu — um produto, um post, uma mudança recente — para mostrar que olhou de verdade. Por enquanto, usamos um argumento da área escolhida.",
     },
     good: {
       title: "Boa base para abordar",

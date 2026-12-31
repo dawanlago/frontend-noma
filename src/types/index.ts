@@ -189,6 +189,8 @@ export interface User {
   permissions: ModuleKey[];
   /** Nível de acesso por módulo na empresa ativa. */
   access?: Record<ModuleKey, AccessLevel>;
+  /** Pode abrir a agenda da equipe (Administrador, Gestor ou Agenda em "Todos"). */
+  teamAgenda?: boolean;
   /** Em /auth/me: empresa ativa e as que o usuário pode abrir. */
   orgId?: string;
   orgs?: OrgSummary[];
@@ -214,6 +216,7 @@ export interface Company {
   website: string;
   affinity: number;
   kinds: string[];
+  tags?: string[];
   supplierCategory: string;
   pixKey: string;
   notes: string;
@@ -248,6 +251,7 @@ export interface Contact {
   companyIds?: string[];
   affinity: number;
   kinds: string[];
+  tags?: string[];
   supplierCategory: string;
   pixKey: string;
   notes: string;
@@ -494,6 +498,9 @@ export interface Task extends Owned {
   status: TaskStatus;
   done: boolean;
   doneAt?: string;
+  /** Arquivada à mão / trazida de volta (ver lib/taskArchive). */
+  archivedAt?: string;
+  unarchivedAt?: string;
   leadId?: string;
   leadName?: string;
   notes: string;
@@ -548,6 +555,8 @@ export interface Task extends Owned {
 
 export interface NoteGroup {
   _id: string;
+  /** Pasta do espaço (todos do espaço veem); vazio = só de quem criou. */
+  spaceId?: string;
   name: string;
   order: number;
 }
@@ -665,6 +674,15 @@ export interface NoteSpace {
   canWrite?: boolean;
 }
 
+export type PresenceStatus = "online" | "away" | "offline";
+
+export interface SpacesLive {
+  unread: Record<string, number>;
+  favorites: string[];
+  /** `at`: última atividade (ausente) ou última vez visto (offline). */
+  people: Record<string, { status: PresenceStatus; since?: string; at?: string }>;
+}
+
 export type NoteSpaceRole = "admin" | "editor" | "viewer";
 
 export interface NoteSpacePerson {
@@ -687,6 +705,10 @@ export interface Note {
   shared: boolean;
   /** Recado do mural (não entra na lista de páginas). */
   mural?: boolean;
+  /** Fixada no topo da lista. */
+  pinned?: boolean;
+  /** Guia fixado: quem responde pelas etapas dele. */
+  responsibleId?: string;
   checklist?: NoteChecklistItem[];
   /** Detalhes extras do parecer. */
   review?: { result: string; steps: string; nextStep: string };
@@ -1299,7 +1321,7 @@ export interface SpaceMessage {
   kind: "message" | "system";
   /** Markdown simples: menções "@" são links [@Nome](/contatos/<id>). */
   text: string;
-  meta?: { taskId?: string; projectId?: string; link?: string };
+  meta?: { taskId?: string; projectId?: string; link?: string; event?: "start" | "stage" | "done" | "end" };
   createdAt: string;
 }
 

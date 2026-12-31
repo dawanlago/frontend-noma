@@ -13,7 +13,7 @@ export const MODULES: ModuleInfo[] = [
   { key: "crm", label: "CRM Comercial", description: "Funis e negociações.", paths: ["/crm", "/whatsapp", "/extensao-whatsapp"] },
   { key: "atividades", label: "Atividades", description: "Checklist de atividades.", paths: ["/atividades"] },
   { key: "agenda", label: "Agenda", description: "Calendário de compromissos.", paths: ["/agenda"] },
-  { key: "anotacoes", label: "Espaços", description: "Páginas, mural e conversa de cada equipe (antigo Anotações).", paths: ["/anotacoes", "/espacos"] },
+  { key: "anotacoes", label: "Espaços", description: "Páginas, mural e conversa de cada equipe (antigo Anotações).", paths: ["/anotacoes", "/espacos", "/quadros", "/diario"] },
   { key: "formularios", label: "Formulários", description: "Formulários com link para clientes.", paths: ["/formularios"] },
   { key: "nps", label: "NPS", description: "Pesquisas de satisfação e respostas.", paths: ["/nps"] },
   { key: "prospeccao", label: "Gerador de Prospecção", description: "Mensagens de primeira abordagem.", paths: ["/prospeccao"] },

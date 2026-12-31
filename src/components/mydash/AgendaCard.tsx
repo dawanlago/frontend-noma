@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { HiOutlineCheck, HiOutlineChevronLeft, HiOutlineChevronRight } from "react-icons/hi2";
+import { HiOutlineCheck, HiOutlineChevronLeft, HiOutlineChevronRight, HiOutlineLockClosed } from "react-icons/hi2";
 import HubCard from "@/components/hub/HubCard";
 import { alertDialog } from "@/components/ui/DialogHost";
 import { useAsyncData } from "@/hooks/useAsyncData";
@@ -143,6 +143,11 @@ export default function AgendaCard({
               {dayTasks.filter((task) => task.done).length}/{dayTasks.length} concluídas
             </span>
           </div>
+          {data?.closed?.includes(selected) ? (
+            <p className="mb-2 flex items-center gap-2 rounded-2xl bg-charcoal/[0.06] px-3 py-2.5 text-[13px] font-medium text-charcoal/75">
+              <HiOutlineLockClosed className="h-4 w-4 shrink-0" /> Agenda fechada
+            </p>
+          ) : null}
           {isLoading && !data ? (
             <p className="py-6 text-center text-[13px] text-charcoal/50">Carregando...</p>
           ) : dayTasks.length ? (
@@ -169,7 +174,7 @@ export default function AgendaCard({
                 </li>
               ))}
             </ul>
-          ) : (
+          ) : data?.closed?.includes(selected) ? null : (
             <p className="rounded-2xl bg-charcoal/[0.03] py-6 text-center text-[13px] text-charcoal/50">Nada marcado para este dia.</p>
           )}
         </div>

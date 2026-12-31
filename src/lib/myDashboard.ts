@@ -151,6 +151,8 @@ export interface MyAgenda {
   month: string;
   days: Record<string, { total: number; open: number }>;
   tasks: AgendaTask[];
+  /** Dias do mês com a agenda fechada. */
+  closed?: string[];
 }
 
 const params = (values: Record<string, string | undefined>) =>

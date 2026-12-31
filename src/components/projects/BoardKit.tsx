@@ -545,6 +545,8 @@ interface BoardColumnProps {
   footer?: ReactNode;
   /** Ocupa a largura que sobra (poucas colunas, telas largas). */
   fluid?: boolean;
+  /** Retângulo fixo: ocupa sempre a altura toda (`maxHeight`) e divide a largura da tela com as outras. */
+  fill?: boolean;
   children: ReactNode;
 }
 
@@ -563,6 +565,7 @@ export function BoardColumn({
   subheader,
   footer,
   fluid = false,
+  fill = false,
   children,
 }: BoardColumnProps) {
   const isOver = useDragValue(store, (state) => state.over?.col === id);
@@ -587,11 +590,11 @@ export function BoardColumn({
     <section
       data-drop-col={id}
       aria-label={label}
-      className={`flex w-[85vw] shrink-0 snap-start flex-col rounded-2xl border transition sm:w-[280px] ${fluid ? "lg:w-auto lg:min-w-[260px] lg:flex-1" : ""} ${ring}`}
-      style={maxHeight ? { maxHeight } : undefined}
+      className={`flex w-[85vw] shrink-0 snap-start flex-col rounded-2xl border transition sm:w-[280px] ${fill ? "lg:w-auto lg:min-w-[200px] lg:flex-1" : fluid ? "lg:w-auto lg:min-w-[260px] lg:flex-1" : ""} ${ring}`}
+      style={maxHeight ? (fill ? { height: maxHeight } : { maxHeight }) : undefined}
     >
       <header className="shrink-0 px-3 pb-2 pt-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex min-h-7 items-center justify-between gap-2">
           <h3 className="min-w-0 truncate text-[13px] font-semibold text-charcoal" title={label}>
             {title}
           </h3>

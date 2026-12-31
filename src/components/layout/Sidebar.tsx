@@ -25,6 +25,8 @@ const COMPACT_KEY = "noma:menu-compact-v2";
 interface SidebarProps {
   open: boolean;
   onClose: () => void;
+  /** Sem o menu fixo no computador: só a gaveta, aberta pelo ☰. */
+  drawerOnly?: boolean;
 }
 
 function useAllowed() {
@@ -389,7 +391,7 @@ function useCompactMenu(): [boolean, (value: boolean) => void] {
   return [compact, update];
 }
 
-export default function Sidebar({ open, onClose }: SidebarProps) {
+export default function Sidebar({ open, onClose, drawerOnly }: SidebarProps) {
   const [compact, setCompact] = useCompactMenu();
   const width = compact ? RAIL_WIDTH : PANEL_MENU_WIDTH;
   return (
@@ -400,19 +402,21 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
         onClose={onClose}
         ModalProps={{ keepMounted: true }}
         sx={{
-          display: { xs: "block", lg: "none" },
+          display: drawerOnly ? "block" : { xs: "block", lg: "none" },
           [`& .MuiDrawer-paper`]: { width: Math.min(DRAWER_WIDTH + 32, 320), maxWidth: "86vw", boxSizing: "border-box", border: 0, bgcolor: "var(--frame-bg)" },
         }}
       >
         <MenuBody onNavigate={onClose} />
       </Drawer>
-      {/* No computador o menu fica dentro do painel, preso ao rolar a página. */}
+      {drawerOnly ? null : (
+      /* No computador o menu fica dentro do painel, preso ao rolar a página. */
       <aside
         className="noma-sidepanel sticky top-[calc(var(--app-top)+0.75rem)] hidden max-h-[calc(100vh-7.625rem)] shrink-0 self-start overflow-hidden rounded-[22px] lg:flex lg:flex-col"
         style={{ width, transition: "width 0.3s cubic-bezier(0.16, 1, 0.3, 1)" }}
       >
         {compact ? <RailBody onExpand={() => setCompact(false)} /> : <MenuBody onCompact={() => setCompact(true)} />}
       </aside>
+      )}
     </>
   );
 }

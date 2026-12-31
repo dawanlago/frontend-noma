@@ -3,9 +3,12 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Menu from "@mui/material/Menu";
+import Divider from "@mui/material/Divider";
+import ListSubheader from "@mui/material/ListSubheader";
 import MenuItem from "@mui/material/MenuItem";
 import {
   HiChevronDown,
+  HiOutlineCheck,
   HiOutlineCog6Tooth,
   HiOutlineEllipsisHorizontal,
   HiOutlineEye,
@@ -25,7 +28,6 @@ import OptionSelect from "@/components/options/OptionSelect";
 import OwnerFilter, { useOwnerName } from "@/components/tools/OwnerFilter";
 import FilterBar, { type FilterChip } from "@/components/ui/FilterBar";
 import ListHeader from "@/components/ui/ListHeader";
-import HideValuesToggle from "@/components/ui/HideValuesToggle";
 import AnimatedValue from "@/components/ui/AnimatedValue";
 import Select from "@/components/ui/Select";
 import { LEAD_TEMPERATURES, MONTH_NAMES } from "@/lib/constants";
@@ -33,6 +35,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import { computeLeadMetrics, EMPTY_LEAD_FILTERS, filterLeads, formatPercent, type LeadFilters } from "@/lib/crm/metrics";
+import { CARD_FIELDS, useCardFields } from "@/lib/crm/cardFields";
 import { formToPayload, type LeadFormState } from "@/lib/crm/model";
 import { useOnCreated } from "@/lib/createdEvents";
 import { apiError } from "@/lib/errors";
@@ -45,8 +48,8 @@ import { confirmDialog } from "@/components/ui/DialogHost";
 type CrmTab = "pipeline" | "list" | "reports";
 
 const FUNNEL_KEY = "noma:crm:funnel";
-/** Funil em tela larga: o "Na mesa" (todos os funis) fica recolhido para o quadro ganhar altura. */
-const ON_TABLE_KEY = "noma:crm:on-table-open";
+/** Os números completos (e o "Na mesa", de todos os funis) ficam recolhidos até a pessoa abrir. */
+const NUMBERS_KEY = "noma:crm:numbers-open";
 
 const TABS: { value: CrmTab; label: string }[] = [
   { value: "pipeline", label: "Funil" },
@@ -74,18 +77,19 @@ export default function CrmPage() {
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [valuesHidden, setValuesHidden] = useValuesHidden();
-  const [onTableOpen, setOnTableOpen] = useState(false);
+  const [cardFields, toggleCardField] = useCardFields();
+  const [numbersOpen, setNumbersOpen] = useState(false);
   useEffect(() => {
     try {
-      setOnTableOpen(localStorage.getItem(ON_TABLE_KEY) === "1");
+      setNumbersOpen(localStorage.getItem(NUMBERS_KEY) === "1");
     } catch {
       // Sem armazenamento local: começa recolhido.
     }
   }, []);
-  function toggleOnTable() {
-    setOnTableOpen((open) => {
+  function toggleNumbers() {
+    setNumbersOpen((open) => {
       try {
-        localStorage.setItem(ON_TABLE_KEY, open ? "0" : "1");
+        localStorage.setItem(NUMBERS_KEY, open ? "0" : "1");
       } catch {
         // Só não lembra a escolha.
       }
@@ -130,13 +134,6 @@ export default function CrmPage() {
   const metrics = useMemo(() => computeLeadMetrics(filtered), [filtered]);
   const openCount = useMemo(() => filtered.filter((lead) => lead.status === "open").length, [filtered]);
   const ownerName = useOwnerName(ownerId, "crm");
-  // Total "Na mesa" (em aberto em todos os funis), mostrado no botão que abre o resumo no Funil.
-  const onTableTotal = useMemo(
-    () => (data || []).filter((lead) => lead.status === "open").reduce((total, lead) => total + (Number(lead.value) || 0), 0),
-    [data],
-  );
-  // Quadro fixo (Funil em tela larga): resumo mais baixo e "Na mesa" recolhível.
-  const compact = tab === "pipeline";
   const chips: FilterChip[] = [
     filters.search ? { key: "search", label: `Busca: ${filters.search}`, onRemove: () => setFilters((f) => ({ ...f, search: "" })) } : null,
     filters.service
@@ -166,21 +163,18 @@ export default function CrmPage() {
     ownerId ? { key: "owner", label: ownerName || "Usuário", onRemove: () => setOwnerId("") } : null,
   ].filter((chip): chip is FilterChip => Boolean(chip));
 
-  const stats: { label: string; value: string; hint?: string; money?: boolean; fill?: number; fillTone?: string; tone?: string }[] = [
+  const stats: { label: string; value: string; hint?: string; money?: boolean; tone?: string }[] = [
     {
       label: "Valor em aberto",
       value: formatCurrencyBRL(metrics.openValue),
       hint: `${openCount} negociaç${openCount === 1 ? "ão aberta" : "ões abertas"}`,
       money: true,
-      fill: metrics.total ? openCount / metrics.total : 0,
     },
     {
       label: "Vendas feitas",
-      fillTone: "bg-sage",
       value: formatCurrencyBRL(metrics.wonValue),
       hint: `${metrics.wonCount} venda${metrics.wonCount === 1 ? "" : "s"}`,
       money: true,
-      fill: metrics.total ? metrics.wonCount / metrics.total : 0,
       tone: "text-sage",
     },
     { label: "Ticket médio", value: formatCurrencyBRL(metrics.averageTicket), money: true },
@@ -188,7 +182,6 @@ export default function CrmPage() {
       label: "Taxa de conversão",
       value: formatPercent(metrics.conversionRate),
       hint: `${metrics.wonCount} de ${metrics.total}`,
-      fill: metrics.conversionRate,
     },
     { label: "Negociações no funil", value: String(metrics.total) },
   ];
@@ -351,6 +344,7 @@ export default function CrmPage() {
           leads={filtered}
           today={today}
           showOwner={isAdmin}
+          cardFields={cardFields}
           onOpen={openLead}
           onEdit={(lead) => setModal({ open: true, lead })}
           onDelete={(lead) => void quickDelete(lead)}
@@ -378,6 +372,22 @@ export default function CrmPage() {
     }
     return <LeadsTable leads={filtered} funnels={funnels} today={today} showOwner={isAdmin} onOpen={openLead} />;
   }
+
+  const summaryLine = (
+    <button
+      type="button"
+      aria-expanded={numbersOpen}
+      aria-controls="crm-numbers"
+      onClick={toggleNumbers}
+      className="flex min-w-0 items-center gap-1.5 rounded-full px-3 py-2 text-[13px] text-charcoal/60 transition hover:bg-charcoal/[0.05] hover:text-charcoal"
+    >
+      <span className="truncate">
+        <strong data-money className="font-semibold text-charcoal">{formatCurrencyBRL(metrics.openValue)}</strong> em aberto · {openCount} negociaç{openCount === 1 ? "ão" : "ões"}
+      </span>
+      <HiChevronDown className={`h-4 w-4 shrink-0 transition ${numbersOpen ? "rotate-180" : ""}`} aria-hidden />
+      <span className="sr-only">{numbersOpen ? "Esconder os números" : "Ver todos os números"}</span>
+    </button>
+  );
 
   return (
     <>
@@ -410,21 +420,22 @@ export default function CrmPage() {
               </button>
             ))}
           </div>
-          <HideValuesToggle />
-          {can("configuracoes") ? (
-            <Link href="/configuracoes/funis" className="btn-ghost h-9 w-9" aria-label="Gerenciar funis" title="Gerenciar funis">
-              <HiOutlineCog6Tooth className="h-5 w-5" />
-            </Link>
-          ) : null}
-          <button type="button" className="btn-secondary border-transparent bg-charcoal/[0.12] hover:bg-charcoal/[0.18]" onClick={openNew}>
-            <HiOutlinePlus className="h-4 w-4" />
-            {/* No Funil cada coluna já tem o seu "+ Nova negociação": aqui o rótulo encurta para o cabeçalho caber numa linha. */}
-            <span className={compact ? "hidden min-[1536px]:inline" : "hidden sm:inline"}>Nova negociação</span>
-            <span className={compact ? "min-[1536px]:hidden" : "sm:hidden"}>Nova</span>
+          <button type="button" className="btn-primary" onClick={openNew}>
+            <HiOutlinePlus className="h-4 w-4" /> Nova negociação
+          </button>
+          <button
+            type="button"
+            className="btn-ghost h-9 w-9"
+            aria-label="Mais opções"
+            title="Mais opções"
+            aria-haspopup="menu"
+            aria-expanded={Boolean(moreAnchor)}
+            onClick={(event) => setMoreAnchor(event.currentTarget)}
+          >
+            <HiOutlineEllipsisHorizontal className="h-5 w-5" />
           </button>
           </>
         }
-        back={{ href: "/", label: "Painel" }}
         mobile={{
           aside: funnels.length ? (
             <FunnelPicker compact funnels={funnels} value={funnel?._id || ""} counts={openCounts} canManage={can("configuracoes")} onChange={pickFunnel} />
@@ -444,28 +455,6 @@ export default function CrmPage() {
               >
                 <HiOutlineEllipsisHorizontal className="h-5 w-5" />
               </button>
-              <Menu
-                anchorEl={moreAnchor}
-                open={Boolean(moreAnchor)}
-                onClose={() => setMoreAnchor(null)}
-                anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-                transformOrigin={{ vertical: "top", horizontal: "right" }}
-              >
-                <MenuItem
-                  onClick={() => {
-                    setValuesHidden(!valuesHidden);
-                    setMoreAnchor(null);
-                  }}
-                >
-                  {valuesHidden ? <HiOutlineEye className="mr-2.5 h-4 w-4" /> : <HiOutlineEyeSlash className="mr-2.5 h-4 w-4" />}
-                  {valuesHidden ? "Mostrar valores" : "Ocultar valores"}
-                </MenuItem>
-                {can("configuracoes") ? (
-                  <MenuItem component={Link} href="/configuracoes/funis" onClick={() => setMoreAnchor(null)}>
-                    <HiOutlineCog6Tooth className="mr-2.5 h-4 w-4" /> Gerenciar funis
-                  </MenuItem>
-                ) : null}
-              </Menu>
             </>
           ),
           below: (
@@ -487,16 +476,43 @@ export default function CrmPage() {
         }}
       />
 
+      <Menu
+        anchorEl={moreAnchor}
+        open={Boolean(moreAnchor)}
+        onClose={() => setMoreAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+      >
+        <MenuItem
+          onClick={() => {
+            setValuesHidden(!valuesHidden);
+            setMoreAnchor(null);
+          }}
+        >
+          {valuesHidden ? <HiOutlineEye className="mr-2.5 h-4 w-4" /> : <HiOutlineEyeSlash className="mr-2.5 h-4 w-4" />}
+          {valuesHidden ? "Mostrar valores" : "Ocultar valores"}
+        </MenuItem>
+        {can("configuracoes") ? (
+          <MenuItem component={Link} href="/configuracoes/funis" onClick={() => setMoreAnchor(null)}>
+            <HiOutlineCog6Tooth className="mr-2.5 h-4 w-4" /> Gerenciar funis
+          </MenuItem>
+        ) : null}
+        <Divider />
+        <ListSubheader sx={{ lineHeight: "32px", fontSize: 12 }}>Mostrar também no cartão</ListSubheader>
+        {CARD_FIELDS.filter((item) => item.key !== "owner" || isAdmin).map((item) => (
+          <MenuItem key={item.key} dense role="menuitemcheckbox" aria-checked={cardFields.includes(item.key)} onClick={() => toggleCardField(item.key)}>
+            <HiOutlineCheck className={`mr-2.5 h-4 w-4 ${cardFields.includes(item.key) ? "" : "invisible"}`} />
+            {item.label}
+          </MenuItem>
+        ))}
+      </Menu>
+
       <FilterBar
+        popover
+        trailing={summaryLine}
         search={{ value: filters.search, onChange: (search) => setFilters({ ...filters, search }), placeholder: "Buscar negociação, contato ou empresa" }}
-        // No Funil o total já aparece no resumo e em cada coluna: sem a linha do contador, o quadro ganha altura.
-        count={
-          compact
-            ? undefined
-            : filtered.length === leads.length
-            ? `${filtered.length} negociaç${filtered.length === 1 ? "ão" : "ões"} neste funil`
-            : `${filtered.length} de ${leads.length} negociações neste funil`
-        }
+        // O total já aparece no resumo: o contador só entra quando a busca ou um filtro esconde alguma coisa.
+        count={filtered.length === leads.length ? undefined : `${filtered.length} de ${leads.length} negociações`}
         chips={chips}
         mobileSheet
         onClear={() => {
@@ -578,53 +594,23 @@ export default function CrmPage() {
         ) : null}
       </section>
 
-      <section
-        className={`noma-stagger mb-6 grid grid-cols-2 max-sm:hidden gap-x-6 gap-y-5 border-b border-charcoal/[0.07] pb-6 min-[701px]:gap-x-4 lg:gap-x-6 ${
-          compact ? "min-[701px]:mb-4 min-[701px]:grid-cols-6 min-[701px]:pb-4 [@media(min-width:701px)_and_(max-height:800px)]:mb-3 [@media(min-width:701px)_and_(max-height:800px)]:pb-3" : "min-[701px]:grid-cols-5"
-        }`}
-      >
-        {stats.map((stat) => (
-          <div key={stat.label} className="min-w-0 max-sm:last:col-span-2">
-            <p className="stat-label truncate">{stat.label}</p>
-            <p
-              data-money={stat.money || undefined}
-              className={`stat-number mt-1 truncate !text-[22px] sm:!text-[26px] ${compact ? "min-[701px]:!text-[20px] lg:!text-[22px] [@media(min-width:701px)_and_(max-height:800px)]:mt-0.5 [@media(min-width:701px)_and_(max-height:800px)]:!text-[18px]" : ""} ${stat.tone || ""}`}
-            >
-              <AnimatedValue value={stat.value} />
-            </p>
-            <p className={`mt-0.5 h-4 truncate text-[12px] text-charcoal/55 ${compact ? "[@media(min-width:701px)_and_(max-height:800px)]:hidden" : ""}`}>{stat.hint || ""}</p>
-            {/* Janela baixa no Funil: só rótulo e número, para sobrar altura para o quadro. */}
-            <div className={`mt-2.5 h-[3px] overflow-hidden rounded-full bg-charcoal/[0.1] ${compact ? "min-[701px]:mt-2 [@media(min-width:701px)_and_(max-height:800px)]:hidden" : ""}`} aria-hidden>
-              {stat.fill ? (
-                <div className={`h-full rounded-full ${stat.fillTone || "bg-charcoal/45"}`} style={{ width: `${Math.min(100, Math.max(2, (stat.fill || 0) * 100))}%` }} />
-              ) : null}
-            </div>
-          </div>
-        ))}
-        {compact && data && funnels.length ? (
-          <button
-            type="button"
-            aria-expanded={onTableOpen}
-            aria-controls="crm-on-table"
-            onClick={toggleOnTable}
-            className="hidden min-w-0 flex-col items-start rounded-2xl text-left transition hover:opacity-80 min-[701px]:flex"
-          >
-            <span className="stat-label flex w-full items-center gap-1 truncate !text-tan">
-              Na mesa <HiChevronDown className={`h-3.5 w-3.5 shrink-0 transition ${onTableOpen ? "rotate-180" : ""}`} />
-            </span>
-            <span data-money className="stat-number mt-1 block w-full truncate !text-[20px] text-tan lg:!text-[22px] [@media(min-width:701px)_and_(max-height:800px)]:mt-0.5 [@media(min-width:701px)_and_(max-height:800px)]:!text-[18px]">
-              <AnimatedValue value={formatCurrencyBRL(onTableTotal)} />
-            </span>
-            <span className="mt-0.5 h-4 w-full truncate text-[12px] text-charcoal/55 [@media(min-width:701px)_and_(max-height:800px)]:hidden">todos os funis</span>
-          </button>
-        ) : null}
-      </section>
-
-      {/* "Na mesa" soma todos os funis; o resumo acima é só do funil aberto, com os filtros. */}
-      {/* No Funil em tela larga fica recolhido (abre pelo "Na mesa" do resumo) para o quadro ganhar altura. */}
-      {data && funnels.length ? (
-        <div id="crm-on-table" className={`max-sm:hidden ${compact && !onTableOpen ? "min-[701px]:hidden" : ""}`}>
-          <OnTableSummary leads={data} funnels={funnels} currentFunnelId={funnel?._id} ownerName={ownerId ? ownerName : ""} onPickFunnel={pickFunnel} />
+      {/* Números completos do funil (com os filtros) e o "Na mesa", que soma todos os funis. */}
+      {numbersOpen ? (
+        <div id="crm-numbers" className="mb-5 max-sm:hidden">
+          <section className="mb-4 flex flex-wrap gap-x-10 gap-y-4" aria-label="Números do funil">
+            {stats.map((stat) => (
+              <div key={stat.label} className="min-w-0">
+                <p className="stat-label">{stat.label}</p>
+                <p data-money={stat.money || undefined} className={`stat-number mt-0.5 !text-[20px] ${stat.tone || ""}`}>
+                  <AnimatedValue value={stat.value} />
+                </p>
+                {stat.hint ? <p className="text-[12px] text-charcoal/55">{stat.hint}</p> : null}
+              </div>
+            ))}
+          </section>
+          {data && funnels.length ? (
+            <OnTableSummary leads={data} funnels={funnels} currentFunnelId={funnel?._id} ownerName={ownerId ? ownerName : ""} onPickFunnel={pickFunnel} className="mb-0" />
+          ) : null}
         </div>
       ) : null}
 

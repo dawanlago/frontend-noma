@@ -99,7 +99,7 @@ export default function ProspectingPage() {
             <SaveStatus state="saved" local />
             {can("configuracoes") ? (
               <Link href="/configuracoes/prospeccao" className="btn-secondary">
-                Editar mensagens
+                Áreas e mensagens
               </Link>
             ) : null}
             <button
@@ -144,7 +144,7 @@ export default function ProspectingPage() {
                   onChange={(event) => update({ person: event.target.value })}
                 />
               </Field>
-              <Field label="Segmento">
+              <Field label="Área ou nicho">
                 <OptionSelect list="prospectSegment" value={form.segment} onChange={(segment) => update({ segment })} />
               </Field>
               <Field label="Como encontrou?">

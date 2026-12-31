@@ -115,7 +115,7 @@ export function CompanyStep({ data, setData }: StepProps) {
               {busy ? "Processando…" : company.logo ? "Trocar logo" : "Enviar logo"}
             </button>
             {brandLogo && company.logo !== brandLogo ? (
-              <button type="button" className="btn-ghost justify-start !px-0 text-sm" onClick={() => set({ logo: brandLogo })}>
+              <button type="button" className="btn-ghost w-auto justify-start whitespace-nowrap !px-0 text-sm" onClick={() => set({ logo: brandLogo })}>
                 Usar logo da Noma
               </button>
             ) : null}

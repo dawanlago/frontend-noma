@@ -57,8 +57,8 @@ export async function prepareOffline(userId: string, onProgress: (done: number, 
   const details: (() => Promise<unknown>)[] = [];
   await run([
     () => resources.tasks.list(),
-    // Mesmos filtros com que a Agenda e os Roteiros abrem.
-    () => resources.tasks.list({ otherOrgs: "1" }),
+    // A própria agenda, como a tela abre.
+    () => resources.agenda(),
     () => resources.users.list(),
     () => resources.contacts.list(),
     () => resources.funnels.list(),

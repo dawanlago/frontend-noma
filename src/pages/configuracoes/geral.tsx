@@ -61,8 +61,7 @@ export default function GeneralSettingsPage() {
         <title>Geral e identidade | Configurações | Noma</title>
       </Head>
       <SettingsHeader
-        title="Geral e identidade visual"
-        description="Como a produtora aparece no sistema, nas mensagens e nos documentos."
+        title="Nome, marca e juros"
         actions={
           <button type="button" className="btn-primary" disabled={isSaving} onClick={() => void handleSave()}>
             {isSaving ? "Salvando..." : "Salvar alterações"}
@@ -71,38 +70,16 @@ export default function GeneralSettingsPage() {
       />
       {status ? <p className="mb-4 text-sm font-medium text-charcoal/70">{status}</p> : null}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="card p-5 sm:p-6">
-          <h2 className="text-base font-semibold text-charcoal">Produtora e frase de entrada</h2>
-          <p className="mb-5 mt-1 text-sm text-charcoal/55">
-            Use <code className="rounded bg-beige px-1">{"{nome}"}</code> para o primeiro nome de quem está logado.
-          </p>
-          <div className="grid gap-4">
-            <Field label="Nome da produtora" hint="Aparece no topo do sistema e na apresentação das mensagens de prospecção.">
-              <input className="input-search" value={form.companyName} onChange={(e) => setForm({ ...form, companyName: e.target.value })} />
-            </Field>
-            <Field label="Chamada acima do título (Início)">
-              <input className="input-search" value={form.welcomeEyebrow} onChange={(e) => setForm({ ...form, welcomeEyebrow: e.target.value })} />
-            </Field>
-            <Field label="Frase de entrada">
-              <textarea
-                className="input-search min-h-[72px] resize-y"
-                value={form.welcomeTitle}
-                onChange={(e) => setForm({ ...form, welcomeTitle: e.target.value })}
-              />
-            </Field>
-            <Field label="Texto de apoio">
-              <textarea
-                className="input-search min-h-[72px] resize-y"
-                value={form.welcomeText}
-                onChange={(e) => setForm({ ...form, welcomeText: e.target.value })}
-              />
-            </Field>
-          </div>
+      <div className="grid max-w-3xl gap-5">
+        <section id="produtora" className="card scroll-mt-4 p-5 sm:p-6">
+          <h2 className="mb-4 text-base font-semibold text-charcoal">Produtora</h2>
+          <Field label="Nome da produtora" hint="Aparece no topo do sistema e na apresentação das mensagens de prospecção.">
+            <input className="input-search" value={form.companyName} onChange={(e) => setForm({ ...form, companyName: e.target.value })} />
+          </Field>
         </section>
 
-        <section className="card p-5 sm:p-6">
-          <h2 className="text-base font-semibold text-charcoal">Identidade visual</h2>
+        <section id="identidade" className="card scroll-mt-4 p-5 sm:p-6">
+          <h2 className="text-base font-semibold text-charcoal">Logo e cores</h2>
           <p className="mb-5 mt-1 text-sm text-charcoal/55">
             Cores e logo usados no PDF do briefing. A cor marcada com estrela é a padrão dos documentos novos.
           </p>
@@ -156,7 +133,7 @@ export default function GeneralSettingsPage() {
           </button>
         </section>
 
-        <section className="card p-5 sm:p-6">
+        <section id="juros" className="card scroll-mt-4 p-5 sm:p-6">
           <h2 className="text-base font-semibold text-charcoal">Juros e multa por atraso</h2>
           <p className="mb-5 mt-1 text-sm text-charcoal/55">
             Aplicados às entradas recebidas depois do vencimento e somados ao valor recebido. Deixe em 0 para não cobrar. O usual é multa de 2% e

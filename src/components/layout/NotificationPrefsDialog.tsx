@@ -90,7 +90,7 @@ export default function NotificationPrefsDialog({ open, onClose }: { open: boole
               <strong>Som das notificações</strong>
               <span className="block text-xs text-charcoal/55">Um toque curto quando chega um aviso novo (com o sistema aberto, neste navegador).</span>
             </label>
-            <button type="button" className="btn-ghost h-7 shrink-0 px-2.5 text-xs" onClick={() => playNotificationSound({ force: true })}>
+            <button type="button" className="btn-ghost h-7 w-auto shrink-0 whitespace-nowrap px-2.5 text-xs" onClick={() => playNotificationSound({ force: true })}>
               Ouvir
             </button>
           </div>

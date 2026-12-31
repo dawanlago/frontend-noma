@@ -68,6 +68,9 @@ export const tasksApi = {
     await api.delete(`/tasks/${id}`);
     announceTaskChange({ taskId: id });
   },
+  /** Arquiva (ou traz de volta) atividades concluídas na tela de Atividades. */
+  archive: async (ids: string[], archived: boolean) =>
+    (await api.post<{ data: Pick<Task, "_id" | "archivedAt" | "unarchivedAt">[] }>("/tasks/archive", { ids, archived })).data.data,
   addComment: async (id: string, text: string) => (await api.post<{ data: Task }>(`/tasks/${id}/comments`, { text })).data.data,
   removeComment: async (id: string, commentId: string) => (await api.delete<{ data: Task }>(`/tasks/${id}/comments/${commentId}`)).data.data,
   /** Etapas da demanda (checklist dentro do cartão). */

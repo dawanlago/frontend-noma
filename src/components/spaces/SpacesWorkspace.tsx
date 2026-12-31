@@ -1,50 +1,42 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import {
-  HiOutlineArrowUpTray,
-  HiOutlineBell,
-  HiOutlineChatBubbleLeftRight,
-  HiOutlineChevronDown,
-  HiOutlineChevronLeft,
-  HiOutlineClipboardDocumentCheck,
-  HiOutlineCog6Tooth,
-  HiOutlineMagnifyingGlass,
-  HiOutlinePencilSquare,
-  HiOutlinePlus,
-  HiOutlineUsers,
-  HiOutlineXMark,
-} from "react-icons/hi2";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
+import { HiOutlineChevronDown, HiOutlineChevronLeft, HiOutlineMagnifyingGlass, HiOutlinePlus, HiOutlineXMark } from "react-icons/hi2";
+import EntityAvatar from "@/components/base/Avatar";
 import NotesMural from "@/components/notes/NotesMural";
-import { canEditPage } from "@/components/notes/NotePageEditor";
-import { KIND_LETTER } from "@/components/notes/noteUi";
+import SpaceChat from "@/components/notes/SpaceChat";
+import { OverflowMenu } from "@/components/projects/BoardKit";
+import { NoteFolders, NoteList } from "@/components/spaces/NotesBrowser";
 import ObsidianImport from "@/components/spaces/ObsidianImport";
+import PresencePanel, { PresenceDot, statusOf } from "@/components/spaces/PresencePanel";
 import SpaceAlertsPanel from "@/components/spaces/SpaceAlertsPanel";
 import SpacePeople from "@/components/spaces/SpacePeople";
 import Modal from "@/components/ui/Modal";
 import { confirmDialog } from "@/components/ui/DialogHost";
+import { showToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspaceMode } from "@/contexts/WorkspaceModeContext";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import { apiError } from "@/lib/errors";
+import { obsidianFiles, obsidianZip } from "@/lib/obsidianExport";
+import { diaryApi, type DiaryArea } from "@/lib/diary";
 import { resources } from "@/lib/resources";
 import { uploadToCloudinary } from "@/lib/upload";
-import type { Note, NoteKind, NoteSpace } from "@/types";
+import { mentions } from "@/lib/whiteboard/api";
+import type { Note, NoteGroup, NoteKind, NoteSpace, SpacesLive } from "@/types";
 
 /*
- * Espaços (antigas "Anotações" / "Notas e pareceres"), em três painéis no estilo Notion:
- * - Esquerda: árvore de espaços (grupos que abrem e fecham, contador de páginas, "+" por espaço),
- *   busca por página, filtro por tipo (Todas, Notas, Pareceres, Docs) e "+ Novo espaço".
- *   Página não compartilhada com o espaço mostra "Só eu".
- * - Centro: a página aberta (NotePageEditor), com o modo Editar.
- * - Direita: começa fechado; abre por "Mural e conversa" (ou Pessoas / Avisos do cabeçalho), com as abas
- *   Mural, Conversa, Pessoas e Avisos — tudo do espaço da página.
- * Responsivo: acima de 1180 px os três painéis; até 1180 px o painel direito substitui a página;
- * até 760 px um painel por vez, com "‹ Páginas" para voltar.
- * Endereço: ?pagina=<id> abre a página; ?espaco=<id>&aba=mural|conversa|pessoas|avisos abre o painel
- * (links dos avisos); ?nova=1&espaco=&tipo= abre uma página nova.
+ * Espaços: cada espaço tem duas abas.
+ * - Conversa: espaços com as não lidas à esquerda, o chat no centro (com os avisos automáticos do diário) e,
+ *   à direita, quem está online e o diário de hoje.
+ * - Notas: pastas, lista (fixadas em grupo próprio) e a nota aberta ao lado, com mapa mental.
+ * Mural, avisos, documentos e configurações ficam no ⋯.
+ * Endereço: ?pagina=<id> abre a nota; ?espaco=<id>&aba=conversa|notas|mural|pessoas|avisos abre o espaço
+ * (links dos avisos); ?nova=1&espaco=&tipo= abre uma nota nova.
  */
 
 const NotePageEditor = dynamic(() => import("@/components/notes/NotePageEditor"), {
@@ -52,60 +44,26 @@ const NotePageEditor = dynamic(() => import("@/components/notes/NotePageEditor")
   loading: () => <div className="skeleton h-[420px] rounded-3xl" />,
 });
 
-type KindFilter = "todas" | NoteKind;
-type RightTab = "mural" | "conversa" | "pessoas" | "avisos";
-type MobilePane = "tree" | "page" | "right";
+type Tab = "conversa" | "notas";
+type Panel = "mural" | "pessoas" | "avisos" | "online" | "";
 
-const KIND_FILTERS: { value: KindFilter; label: string }[] = [
-  { value: "todas", label: "Todas" },
-  { value: "nota", label: "Notas" },
-  { value: "parecer", label: "Pareceres" },
-  { value: "documento", label: "Docs" },
-];
-
-const RIGHT_TABS: { value: RightTab; label: string }[] = [
-  { value: "mural", label: "Mural" },
-  { value: "conversa", label: "Conversa" },
-  { value: "pessoas", label: "Pessoas" },
-  { value: "avisos", label: "Avisos" },
-];
-
+/** Notas que não estão em nenhum espaço (só a pessoa vê). */
 const NO_SPACE = "sem-espaco";
-
-const normalize = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const shortName = (space?: NoteSpace) => (space ? space.name.replace(/^Espaço\s+/i, "") : "Sem espaço");
-const isRightTab = (value: unknown): value is RightTab => RIGHT_TABS.some((tab) => tab.value === value);
-
-interface Selection {
-  spaceId: string;
-  /** Página aberta (vazio = nenhuma ou página nova ainda não salva). */
-  pageId: string;
-  /** Chave do editor: muda ao abrir outra página, não quando a página nova é criada. */
-  editorKey: string;
-  preset?: { spaceId?: string; kind?: NoteKind };
-}
-
-function HeaderButton({ icon, label, count, active, onClick }: { icon: JSX.Element; label: string; count?: number; active?: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold transition ${
-        active ? "bg-charcoal text-surface" : "bg-charcoal/[0.06] text-charcoal/75 hover:bg-charcoal/10 hover:text-charcoal"
-      }`}
-    >
-      <span className="text-[15px]">{icon}</span>
-      <span className="hidden min-[420px]:inline">{label}</span>
-      {count ? <span className={`rounded-full px-1.5 text-[10.5px] ${active ? "bg-surface/20" : "bg-tan text-on-accent"}`}>{count}</span> : null}
-    </button>
-  );
-}
-
+const LIVE_MS = 20_000;
 const MURAL_TITLE = "Atualização do dia";
+
+const shortName = (space?: NoteSpace) => (space ? space.name.replace(/^Espaço\s+/i, "") : "Sem espaço");
 
 /** Recado publicado no mural (os antigos são reconhecidos pelo título): aparece só no mural. */
 const isMuralPost = (note: Note) => note.mural === true || (Boolean(note.spaceId) && note.shared && (note.kind || "nota") === "nota" && note.title.trim() === MURAL_TITLE);
+
+interface OpenNote {
+  /** Vazio = nota nova ainda não salva. */
+  id: string;
+  /** Muda ao abrir outra nota, não quando a nova é criada. */
+  key: string;
+  preset?: { spaceId?: string; kind?: NoteKind; groupId?: string };
+}
 
 export default function SpacesWorkspace() {
   const router = useRouter();
@@ -117,16 +75,18 @@ export default function SpacesWorkspace() {
 
   const [spaces, setSpaces] = useState<NoteSpace[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
+  const [groups, setGroups] = useState<NoteGroup[]>([]);
+  const [live, setLive] = useState<SpacesLive | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
-  const [kindFilter, setKindFilter] = useState<KindFilter>("todas");
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const [selection, setSelection] = useState<Selection | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [rightOpen, setRightOpen] = useState(false);
-  const [rightTab, setRightTab] = useState<RightTab>("mural");
-  const [mobilePane, setMobilePane] = useState<MobilePane>("tree");
+  const [spaceId, setSpaceId] = useState("");
+  const [tab, setTab] = useState<Tab>("conversa");
+  const [folderId, setFolderId] = useState("");
+  const [open, setOpen] = useState<OpenNote | null>(null);
+  const [panel, setPanel] = useState<Panel>("");
+  const [chatSearch, setChatSearch] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [spaceAnchor, setSpaceAnchor] = useState<HTMLElement | null>(null);
   const [spaceForm, setSpaceForm] = useState<{ space: NoteSpace | null; name: string } | null>(null);
   const [savingSpace, setSavingSpace] = useState(false);
   const [obsidianOpen, setObsidianOpen] = useState(false);
@@ -135,234 +95,261 @@ export default function SpacesWorkspace() {
   const newCounter = useRef(0);
   const routeHandled = useRef("");
 
-  useEffect(() => {
-    Promise.all([resources.notes.spaces.list(), resources.notes.list()])
-      .then(([spaceList, noteList]) => {
-        setSpaces(spaceList);
-        setNotes(noteList);
-      })
-      .catch((err) => setError(apiError(err, "Não foi possível carregar os espaços.")))
-      .finally(() => setLoading(false));
+  const reloadNotes = useCallback(async () => {
+    const [noteList, groupList] = await Promise.all([resources.notes.list(), resources.notes.groups.list()]);
+    setNotes(noteList);
+    setGroups(groupList);
   }, []);
 
-  const spaceIds = useMemo(() => new Set(spaces.map((space) => space._id)), [spaces]);
-  const writableSpaces = spaces.filter((space) => space.canWrite !== false && (space.isMember || space.myRole === "admin"));
-  const defaultSpaceId = writableSpaces.find((space) => space.mode === spaceMode)?._id || writableSpaces[0]?._id || spaces[0]?._id || "";
-  const spaceOfNote = (note: Note) => (note.spaceId && spaceIds.has(note.spaceId) ? note.spaceId : NO_SPACE);
-
-  /* ---------- Endereço (?pagina= / ?espaco=&aba= / ?nova=1) ---------- */
-
-  const isNarrow = () => typeof window !== "undefined" && window.innerWidth <= 760;
-  /** Até esta largura o painel da direita ocupa o lugar da página. */
-  const rightCoversPage = () => typeof window !== "undefined" && window.innerWidth <= 1180;
-
   useEffect(() => {
-    if (loading || !router.isReady) return;
-    const signature = JSON.stringify(router.query);
-    if (routeHandled.current === signature) return;
-    routeHandled.current = signature;
-    const pagina = typeof router.query.pagina === "string" ? router.query.pagina : "";
-    const espaco = typeof router.query.espaco === "string" ? router.query.espaco : "";
-    const aba = router.query.aba;
-    if (router.query.nova === "1") {
-      const kind = router.query.tipo === "parecer" || router.query.tipo === "documento" ? (router.query.tipo as NoteKind) : "nota";
-      newPage(espaco && spaceIds.has(espaco) ? espaco : defaultSpaceId, kind);
-      return;
-    }
-    if (pagina) {
-      const note = notes.find((item) => item._id === pagina);
-      openPage(pagina, note ? spaceOfNote(note) : espaco || "", false);
-    } else if (espaco && spaceIds.has(espaco)) {
-      setSelection((current) => (current?.spaceId === espaco ? current : { spaceId: espaco, pageId: "", editorKey: `space-${espaco}` }));
-      setMobilePane("page");
-    } else if (!selection) {
-      // Primeira visita: abre a página mais recente do espaço da área escolhida no topo (no celular, a árvore).
-      const first = notes.filter((note) => spaceOfNote(note) === defaultSpaceId && !isMuralPost(note)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-      if (first && !isNarrow()) openPage(first._id, defaultSpaceId, false);
-      else if (defaultSpaceId) setSelection({ spaceId: defaultSpaceId, pageId: "", editorKey: `space-${defaultSpaceId}` });
-    }
-    if (isRightTab(aba)) openRight(aba, espaco && spaceIds.has(espaco) ? espaco : undefined);
-  }, [loading, router.isReady, router.query]); // eslint-disable-line react-hooks/exhaustive-deps
+    Promise.all([resources.notes.spaces.list().then(setSpaces), reloadNotes()])
+      .catch((err) => setError(apiError(err, "Não foi possível carregar os espaços.")))
+      .finally(() => setLoading(false));
+  }, [reloadNotes]);
+
+  // Presença e não lidas.
+  const refreshLive = useCallback(() => {
+    if (document.hidden || !navigator.onLine) return;
+    resources.notes.live().then(setLive).catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    refreshLive();
+    const timer = window.setInterval(refreshLive, LIVE_MS);
+    document.addEventListener("visibilitychange", refreshLive);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshLive);
+    };
+  }, [refreshLive]);
+
+  const spaceIds = useMemo(() => new Set(spaces.map((space) => space._id)), [spaces]);
+  const writable = spaces.filter((space) => space.canWrite !== false && (space.isMember || space.myRole === "admin"));
+  const defaultSpaceId = writable.find((space) => space.mode === spaceMode)?._id || writable[0]?._id || spaces[0]?._id || NO_SPACE;
+  const spaceOfNote = (note: Note) => (note.spaceId && spaceIds.has(note.spaceId) ? note.spaceId : NO_SPACE);
+  const space = spaces.find((item) => item._id === spaceId);
+  const area: DiaryArea = space?.mode === "comercial" ? "comercial" : "producao";
+  const spaceNotes = notes.filter((note) => spaceOfNote(note) === (spaceId || defaultSpaceId) && !isMuralPost(note));
+  const hasLoose = notes.some((note) => spaceOfNote(note) === NO_SPACE && !isMuralPost(note));
+  // Pastas do espaço e as minhas (de antes) que têm notas daqui; em "Sem espaço", as minhas.
+  const folders = groups.filter((group) => (group.spaceId ? group.spaceId === spaceId : !space || spaceNotes.some((note) => note.groupId === group._id)));
+  const canCreate = !space || space.canWrite !== false;
+  const people = space?.people || space?.members || [];
+
+  /* ---------- Endereço ---------- */
 
   function syncUrl(query: Record<string, string>) {
     routeHandled.current = JSON.stringify(query);
     void router.replace({ pathname: "/anotacoes", query }, undefined, { shallow: true });
   }
 
-  /* ---------- Ações ---------- */
+  useEffect(() => {
+    if (loading || !router.isReady) return;
+    const signature = JSON.stringify(router.query);
+    if (routeHandled.current === signature) return;
+    routeHandled.current = signature;
+    const text = (value: unknown) => (typeof value === "string" ? value : "");
+    const pagina = text(router.query.pagina);
+    const espaco = text(router.query.espaco);
+    const aba = text(router.query.aba);
+    const target = espaco && (spaceIds.has(espaco) || espaco === NO_SPACE) ? espaco : "";
+    if (router.query.nova === "1") {
+      const kind = router.query.tipo === "parecer" || router.query.tipo === "documento" ? (router.query.tipo as NoteKind) : "nota";
+      newNote(target || defaultSpaceId, kind, "");
+      return;
+    }
+    if (pagina) {
+      const note = notes.find((item) => item._id === pagina);
+      setSpaceId(note ? spaceOfNote(note) : target || defaultSpaceId);
+      setFolderId("");
+      setOpen({ id: pagina, key: pagina });
+      setTab("notas");
+      return;
+    }
+    const next = target || spaceId || defaultSpaceId;
+    setSpaceId(next);
+    setTab(aba === "notas" || next === NO_SPACE ? "notas" : "conversa");
+    if (aba === "mural" || aba === "pessoas" || aba === "avisos") setPanel(aba);
+  }, [loading, router.isReady, router.query]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function openPage(pageId: string, spaceId: string, updateUrl = true) {
-    setSelection({ spaceId: spaceId === NO_SPACE ? "" : spaceId, pageId, editorKey: pageId });
-    setEditing(false);
-    setMobilePane("page");
-    if (rightCoversPage()) setRightOpen(false);
-    if (updateUrl) syncUrl({ pagina: pageId });
+  /* ---------- Espaço e aba ---------- */
+
+  function chooseSpace(id: string) {
+    setSpaceAnchor(null);
+    setSpaceId(id);
+    setFolderId("");
+    setOpen(null);
+    setChatSearch("");
+    setSearching(false);
+    const nextTab = id === NO_SPACE ? "notas" : tab;
+    setTab(nextTab);
+    syncUrl({ espaco: id, aba: nextTab });
   }
 
-  function newPage(spaceId: string, kind: NoteKind = "nota") {
-    newCounter.current += 1;
-    setSelection({ spaceId, pageId: "", editorKey: `nova-${newCounter.current}`, preset: { spaceId, kind } });
-    setEditing(true);
-    setMobilePane("page");
-    if (rightCoversPage()) setRightOpen(false);
-    if (spaceId) setCollapsed((current) => new Set([...current].filter((id) => id !== spaceId)));
+  function chooseTab(next: Tab) {
+    setTab(next);
+    syncUrl(next === "notas" && open?.id ? { pagina: open.id } : { espaco: spaceId, aba: next });
   }
 
-  function openRight(tab: RightTab, spaceId?: string) {
-    if (spaceId) setSelection((current) => (current && current.spaceId === spaceId ? current : { spaceId, pageId: "", editorKey: `space-${spaceId}` }));
-    setRightTab(tab);
-    setRightOpen(true);
-    setMobilePane("right");
-  }
+  const markSpaceRead = useCallback((id: string) => setLive((current) => (current ? { ...current, unread: { ...current.unread, [id]: 0 } } : current)), []);
 
-  function closeRight() {
-    setRightOpen(false);
-    setMobilePane("page");
-  }
-
-  function toggleGroup(id: string) {
-    setCollapsed((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
+  function favorite(userId: string, on: boolean) {
+    setLive((current) => (current ? { ...current, favorites: on ? [...current.favorites, userId] : current.favorites.filter((id) => id !== userId) } : current));
+    resources.notes.setFavorite(userId, on).catch((err) => {
+      setError(apiError(err, "Não foi possível fixar a pessoa."));
+      refreshLive();
     });
   }
+
+  /* ---------- Notas ---------- */
+
+  function openNote(note: Note) {
+    setOpen({ id: note._id, key: note._id });
+    syncUrl({ pagina: note._id });
+  }
+
+  function newNote(target: string, kind: NoteKind = "nota", folder = folderId) {
+    newCounter.current += 1;
+    setSpaceId(target);
+    setTab("notas");
+    setOpen({ id: "", key: `nova-${newCounter.current}`, preset: { spaceId: target === NO_SPACE ? "" : target, kind, groupId: folder || undefined } });
+  }
+
+  function closeNote() {
+    setOpen(null);
+    syncUrl({ espaco: spaceId, aba: "notas" });
+  }
+
+  /** Nota apagada: fecha, se ainda for a que está na tela. */
+  const closeNoteIfOpen = (id: string) => {
+    setOpen((current) => (current?.id === id ? null : current));
+    if (new URLSearchParams(window.location.search).get("pagina") === id) syncUrl({ espaco: spaceId, aba: "notas" });
+  };
 
   function upsertNote(note: Note) {
     setNotes((current) => (current.some((item) => item._id === note._id) ? current.map((item) => (item._id === note._id ? { ...item, ...note } : item)) : [note, ...current]));
   }
 
-  function upsertSpace(space: NoteSpace) {
-    setSpaces((current) => (current.some((item) => item._id === space._id) ? current.map((item) => (item._id === space._id ? space : item)) : [...current, space]));
+  function upsertSpace(next: NoteSpace) {
+    setSpaces((current) => (current.some((item) => item._id === next._id) ? current.map((item) => (item._id === next._id ? next : item)) : [...current, next]));
   }
 
-  async function publishToMural(content: string, spaceId: string) {
+  async function attempt(action: () => Promise<void>, message: string) {
     setError("");
     try {
-      const note = await resources.notes.create({ title: MURAL_TITLE, content, kind: "nota", spaceId, shared: true, mural: true });
-      upsertNote(note);
+      await action();
+    } catch (err) {
+      setError(apiError(err, message));
+    }
+  }
+
+  const dropNote = (noteId: string, target: string) =>
+    void attempt(async () => {
+      const note = notes.find((item) => item._id === noteId);
+      if (!note || (note.groupId || "") === target) return;
+      const saved = await resources.notes.move(noteId, target);
+      // Sem pasta, o servidor não devolve o campo: limpa aqui também.
+      upsertNote({ ...saved, groupId: saved.groupId });
+      showToast({ message: target ? `Movida para ${folders.find((folder) => folder._id === target)?.name || "a pasta"}.` : "Nota sem pasta." });
+    }, "Não foi possível mover a nota.");
+
+  async function publishToMural(content: string, target: string) {
+    setError("");
+    try {
+      upsertNote(await resources.notes.create({ title: MURAL_TITLE, content, kind: "nota", spaceId: target, shared: true, mural: true }));
     } catch (err) {
       setError(apiError(err, "Não foi possível publicar no mural."));
       throw err;
     }
   }
 
-  /** Sobe um arquivo como página do tipo Documento no espaço aberto e abre a página. */
+  /** Sobe um arquivo como nota do tipo Documento no espaço aberto. */
   async function uploadDocument(file: File) {
     setUploading(true);
-    setError("");
-    try {
+    await attempt(async () => {
       const asset = await uploadToCloudinary(file, "arquivos", { fileName: file.name });
-      const target = currentSpace && currentSpace.canWrite !== false ? currentSpace._id : defaultSpaceId;
+      const target = space && space.canWrite !== false ? space._id : "";
       const note = await resources.notes.create({
         title: file.name.replace(/\.[^.]+$/, "") || file.name,
         content: "",
         kind: "documento",
         spaceId: target || undefined,
+        groupId: folderId || undefined,
         shared: false,
         attachments: [{ name: file.name, url: asset.url }],
       });
       upsertNote(note);
-      openPage(note._id, target || NO_SPACE);
-    } catch (err) {
-      setError(apiError(err, "Não foi possível enviar o documento."));
-    } finally {
-      setUploading(false);
-    }
+      setTab("notas");
+      openNote(note);
+    }, "Não foi possível enviar o documento.");
+    setUploading(false);
   }
+
+  const exportNotes = () =>
+    void attempt(async () => {
+      const ids = [...new Set(spaceNotes.flatMap((note) => [...note.content.matchAll(/\/quadros\/([a-f0-9]{24})/g)].map((match) => match[1])))];
+      const found = ids.length ? await mentions.names([], ids).catch(() => ({})) : {};
+      const names = Object.fromEntries(Object.entries(found).map(([id, value]) => [id, (value as { name: string }).name]));
+      const files = obsidianFiles(spaceNotes, folders, names);
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(obsidianZip(files));
+      link.download = `Notas - ${shortName(space)}.zip`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+      showToast({ message: `${files.length} ${files.length === 1 ? "nota exportada" : "notas exportadas"}. Descompacte na pasta do Obsidian.` });
+    }, "Não foi possível exportar as notas.");
+
+  /* ---------- Configuração do espaço ---------- */
 
   async function saveSpaceForm() {
     if (!spaceForm) return;
     const name = spaceForm.name.trim();
     if (!name) return;
     setSavingSpace(true);
-    try {
-      if (spaceForm.space) {
-        upsertSpace(await resources.notes.spaces.update(spaceForm.space._id, { name }));
-      } else {
+    await attempt(async () => {
+      if (spaceForm.space) upsertSpace(await resources.notes.spaces.update(spaceForm.space._id, { name }));
+      else {
         const created = await resources.notes.spaces.create({ name });
         upsertSpace(created);
-        // Espaço novo começa só com os administradores e quem criou: abre Pessoas para chamar a equipe.
-        openRight("pessoas", created._id);
+        // Espaço novo começa só com os administradores e quem criou: abre as pessoas para chamar a equipe.
+        setSpaceId(created._id);
+        setOpen(null);
+        setFolderId("");
+        setTab("conversa");
+        setPanel("pessoas");
       }
       setSpaceForm(null);
-    } catch (err) {
-      setError(apiError(err, "Não foi possível salvar o espaço."));
-    } finally {
-      setSavingSpace(false);
-    }
+    }, "Não foi possível salvar o espaço.");
+    setSavingSpace(false);
   }
 
-  async function deleteSpace(space: NoteSpace) {
+  async function deleteSpace(target: NoteSpace) {
     const ok = await confirmDialog({
-      title: `Excluir "${space.name}"?`,
-      message: "As páginas do espaço não são apagadas: ficam sem espaço e deixam de ser compartilhadas.",
+      title: `Excluir "${target.name}"?`,
+      message: "As notas do espaço não são apagadas: ficam sem espaço e deixam de ser compartilhadas.",
       confirmLabel: "Excluir",
       danger: true,
     });
     if (!ok) return;
-    try {
-      await resources.notes.spaces.remove(space._id);
-      setSpaces((current) => current.filter((item) => item._id !== space._id));
-      setNotes((current) => current.map((note) => (note.spaceId === space._id ? { ...note, spaceId: undefined, shared: false } : note)));
+    await attempt(async () => {
+      await resources.notes.spaces.remove(target._id);
+      setSpaces((current) => current.filter((item) => item._id !== target._id));
+      setNotes((current) => current.map((note) => (note.spaceId === target._id ? { ...note, spaceId: undefined, shared: false } : note)));
       setSpaceForm(null);
-      setSelection(null);
-      setRightOpen(false);
-    } catch (err) {
-      setError(apiError(err, "Não foi possível excluir o espaço."));
-    }
+      setOpen(null);
+      const next = spaces.find((item) => item._id !== target._id)?._id || NO_SPACE;
+      setSpaceId(next);
+      setTab(next === NO_SPACE ? "notas" : "conversa");
+    }, "Não foi possível excluir o espaço.");
   }
 
-  /* ---------- Árvore ---------- */
+  /* ---------- Tela ---------- */
 
-  const query = normalize(search.trim());
-  const visibleNotes = useMemo(
-    () =>
-      notes
-        .filter((note) => !isMuralPost(note))
-        .filter((note) => kindFilter === "todas" || (note.kind || "nota") === kindFilter)
-        .filter((note) => !query || normalize(`${note.title} ${note.content}`).includes(query))
-        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || b.updatedAt.localeCompare(a.updatedAt)),
-    [notes, kindFilter, query],
-  );
-  const groups = [
-    ...spaces.map((space) => ({ id: space._id, space, label: shortName(space), pages: visibleNotes.filter((note) => note.spaceId === space._id) })),
-    { id: NO_SPACE, space: undefined, label: "Sem espaço", pages: visibleNotes.filter((note) => spaceOfNote(note) === NO_SPACE) },
-  ].filter((group) => group.space || group.pages.length);
-
-  const currentSpace = spaces.find((space) => space._id === selection?.spaceId);
-  const currentNote = notes.find((note) => note._id === selection?.pageId);
-  const rightSpace = currentSpace || spaces.find((space) => space._id === defaultSpaceId);
-  const muralCount = rightSpace ? notes.filter((note) => note.shared && note.spaceId === rightSpace._id).length : 0;
-  const peopleCount = rightSpace ? (rightSpace.people?.length ?? rightSpace.memberIds.length) + (rightSpace.invites?.length || 0) : 0;
-  const canEditCurrent = currentNote ? canEditPage(currentNote, spaces, currentUserId) : false;
-
-  const headerActions = (
-    <>
-      <HeaderButton icon={<HiOutlineBell />} label="Avisos" active={rightOpen && rightTab === "avisos"} onClick={() => (rightOpen && rightTab === "avisos" ? closeRight() : openRight("avisos"))} />
-      <HeaderButton icon={<HiOutlineUsers />} label="Pessoas" count={peopleCount} active={rightOpen && rightTab === "pessoas"} onClick={() => (rightOpen && rightTab === "pessoas" ? closeRight() : openRight("pessoas"))} />
-      <HeaderButton
-        icon={<HiOutlineChatBubbleLeftRight />}
-        label="Mural e conversa"
-        count={muralCount}
-        active={rightOpen && (rightTab === "mural" || rightTab === "conversa")}
-        onClick={() => (rightOpen && (rightTab === "mural" || rightTab === "conversa") ? closeRight() : openRight(rightTab === "conversa" ? "conversa" : "mural"))}
-      />
-      {selection && (selection.pageId ? canEditCurrent : true) && !editing && (selection.pageId || selection.preset) ? (
-        <button type="button" className="btn-secondary h-9 rounded-full px-3.5 text-[12.5px]" onClick={() => setEditing(true)}>
-          <HiOutlinePencilSquare className="h-4 w-4" /> Editar
-        </button>
-      ) : null}
-    </>
-  );
-
-  const paneBase = "min-h-0 flex-col";
-  const treeClass = `${paneBase} ${mobilePane === "tree" ? "flex" : "hidden min-[761px]:flex"} w-full min-[761px]:w-[264px] min-[761px]:shrink-0 min-[761px]:border-r min-[761px]:border-charcoal/[0.07]`;
-  const centerClass = `${paneBase} hidden min-[1181px]:flex ${rightOpen ? "" : "min-[761px]:flex"} ${mobilePane === "page" ? "max-[760px]:flex" : ""} min-w-0 flex-1`;
-  const rightClass = rightOpen
-    ? `${paneBase} hidden min-[761px]:flex ${mobilePane === "right" ? "max-[760px]:flex" : ""} min-w-0 flex-1 min-[1181px]:w-[380px] min-[1181px]:flex-none min-[1181px]:border-l min-[1181px]:border-charcoal/[0.07]`
-    : "hidden";
+  const unread = (id: string) => live?.unread[id] || 0;
+  const { data: today } = useAsyncData(() => diaryApi.card(area), [area]);
+  const dayStarted = Boolean(today?.startedAt);
+  const pane = "min-h-0 flex-col rounded-3xl bg-charcoal/[0.035] p-3";
+  const height = "h-[calc(100dvh-var(--app-top)-215px)] min-h-[440px] lg:h-[calc(100dvh-var(--app-top)-150px)]";
+  const noteOpen = Boolean(open);
 
   return (
     <>
@@ -370,29 +357,119 @@ export default function SpacesWorkspace() {
         <title>Espaços | Noma</title>
       </Head>
 
-      <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[12px] text-charcoal/45">Rotina · espaços de trabalho</p>
-          <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-charcoal sm:text-[30px]">Espaços</h1>
-          <p className="mt-0.5 text-[13px] text-charcoal/55">Páginas, mural e conversa de cada equipe.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link href="/anotacoes/pareceres" className="btn-ghost h-10 w-auto shrink-0 gap-1.5 px-3 text-[13px] font-semibold" title="Histórico de pareceres" aria-label="Histórico de pareceres">
-            <HiOutlineClipboardDocumentCheck className="h-4 w-4" />
-            <span className="hidden sm:inline">Histórico</span>
-          </Link>
-          <button type="button" className="btn-secondary h-10 rounded-full px-3" disabled={uploading} onClick={() => fileRef.current?.click()} title="Enviar documento (PDF, planilha, imagem)">
-            <HiOutlineArrowUpTray className="h-4 w-4" />
-            <span className="hidden sm:inline">{uploading ? "Enviando..." : "Enviar documento"}</span>
+      <header className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h1 className="min-w-0">
+          <button type="button" className="flex max-w-full items-center gap-1.5 text-left text-[22px] font-semibold leading-tight tracking-tight text-charcoal sm:text-[26px]" aria-haspopup="menu" onClick={(event) => setSpaceAnchor(event.currentTarget)}>
+            <span className="truncate">{loading ? "Espaços" : shortName(space)}</span>
+            <HiOutlineChevronDown className="h-5 w-5 shrink-0 text-charcoal/50" />
           </button>
-          <button
-            type="button"
-            className="btn-primary h-10 rounded-full px-4"
-            disabled={!writableSpaces.length && !spaces.length}
-            onClick={() => newPage(currentSpace && currentSpace.canWrite !== false ? currentSpace._id : defaultSpaceId)}
+        </h1>
+        <Menu anchorEl={spaceAnchor} open={Boolean(spaceAnchor)} onClose={() => setSpaceAnchor(null)}>
+          {spaces.map((item) => (
+            <MenuItem key={item._id} selected={item._id === spaceId} onClick={() => chooseSpace(item._id)}>
+              <span className="mr-6 flex-1">{shortName(item)}</span>
+              {unread(item._id) ? <span className="rounded-full bg-tan px-1.5 text-[11px] font-semibold text-on-accent">{unread(item._id)}</span> : null}
+            </MenuItem>
+          ))}
+          {hasLoose || spaceId === NO_SPACE ? (
+            <MenuItem selected={spaceId === NO_SPACE} onClick={() => chooseSpace(NO_SPACE)}>
+              Sem espaço (só eu)
+            </MenuItem>
+          ) : null}
+          <MenuItem
+            onClick={() => {
+              setSpaceAnchor(null);
+              setSpaceForm({ space: null, name: "" });
+            }}
           >
-            <HiOutlinePlus className="h-4 w-4" /> Nova página
-          </button>
+            <span className="font-semibold text-tan">+ Novo espaço</span>
+          </MenuItem>
+        </Menu>
+
+        {space ? (
+          <div className="flex items-center gap-2">
+            <button type="button" className="flex items-center -space-x-1.5" aria-label="Ver quem está online" title="Quem está online" onClick={() => setPanel("online")}>
+              {people.slice(0, 4).map((person) => (
+                <span key={person._id} className="relative">
+                  <EntityAvatar name={person.name} image={person.avatarUrl} size={28} />
+                  <PresenceDot status={statusOf(live, person._id)} className="absolute -bottom-0.5 right-0" />
+                </span>
+              ))}
+              {people.length > 4 ? <span className="pl-3 text-[12px] font-semibold text-charcoal/55">+{people.length - 4}</span> : null}
+            </button>
+            <button type="button" className="btn-secondary h-9 rounded-full px-3 text-[12.5px]" onClick={() => setPanel("pessoas")}>
+              {space.canManage ? (
+                <>
+                  <HiOutlinePlus className="h-4 w-4" /> <span><span className="hidden sm:inline">Adicionar </span>pessoas</span>
+                </>
+              ) : (
+                "Pessoas"
+              )}
+            </button>
+          </div>
+        ) : null}
+
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {tab === "conversa" && space ? (
+            <>
+              {searching ? (
+                <div className="relative">
+                  <input
+                    autoFocus
+                    className="input-search !h-9 w-52 rounded-full !pr-8 text-[13px]"
+                    value={chatSearch}
+                    placeholder="Buscar na conversa"
+                    aria-label="Buscar na conversa"
+                    onChange={(event) => setChatSearch(event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-charcoal/45"
+                    aria-label="Fechar busca"
+                    onClick={() => {
+                      setChatSearch("");
+                      setSearching(false);
+                    }}
+                  >
+                    <HiOutlineXMark className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : (
+                <button type="button" className="btn-secondary h-9 rounded-full px-3 text-[12.5px]" onClick={() => setSearching(true)}>
+                  <HiOutlineMagnifyingGlass className="h-4 w-4" /> Buscar
+                </button>
+              )}
+              <Link href={`/diario?area=${area}${dayStarted ? "" : "&iniciar=1"}`} className="btn-primary h-9 rounded-full px-4 text-[12.5px]">
+                {dayStarted ? "Abrir diário" : area === "comercial" ? "▶ Iniciar o dia" : "▶ Iniciar edição"}
+              </Link>
+            </>
+          ) : (
+            <>
+              <button type="button" className="btn-secondary hidden h-9 rounded-full px-3 text-[12.5px] md:inline-flex" onClick={() => setObsidianOpen(true)}>
+                Importar do Obsidian
+              </button>
+              <button type="button" className="btn-secondary hidden h-9 rounded-full px-3 text-[12.5px] md:inline-flex" disabled={!spaceNotes.length} onClick={exportNotes}>
+                Exportar para Obsidian
+              </button>
+              {canCreate ? (
+                <button type="button" className="btn-primary h-9 rounded-full px-4 text-[12.5px]" onClick={() => newNote(spaceId || defaultSpaceId)}>
+                  <HiOutlinePlus className="h-4 w-4" /> Nova nota
+                </button>
+              ) : null}
+            </>
+          )}
+          <OverflowMenu
+            label="Mais opções do espaço"
+            items={[
+              !!space && { label: "Mural", onClick: () => setPanel("mural") },
+              !!space && { label: "Avisos do espaço", onClick: () => setPanel("avisos") },
+              { label: uploading ? "Enviando documento..." : "Enviar documento", onClick: () => fileRef.current?.click() },
+              { label: "Importar do Obsidian", onClick: () => setObsidianOpen(true) },
+              spaceNotes.length > 0 && { label: "Exportar para Obsidian", onClick: exportNotes },
+              { label: "Histórico de pareceres", onClick: () => void router.push("/anotacoes/pareceres") },
+              !!space?.canManage && { label: "Renomear ou excluir espaço", onClick: () => setSpaceForm({ space, name: space.name }) },
+            ]}
+          />
           <input
             ref={fileRef}
             type="file"
@@ -408,266 +485,197 @@ export default function SpacesWorkspace() {
         </div>
       </header>
 
+      {space ? (
+        <div role="tablist" aria-label="Abas do espaço" className="mb-3 flex gap-5 border-b border-charcoal/[0.08]">
+          {(["conversa", "notas"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={tab === value}
+              className={`-mb-px border-b-2 pb-2 text-[14px] font-semibold transition ${tab === value ? "border-tan text-charcoal" : "border-transparent text-charcoal/50 hover:text-charcoal"}`}
+              onClick={() => chooseTab(value)}
+            >
+              {value === "conversa" ? "Conversa" : "Notas"}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       {error ? <p className="mb-3 text-sm text-burgundy">{error}</p> : null}
 
-      <div className="card flex h-[calc(100dvh-236px)] min-h-[520px] overflow-hidden rounded-3xl p-0">
-        {/* ---------- Esquerda: árvore ---------- */}
-        <aside className={treeClass} aria-label="Espaços e páginas">
-          <div className="space-y-2.5 p-3 pb-2">
-            <div className="relative">
-              <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal/35" />
-              <input className="input-search h-9 rounded-xl pl-9 text-[13px]" value={search} placeholder="Buscar página" aria-label="Buscar página" onChange={(event) => setSearch(event.target.value)} />
-            </div>
-            <div className="seg w-full" role="tablist" aria-label="Tipo de página">
-              {KIND_FILTERS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={kindFilter === option.value}
-                  className="seg-item flex-1 px-2 py-1 text-[11.5px]"
-                  onClick={() => setKindFilter(option.value)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-            <p className="label-caps px-2 pb-1 pt-2">Espaços</p>
-            {loading ? (
-              <div className="space-y-2 px-2">
-                <div className="skeleton h-7 rounded-lg" />
-                <div className="skeleton h-7 rounded-lg" />
-                <div className="skeleton h-7 rounded-lg" />
-              </div>
-            ) : (
-              groups.map((group) => {
-                const open = Boolean(query) || !collapsed.has(group.id);
-                const canAdd = group.space && group.space.canWrite !== false;
-                const activeSpace = selection?.spaceId === group.id && !selection.pageId;
-                return (
-                  <div key={group.id} className="mb-1">
-                    <div className={`group/space flex items-center gap-1 rounded-lg pr-1 ${activeSpace ? "bg-charcoal/[0.06]" : "hover:bg-charcoal/[0.04]"}`}>
-                      <button
-                        type="button"
-                        className="rounded p-1.5 text-charcoal/40 hover:text-charcoal"
-                        aria-label={open ? `Fechar ${group.label}` : `Abrir ${group.label}`}
-                        aria-expanded={open}
-                        onClick={() => toggleGroup(group.id)}
-                      >
-                        <HiOutlineChevronDown className={`h-3.5 w-3.5 transition ${open ? "" : "-rotate-90"}`} />
-                      </button>
-                      <button
-                        type="button"
-                        className="min-w-0 flex-1 truncate py-1.5 text-left text-[13px] font-semibold text-charcoal"
-                        onClick={() => {
-                          if (!group.space) return toggleGroup(group.id);
-                          setSelection({ spaceId: group.id, pageId: "", editorKey: `space-${group.id}` });
-                          setEditing(false);
-                          setMobilePane("page");
-                          if (isNarrow()) setRightOpen(false);
-                          syncUrl({ espaco: group.id });
-                        }}
-                      >
-                        {group.label}
-                      </button>
-                      <span className="rounded-full bg-tan px-1.5 text-[10.5px] font-semibold text-on-accent" title={`${group.pages.length} páginas`}>
-                        {group.pages.length}
+      {loading ? (
+        <div className={`skeleton rounded-3xl ${height}`} />
+      ) : tab === "conversa" && space ? (
+        <div className={`flex gap-3 ${height}`}>
+          <aside className={`${pane} hidden w-[210px] shrink-0 lg:flex`} aria-label="Espaços">
+            <p className="label-caps px-2.5 pb-1.5 pt-1">Espaços</p>
+            <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
+              {spaces.map((item) => (
+                <li key={item._id}>
+                  <button
+                    type="button"
+                    aria-current={item._id === spaceId ? "true" : undefined}
+                    className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-charcoal transition ${item._id === spaceId ? "bg-charcoal/[0.08]" : "hover:bg-charcoal/[0.04]"}`}
+                    onClick={() => chooseSpace(item._id)}
+                  >
+                    <span className={`min-w-0 flex-1 truncate ${unread(item._id) ? "font-semibold" : ""}`}>{shortName(item)}</span>
+                    {unread(item._id) ? (
+                      <span className="rounded-full bg-tan px-1.5 text-[11px] font-semibold text-on-accent" title={`${unread(item._id)} não lidas`}>
+                        {unread(item._id)}
                       </span>
-                      {group.space?.canManage ? (
-                        <button
-                          type="button"
-                          className="rounded p-1 text-charcoal/35 opacity-0 transition hover:text-charcoal focus:opacity-100 group-hover/space:opacity-100"
-                          aria-label={`Configurar ${group.label}`}
-                          onClick={() => setSpaceForm({ space: group.space!, name: group.space!.name })}
-                        >
-                          <HiOutlineCog6Tooth className="h-3.5 w-3.5" />
-                        </button>
-                      ) : null}
-                      {canAdd ? (
-                        <button
-                          type="button"
-                          className="flex h-6 w-6 items-center justify-center rounded-full bg-charcoal/[0.07] text-charcoal/60 transition hover:bg-tan hover:text-on-accent"
-                          aria-label={`Nova página em ${group.label}`}
-                          title={`Nova página em ${group.label}`}
-                          onClick={() => newPage(group.id)}
-                        >
-                          <HiOutlinePlus className="h-3.5 w-3.5" />
-                        </button>
-                      ) : null}
-                    </div>
-                    {open ? (
-                      <ul className="mt-0.5 space-y-px pl-3">
-                        {group.pages.map((note) => {
-                          const active = selection?.pageId === note._id;
-                          const kind = note.kind || "nota";
-                          return (
-                            <li key={note._id}>
-                              <button
-                                type="button"
-                                onClick={() => openPage(note._id, spaceOfNote(note))}
-                                aria-current={active ? "page" : undefined}
-                                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition ${active ? "bg-charcoal/[0.08] text-charcoal" : "text-charcoal/75 hover:bg-charcoal/[0.04]"}`}
-                              >
-                                <span
-                                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px] font-bold ${
-                                    kind === "parecer" ? "bg-tan text-on-accent" : kind === "documento" ? "border border-tan/50 text-tan" : "bg-charcoal/[0.08] text-charcoal/60"
-                                  }`}
-                                  aria-hidden
-                                >
-                                  {KIND_LETTER[kind] || "N"}
-                                </span>
-                                <span className="min-w-0 flex-1 truncate text-[12.5px]">{note.title || "Sem título"}</span>
-                                {!note.shared ? (
-                                  <span className="shrink-0 rounded-full border border-charcoal/15 px-1.5 text-[10px] text-charcoal/50" title="Só você vê esta página">
-                                    Só eu
-                                  </span>
-                                ) : null}
-                              </button>
-                            </li>
-                          );
-                        })}
-                        {group.pages.length === 0 ? <li className="px-2 py-1 text-[11.5px] text-charcoal/40">{query || kindFilter !== "todas" ? "Nada encontrado." : "Nenhuma página ainda."}</li> : null}
-                      </ul>
                     ) : null}
-                  </div>
-                );
-              })
-            )}
-          </nav>
-          <div className="border-t border-charcoal/[0.07] p-2">
-            <button type="button" className="w-full rounded-lg px-2 py-2 text-left text-[12.5px] font-semibold text-tan transition hover:bg-tan/10" onClick={() => setSpaceForm({ space: null, name: "" })}>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button type="button" className="rounded-lg px-2.5 py-2 text-left text-[13px] font-semibold text-tan transition hover:bg-tan/10" onClick={() => setSpaceForm({ space: null, name: "" })}>
               + Novo espaço
             </button>
-            <button type="button" className="w-full rounded-lg px-2 py-2 text-left text-[12.5px] font-semibold text-charcoal/65 transition hover:bg-charcoal/[0.05] hover:text-charcoal" onClick={() => setObsidianOpen(true)}>
-              Trazer notas do Obsidian
-            </button>
-          </div>
-        </aside>
-
-        {/* ---------- Centro: página ---------- */}
-        <section className={centerClass} aria-label="Página">
-          <div className="flex items-center gap-2 border-b border-charcoal/[0.07] px-3 py-2 min-[761px]:hidden">
-            <button type="button" className="inline-flex items-center gap-1 text-[13px] font-semibold text-tan" onClick={() => setMobilePane("tree")}>
-              <HiOutlineChevronLeft className="h-4 w-4" /> Páginas
-            </button>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-8 sm:py-6">
-            {loading ? (
-              <div className="space-y-4">
-                <div className="skeleton h-5 w-48 rounded-full" />
-                <div className="skeleton h-10 w-2/3 rounded-2xl" />
-                <div className="skeleton h-[300px] rounded-3xl" />
-              </div>
-            ) : selection && (selection.pageId || selection.preset) ? (
-              <NotePageEditor
-                key={selection.editorKey}
-                noteId={selection.pageId || undefined}
-                preset={selection.preset}
-                spaces={spaces}
-                users={users || []}
-                editing={editing}
-                onEditingChange={setEditing}
-                actions={headerActions}
-                onCreated={(note) => {
-                  upsertNote(note);
-                  setSelection((current) => (current ? { ...current, pageId: note._id, spaceId: note.spaceId || "" } : current));
-                  syncUrl({ pagina: note._id });
-                }}
-                onSaved={(note) => {
-                  upsertNote(note);
-                  setSelection((current) => (current && current.pageId === note._id && (note.spaceId || "") !== current.spaceId ? { ...current, spaceId: note.spaceId || "" } : current));
-                }}
-                onDeleted={(id) => {
-                  setNotes((current) => current.filter((note) => note._id !== id));
-                  setSelection((current) => (current ? { spaceId: current.spaceId, pageId: "", editorKey: `space-${current.spaceId}` } : current));
-                  setEditing(false);
-                  syncUrl(selection.spaceId ? { espaco: selection.spaceId } : {});
-                }}
-                onCreateSpace={() => setSpaceForm({ space: null, name: "" })}
-              />
-            ) : (
-              <div>
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <p className="pt-1.5 text-[12.5px] text-charcoal/50">{currentSpace ? shortName(currentSpace) : "Espaços"}</p>
-                  {currentSpace ? <div className="flex flex-wrap items-center gap-1.5">{headerActions}</div> : null}
-                </div>
-                <h2 className="mt-4 text-[26px] font-semibold tracking-tight text-charcoal sm:text-[30px]">{currentSpace ? currentSpace.name : "Escolha um espaço"}</h2>
-                <p className="mt-2 text-[13px] text-charcoal/55">
-                  {currentSpace
-                    ? currentSpace.canWrite === false
-                      ? "Você tem acesso só de leitura neste espaço. Escolha uma página na lista."
-                      : "Escolha uma página na lista ou crie uma nova neste espaço."
-                    : "Escolha uma página na lista ou crie um espaço novo."}
-                </p>
-                {currentSpace && currentSpace.canWrite !== false ? (
-                  <div className="mt-5 flex flex-wrap gap-2">
-                    {(["nota", "parecer", "documento"] as NoteKind[]).map((kind) => (
-                      <button key={kind} type="button" className="btn-secondary rounded-full px-4" onClick={() => newPage(currentSpace._id, kind)}>
-                        <HiOutlinePlus className="h-4 w-4" /> {kind === "nota" ? "Nota" : kind === "parecer" ? "Parecer" : "Documento"}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* ---------- Direita: Mural, Conversa, Pessoas, Avisos ---------- */}
-        <aside className={rightClass} aria-label="Mural e conversa">
-          <div className="flex items-center gap-2 border-b border-charcoal/[0.07] px-3 py-2.5">
-            <button type="button" className="inline-flex items-center gap-1 text-[13px] font-semibold text-tan min-[1181px]:hidden" onClick={closeRight}>
-              <HiOutlineChevronLeft className="h-4 w-4" /> {selection?.pageId ? "Página" : "Voltar"}
-            </button>
-            <p className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-charcoal max-[1180px]:text-right">{rightSpace?.name || "Espaço"}</p>
-            <button type="button" className="hidden rounded-md p-1 text-charcoal/40 hover:text-charcoal min-[1181px]:block" aria-label="Fechar painel" onClick={closeRight}>
-              <HiOutlineXMark className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="px-3 pt-3">
-            <div className="seg w-full" role="tablist" aria-label="Painel do espaço">
-              {RIGHT_TABS.map((tab) => (
-                <button key={tab.value} type="button" role="tab" aria-selected={rightTab === tab.value} className="seg-item flex-1 px-2 py-1.5 text-[12px]" onClick={() => setRightTab(tab.value)}>
-                  {tab.label}
+          </aside>
+          <section className={`${pane} flex min-w-0 flex-1 sm:px-4`} aria-label="Conversa">
+            <SpaceChat
+              key={space._id}
+              spaceId={space._id}
+              spaceName={shortName(space)}
+              currentUserId={currentUserId}
+              isAdmin={isAdmin}
+              readOnly={space.canWrite === false}
+              fill
+              search={chatSearch}
+              onRead={() => markSpaceRead(space._id)}
+            />
+          </section>
+          <aside className={`${pane} hidden w-[250px] shrink-0 xl:flex`} aria-label="Pessoas do espaço">
+            <PresencePanel space={space} live={live} currentUserId={currentUserId} area={area} onFavorite={favorite} />
+          </aside>
+        </div>
+      ) : (
+        <div className={`flex gap-3 ${height}`}>
+          <aside className={`${pane} hidden w-[200px] shrink-0 lg:flex`}>
+            <NoteFolders
+              notes={spaceNotes}
+              folders={folders}
+              value={folderId}
+              canCreate={canCreate}
+              canManage={(folder) => (folder.spaceId ? canCreate : true)}
+              onChange={setFolderId}
+              onCreate={(name) =>
+                attempt(async () => {
+                  const created = await resources.notes.groups.create({ name, spaceId: space?._id });
+                  // A pasta sem espaço só aparece em "Sem espaço"; aqui ela já nasce no lugar certo.
+                  setGroups((current) => [...current, created]);
+                  setFolderId(created._id);
+                }, "Não foi possível criar a pasta.")
+              }
+              onRename={(folder, name) =>
+                attempt(async () => {
+                  const saved = await resources.notes.groups.update(folder._id, { name });
+                  setGroups((current) => current.map((item) => (item._id === folder._id ? { ...item, ...saved } : item)));
+                }, "Não foi possível renomear a pasta.")
+              }
+              onRemove={(folder) =>
+                attempt(async () => {
+                  await resources.notes.groups.remove(folder._id);
+                  setGroups((current) => current.filter((item) => item._id !== folder._id));
+                  setNotes((current) => current.map((note) => (note.groupId === folder._id ? { ...note, groupId: undefined } : note)));
+                  if (folderId === folder._id) setFolderId("");
+                }, "Não foi possível apagar a pasta.")
+              }
+              onDropNote={dropNote}
+            />
+          </aside>
+          <aside className={`${pane} ${noteOpen ? "hidden md:flex" : "flex"} w-full md:w-[270px] md:shrink-0`} aria-label="Lista de notas">
+            <NoteList
+              key={spaceId}
+              notes={spaceNotes}
+              folders={folders}
+              folderId={folderId}
+              selectedId={open?.id || ""}
+              area={space ? area : undefined}
+              loading={false}
+              canCreate={canCreate}
+              onFolderChange={setFolderId}
+              onOpen={openNote}
+              onCreate={() => newNote(spaceId || defaultSpaceId)}
+            />
+          </aside>
+          <section className={`${noteOpen ? "flex" : "hidden md:flex"} min-h-0 min-w-0 flex-1 flex-col overflow-y-auto rounded-3xl border border-charcoal/[0.07] bg-surface px-4 pb-6 pt-1 sm:px-6`} aria-label="Nota aberta">
+            {open ? (
+              <>
+                <button type="button" className="inline-flex items-center gap-1 self-start pt-2 text-[13px] font-semibold text-tan md:hidden" onClick={closeNote}>
+                  <HiOutlineChevronLeft className="h-4 w-4" /> Notas
                 </button>
-              ))}
-            </div>
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3">
-            {!rightSpace ? (
-              <p className="text-[13px] text-charcoal/50">Escolha um espaço.</p>
-            ) : rightTab === "mural" || rightTab === "conversa" ? (
-              <NotesMural
-                notes={notes}
-                spaces={spaces}
-                currentUserId={currentUserId}
-                isAdmin={isAdmin}
-                spaceId={rightSpace._id}
-                onSpaceChange={() => undefined}
-                tab={rightTab}
-                onTabChange={(tab) => setRightTab(tab)}
-                hideTabs
-                embedded
-                loading={loading}
-                onPublish={publishToMural}
-              />
-            ) : rightTab === "pessoas" ? (
-              <SpacePeople space={rightSpace} users={users || []} currentUserId={currentUserId} onChange={upsertSpace} />
+                <div className="min-h-0 flex-1">
+                  <NotePageEditor
+                    key={open.key}
+                    noteId={open.id || undefined}
+                    preset={open.preset}
+                    spaces={spaces}
+                    users={users || []}
+                    groups={groups}
+                    onCreated={(note) => {
+                      upsertNote(note);
+                      // A nota nova pode terminar de salvar depois que a pessoa já abriu outra.
+                      setOpen((current) => (current?.key === open.key ? { ...current, id: note._id } : current));
+                      if (window.location.pathname === "/anotacoes" && open.id === "") syncUrl({ pagina: note._id });
+                    }}
+                    onSaved={(note) => {
+                      upsertNote(note);
+                      if (note._id === open.id) setSpaceId(spaceOfNote(note));
+                    }}
+                    onDeleted={(id) => {
+                      setNotes((current) => current.filter((note) => note._id !== id));
+                      if (open.id === id) closeNoteIfOpen(id);
+                    }}
+                    onCreateSpace={() => setSpaceForm({ space: null, name: "" })}
+                  />
+                </div>
+              </>
             ) : (
-              <SpaceAlertsPanel spaceId={rightSpace._id} />
+              <div className="m-auto max-w-xs py-10 text-center">
+                <p className="text-[15px] font-semibold text-charcoal">Escolha uma nota na lista</p>
+                <p className="mt-1 text-[13px] text-charcoal/55">{canCreate ? "Ou crie uma nova: ela salva sozinha enquanto você escreve." : "Você tem acesso só de leitura neste espaço."}</p>
+              </div>
             )}
-          </div>
-        </aside>
-      </div>
+          </section>
+        </div>
+      )}
+
+      <Modal open={panel === "pessoas" && Boolean(space)} onClose={() => setPanel("")} title={`Pessoas de ${shortName(space)}`} size="lg">
+        {space ? <SpacePeople space={space} users={users || []} currentUserId={currentUserId} onChange={upsertSpace} /> : null}
+      </Modal>
+      <Modal open={panel === "online" && Boolean(space)} onClose={() => setPanel("")} title={shortName(space)}>
+        {space ? <PresencePanel space={space} live={live} currentUserId={currentUserId} area={area} onFavorite={favorite} /> : null}
+      </Modal>
+      <Modal open={panel === "avisos" && Boolean(space)} onClose={() => setPanel("")} title={`Avisos de ${shortName(space)}`} size="lg">
+        {space ? <SpaceAlertsPanel spaceId={space._id} /> : null}
+      </Modal>
+      <Modal open={panel === "mural" && Boolean(space)} onClose={() => setPanel("")} title={`Mural de ${shortName(space)}`} size="lg">
+        {space ? (
+          <NotesMural
+            notes={notes}
+            spaces={spaces}
+            currentUserId={currentUserId}
+            isAdmin={isAdmin}
+            spaceId={space._id}
+            onSpaceChange={() => undefined}
+            tab="mural"
+            onTabChange={() => undefined}
+            hideTabs
+            embedded
+            loading={loading}
+            onPublish={publishToMural}
+          />
+        ) : null}
+      </Modal>
 
       <ObsidianImport
         open={obsidianOpen}
         spaces={spaces}
         onClose={() => setObsidianOpen(false)}
         onImported={() => {
-          void resources.notes.list().then(setNotes).catch(() => undefined);
+          void reloadNotes();
         }}
       />
 
@@ -675,7 +683,7 @@ export default function SpacesWorkspace() {
         open={Boolean(spaceForm)}
         onClose={() => setSpaceForm(null)}
         title={spaceForm?.space ? "Configurar espaço" : "Novo espaço"}
-        description={spaceForm?.space ? "Nome do espaço. As pessoas ficam na aba Pessoas." : "O espaço começa só com os administradores e você. Depois, chame a equipe em Pessoas."}
+        description={spaceForm?.space ? "Nome do espaço. As pessoas ficam no botão Adicionar pessoas." : "O espaço começa só com os administradores e você. Em seguida, chame a equipe."}
         footer={
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
             {spaceForm?.space && !spaceForm.space.mode ? (

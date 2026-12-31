@@ -1,15 +1,16 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { HiOutlinePlus } from "react-icons/hi2";
+import HideValuesToggle from "@/components/ui/HideValuesToggle";
 import type { DashboardData } from "@/lib/resources";
 import { formatCurrencyBRL } from "@/utils/format";
 import HubCard from "./HubCard";
 
-function Stat({ label, value, money, tone = "text-charcoal", hint }: { label: string; value: ReactNode; money?: boolean; tone?: string; hint?: ReactNode }) {
+function Stat({ label, value, money, tone = "text-charcoal", hint, small }: { /** Três valores lado a lado: letra que cabe na coluna. */ small?: boolean; label: string; value: ReactNode; money?: boolean; tone?: string; hint?: ReactNode }) {
   return (
     <div className="min-w-0">
       <dt className="truncate text-[11.5px] text-charcoal/50">{label}</dt>
-      <dd data-money={money ? "" : undefined} className={`mt-0.5 truncate text-[22px] font-semibold leading-tight tabular-nums tracking-tight ${tone}`}>
+      <dd data-money={money ? "" : undefined} className={`mt-0.5 truncate font-semibold leading-tight tabular-nums tracking-tight ${small ? "text-[clamp(14px,1.25vw,20px)] max-xl:text-[clamp(14px,4vw,20px)]" : "text-[22px]"} ${tone}`}>
         {value}
       </dd>
       {hint ? <div className="mt-0.5 truncate text-[11px] text-charcoal/45">{hint}</div> : null}
@@ -27,7 +28,7 @@ const headerLink = (href: string, label: string) => (
 export function PipelineCard({ crm, openPipeline }: { crm?: DashboardData["crm"]; openPipeline: number }) {
   return (
     <HubCard title="Pipeline" action={headerLink("/crm", "Abrir CRM")}>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-5">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-5 xl:gap-y-3">
         <Stat label="Potencial em aberto" money value={formatCurrencyBRL(crm?.openValue ?? openPipeline)} hint={`${crm?.openCount ?? 0} negociações abertas`} />
         <Stat
           label="Ganhas no mês"
@@ -47,7 +48,7 @@ export function PipelineCard({ crm, openPipeline }: { crm?: DashboardData["crm"]
           hint={crm?.overdueActions ? "negociações para retomar" : "tudo em dia"}
         />
       </dl>
-      <div className="mt-5">
+      <div className="mt-5 xl:hidden">
         <Link href="/crm?novo=1" className="btn-secondary !rounded-full !px-3.5 !py-1.5 text-[12.5px]">
           <HiOutlinePlus className="h-4 w-4" /> Nova negociação
         </Link>
@@ -61,11 +62,16 @@ export function FinanceCard({ finance }: { finance: NonNullable<DashboardData["f
   const expected = finance.monthReceived + finance.monthPending;
   const percent = expected ? Math.round((finance.monthReceived / expected) * 100) : 0;
   return (
-    <HubCard title="Financeiro do mês" action={headerLink("/financeiro", "Financeiro")}>
+    <HubCard title="Financeiro do mês" action={
+        <span className="flex items-center gap-1.5">
+          <HideValuesToggle compact />
+          {headerLink("/financeiro", "Financeiro")}
+        </span>
+      }>
       <dl className="grid grid-cols-3 gap-3">
-        <Stat label="Recebido" money value={formatCurrencyBRL(finance.monthReceived)} />
-        <Stat label="Despesas" money value={formatCurrencyBRL(finance.monthExpenses)} />
-        <Stat label="Lucro" money tone={finance.monthResult < 0 ? "text-burgundy" : "text-charcoal"} value={formatCurrencyBRL(finance.monthResult)} />
+        <Stat small label="Recebido" money value={formatCurrencyBRL(finance.monthReceived)} />
+        <Stat small label="Despesas" money value={formatCurrencyBRL(finance.monthExpenses)} />
+        <Stat small label="Lucro" money tone={finance.monthResult < 0 ? "text-burgundy" : "text-charcoal"} value={formatCurrencyBRL(finance.monthResult)} />
       </dl>
       <div className="mt-5">
         <div className="flex items-baseline justify-between gap-2 text-[12px] text-charcoal/50">

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import HideValuesToggle from "@/components/ui/HideValuesToggle";
 import { useValuesHidden } from "@/lib/privacy";
 import type { DashboardData } from "@/lib/resources";
 import { formatCurrencyBRL } from "@/utils/format";
@@ -33,7 +34,12 @@ export default function SalesCard({
   const count = buckets.reduce((sum, bucket) => sum + bucket.count, 0);
 
   return (
-    <HubCard title="Resultado de vendas" action={<Segmented label="Período" value={range} options={RANGES} onChange={setRange} />} className={className}>
+    <HubCard title="Resultado de vendas" action={
+        <span className="flex items-center gap-1.5">
+          <HideValuesToggle compact />
+          <Segmented label="Período" value={range} options={RANGES} onChange={setRange} />
+        </span>
+      } className={className}>
       <div className="mb-4 flex flex-wrap items-baseline gap-x-2">
         <span data-money className="text-[24px] font-semibold tracking-tight tabular-nums text-charcoal">
           {formatCurrencyBRL(total)}
@@ -42,7 +48,7 @@ export default function SalesCard({
           {count} {count === 1 ? "venda" : "vendas"} {PERIOD[range]}
         </span>
       </div>
-      <div className={`flex h-44 items-end gap-2 sm:gap-3 ${fill ? "xl:h-auto xl:min-h-[11rem] xl:flex-1" : ""}`} role="img" aria-label={`Valor ganho ${PERIOD[range]}`}>
+      <div className={`flex h-44 items-end gap-2 sm:gap-3 ${fill ? "xl:h-auto xl:min-h-[6rem] xl:flex-1" : ""}`} role="img" aria-label={`Valor ganho ${PERIOD[range]}`}>
         {buckets.map((bucket) => {
           const height = bucket.value ? Math.max((bucket.value / max) * 100, 14) : 14;
           return (

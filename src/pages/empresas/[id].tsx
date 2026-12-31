@@ -99,7 +99,7 @@ export default function CompanyProfilePage() {
   async function handleDelete() {
     if (!(await confirmDialog({ title: `Excluir a empresa ${company.name}?`, message: "Os contatos continuam na base, sem o vínculo com esta empresa.", confirmLabel: "Excluir", danger: true }))) return;
     await resources.companies.remove(company._id);
-    void router.push("/empresas");
+    void router.push("/contatos?tipo=empresa");
   }
 
   return (
@@ -108,19 +108,28 @@ export default function CompanyProfilePage() {
         <title>{`${company.name} | Base de dados | Noma`}</title>
       </Head>
       <ProfileHeader
-        backHref="/empresas"
-        backLabel="Empresas"
+        backHref="/contatos?tipo=empresa"
+        backLabel="Contatos e empresas"
         name={company.name}
         image={company.logo}
         square
         affinity={company.affinity}
         onAffinity={(value) => void setAffinity(value)}
         subtitle={company.taxId ? `CNPJ ${company.taxId}` : "Empresa"}
-        chips={company.kinds.map((kind) => (
-          <span key={kind} className="chip bg-tan/10 text-tan">
-            {labelOf("relationship", kind)}
-          </span>
-        ))}
+        chips={
+          <>
+            {company.kinds.map((kind) => (
+              <span key={kind} className="chip bg-tan/10 text-tan">
+                {labelOf("relationship", kind)}
+              </span>
+            ))}
+            {(company.tags || []).map((tag) => (
+              <span key={`tag-${tag}`} className="chip bg-charcoal/[0.08] text-charcoal/70">
+                {labelOf("baseTag", tag)}
+              </span>
+            ))}
+          </>
+        }
         actions={
           <>
             {can("crm") ? (

@@ -504,3 +504,8 @@ input[type="month"]::-webkit-calendar-picker-indicator {
     background-repeat: no-repeat;
   }
 }
+
+/* Agenda: nomes e horas que ficam presos ao rolar para o lado. */
+.agenda-sticky { background: hsl(var(--c-surface)); }
+[data-theme="dark"] .agenda-sticky { background: color-mix(in srgb, hsl(var(--c-ink)) 9%, hsl(var(--c-canvas))); }
+@media (min-width: 1440px) { .agenda-sticky.sticky { background: transparent !important; } }

@@ -12,6 +12,7 @@ export const OPTION_LISTS: OptionListInfo[] = [
   { key: "lostReason", area: "CRM", title: "Motivos de perda", description: "Motivo pedido ao marcar uma negociação como perdida. Aparece no Painel do CRM." },
   { key: "productCategory", area: "Produtos", title: "Categorias de produto", description: "Vídeo, fotografia, evento... Cada categoria tem seu modelo de linhas de custo, usado ao cadastrar um produto." },
   { key: "relationship", area: "Base de dados", title: "Tipos de relação", description: "Cliente, lead, fornecedor, parceiro... Usado para filtrar a base." },
+  { key: "baseTag", area: "Base de dados", title: "Etiquetas da base", description: "Etiquetas livres para segmentar contatos e empresas (VIP, recorrente...)." },
   { key: "relationType", area: "Base de dados", title: "Relações entre registros", description: "Sócio(a), cônjuge, indicou... Usado no cartão \"Relações\" de contatos, empresas e negociações." },
   { key: "niche", area: "Base de dados", title: "Nichos", description: "Segmento de atuação de contatos e empresas." },
   { key: "jobRole", area: "Base de dados", title: "Cargos", description: "Cargo do contato na empresa." },
@@ -31,7 +32,7 @@ export const OPTION_LISTS: OptionListInfo[] = [
   { key: "briefingRevisions", area: "Briefing", title: "Número de revisões", description: "Opções do campo de revisões." },
   { key: "briefingStyle", area: "Briefing", title: "Estilos de produto", description: "Estilo desejado no briefing de produto." },
   { key: "briefingField", area: "Briefing", title: "Campos extras", description: "Catálogo de perguntas a mais (tipo e em qual modelo de briefing aparecem) para adicionar rápido em cada briefing." },
-  { key: "prospectSegment", area: "Prospecção", title: "Segmentos", description: "Segmento da empresa abordada." },
+  { key: "prospectSegment", area: "Prospecção", title: "Áreas e nichos da prospecção", description: "Área da empresa abordada. Cada uma tem seus próprios argumentos." },
   { key: "prospectSource", area: "Prospecção", title: "Como encontrou", description: "Onde você encontrou a empresa." },
   { key: "prospectOpportunity", area: "Prospecção", title: "Oportunidades", description: "Oportunidades e as mensagens prontas de cada uma." },
   { key: "prospectGoal", area: "Prospecção", title: "Objetivos da mensagem", description: "Objetivo e a frase final (chamada) de cada um." },
@@ -45,4 +46,4 @@ export function listInfo(key: string): OptionListInfo {
 }
 
 /** Listas cujas opções têm mensagens editáveis na tela de configurações da prospecção. */
-export const MESSAGE_LISTS = ["prospectOpportunity", "prospectGoal"];
+export const MESSAGE_LISTS = ["prospectSegment", "prospectOpportunity", "prospectGoal"];

@@ -36,7 +36,7 @@ export default function NotesLauncher() {
           onClick={() => setOpen(true)}
           aria-label="Abrir o Diário de bordo (notas e pareceres)"
           title="Diário de bordo"
-          className={`fixed right-4 z-[1200] inline-flex h-12 w-12 items-center justify-center rounded-full bg-tan text-on-accent shadow-lift transition hover:scale-105 hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-tan/30 sm:right-6 ${RAISED.has(router.pathname) ? "bottom-24" : "bottom-4 sm:bottom-6"}`}
+          className={`fixed right-4 z-[1200] inline-flex h-12 w-12 items-center justify-center rounded-full bg-tan text-on-accent shadow-lift transition hover:scale-105 hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-tan/30 sm:right-6 ${RAISED.has(router.pathname) ? "bottom-24" : router.pathname === "/anotacoes" ? "bottom-24 sm:bottom-6" : "bottom-4 sm:bottom-6"}`}
         >
           <HiOutlineChatBubbleBottomCenterText className="h-6 w-6" />
         </button>

@@ -1,5 +1,6 @@
 import { projectsApi } from "@/lib/projects";
 import { resources } from "@/lib/resources";
+import { mentions } from "@/lib/whiteboard/api";
 
 /*
  * Menções "@" nas notas e na conversa dos espaços.
@@ -8,7 +9,7 @@ import { resources } from "@/lib/resources";
  * As listas são carregadas uma vez por sessão (cada uma respeita o acesso da pessoa; sem acesso, vem vazia).
  */
 
-export type MentionKind = "user" | "contact" | "company" | "project" | "lead";
+export type MentionKind = "user" | "contact" | "company" | "project" | "lead" | "note" | "board" | "task";
 
 export interface Mentionable {
   kind: MentionKind;
@@ -23,19 +24,32 @@ export const MENTION_KIND_LABEL: Record<MentionKind, string> = {
   company: "Empresa",
   project: "Projeto",
   lead: "Negociação",
+  note: "Nota",
+  board: "Quadro",
+  task: "Demanda",
 };
 
-const ROUTE: Record<MentionKind, string> = { user: "usuarios", contact: "contatos", company: "empresas", project: "projetos", lead: "crm" };
+const ROUTE: Record<MentionKind, string> = { user: "usuarios", contact: "contatos", company: "empresas", project: "projetos", lead: "crm", note: "anotacoes", board: "quadros", task: "atividades" };
 
 export const mentionHref = (kind: MentionKind, id: string) => `/${ROUTE[kind]}/${id}`;
 
 const cache = new Map<MentionKind, Promise<Mentionable[]>>();
 
-function load(kind: MentionKind): Promise<Mentionable[]> {
+type StaticKind = Exclude<MentionKind, "note" | "board">;
+
+function load(kind: StaticKind): Promise<Mentionable[]> {
   const cached = cache.get(kind);
   if (cached) return cached;
-  const make = (items: { _id: string; name?: string; title?: string }[]) =>
-    items.map((item) => ({ kind, id: item._id, label: item.name || item.title || "", href: mentionHref(kind, item._id) })).filter((item) => item.label);
+  const make = (items: { _id: string; name?: string; title?: string; projectId?: string }[]) =>
+    items
+      .map((item) => ({
+        kind,
+        id: item._id,
+        // Colchetes quebrariam o link em Markdown.
+        label: (item.name || item.title || "").replace(/[[\]]/g, ""),
+        href: kind !== "task" ? mentionHref(kind, item._id) : item.projectId ? `/projetos/${item.projectId}?demanda=${item._id}` : `/atividades?tarefa=${item._id}`,
+      }))
+      .filter((item) => item.label);
   const request: Promise<Mentionable[]> = (
     kind === "user"
       ? resources.users.list()
@@ -45,7 +59,9 @@ function load(kind: MentionKind): Promise<Mentionable[]> {
           ? resources.companies.list()
           : kind === "project"
             ? projectsApi.list()
-            : resources.leads.list({ status: "open" })
+            : kind === "task"
+              ? resources.tasks.list({ status: "pending" })
+              : resources.leads.list({ status: "open" })
   )
     // Pessoas: só usuários ativos do sistema (nunca contatos, clientes ou fornecedores).
     .then((items) => make((items as { _id: string; name?: string; isActive?: boolean }[]).filter((item) => kind !== "user" || item.isActive !== false)))
@@ -59,14 +75,31 @@ function load(kind: MentionKind): Promise<Mentionable[]> {
 
 const normalize = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-/** Busca nos registros mencionáveis (pessoas primeiro). */
+/** Notas e quadros: a busca é no servidor, com o nome atual. */
+async function searchPages(query: string): Promise<Mentionable[]> {
+  const found = await mentions.search(query.trim()).catch(() => []);
+  return found.map((item) => ({ kind: item.type, id: item.id, label: item.name.replace(/[[\]]/g, ""), href: mentionHref(item.type, item.id) }));
+}
+
+/** Busca nos registros mencionáveis, na ordem dos tipos pedidos (notas e quadros vêm primeiro quando pedidos primeiro). */
 export async function searchMentionables(query: string, kinds: MentionKind[] = ["user", "contact", "company", "project", "lead"], limit = 8) {
-  const lists = await Promise.all(kinds.map(load));
+  const wantsPages = kinds.includes("note") || kinds.includes("board");
+  const [pages, ...lists] = await Promise.all([
+    wantsPages ? searchPages(query).then((list) => list.filter((item) => kinds.includes(item.kind))) : [],
+    ...kinds.filter((kind): kind is StaticKind => kind !== "note" && kind !== "board").map(load),
+  ]);
   const q = normalize(query.trim());
   const all = lists.flat();
   const starts = all.filter((item) => normalize(item.label).startsWith(q));
   const contains = all.filter((item) => !normalize(item.label).startsWith(q) && normalize(item.label).includes(q));
-  return [...starts, ...contains].slice(0, limit);
+  const records = [...starts, ...contains];
+  if (!pages.length) return records.slice(0, limit);
+  // Metade da lista para cada grupo; o que sobrar de um vai para o outro.
+  const half = Math.max(limit - records.length, Math.ceil(limit / 2));
+  const firstPages = kinds[0] === "note" || kinds[0] === "board";
+  const chosenPages = pages.slice(0, half);
+  const chosenRecords = records.slice(0, limit - chosenPages.length);
+  return firstPages ? [...chosenPages, ...chosenRecords] : [...chosenRecords, ...chosenPages];
 }
 
 /** Texto com "@Nome" (como a pessoa vê no campo) vira Markdown com os links das menções escolhidas. */

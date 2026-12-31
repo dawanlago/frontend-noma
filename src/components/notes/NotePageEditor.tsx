@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import dynamic from "next/dynamic";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import {
-  HiOutlineArrowTopRightOnSquare, HiOutlineEllipsisHorizontal, HiOutlineLink, HiOutlinePaperClip, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
+  HiOutlineAdjustmentsHorizontal, HiOutlineArrowTopRightOnSquare, HiOutlineChevronDown, HiOutlineEllipsisHorizontal, HiOutlineLink, HiOutlinePaperClip, HiOutlineXMark } from "react-icons/hi2";
 import ChecklistTemplates, { loadChecklistTemplates, suggestedTemplate } from "@/components/notes/ChecklistTemplates";
 import NoteDemandsPanel from "@/components/notes/NoteDemandsPanel";
 import LeadMentions from "@/components/notes/LeadMentions";
@@ -29,19 +29,25 @@ import { projectsApi } from "@/lib/projects";
 import { resources } from "@/lib/resources";
 import { uploadToCloudinary } from "@/lib/upload";
 import FileLink from "@/components/base/FileLink";
-import type { Note, NoteAttachment, NoteChecklistItem, NoteKind, NoteLeadMention, NoteLinks, NoteMention, NotePermission, NoteSpace, User } from "@/types";
+import { rememberMentionName, forgetMentionName } from "@/hooks/useMentionNames";
+import { whiteboards } from "@/lib/whiteboard/api";
+import type { Whiteboard } from "@/lib/whiteboard/types";
+import type { Note, NoteAttachment, NoteChecklistItem, NoteGroup, NoteKind, NoteLeadMention, NoteLinks, NoteMention, NotePermission, NoteSpace, User } from "@/types";
 import { formatDate } from "@/utils/format";
 
 /*
- * Página dos Espaços (nota, parecer ou documento) aberta no painel central: caminho (espaço › página),
- * título grande, propriedades numa linha (tipo, espaço, autor, atualizada em), a chave
- * "O espaço X vê esta página", o corpo e o modo Editar (checklist e demandas do parecer, negociações,
- * vínculos, anexos, pessoas específicas e as demandas encontradas no texto).
- * Salva sozinho: a página nova só é criada quando ganha título, texto, vínculo ou anexo; depois
+ * Nota aberta nos Espaços (nota, parecer ou documento): abas Nota e Mapa mental, botões Fixada, Mover para e
+ * Apagar, título, o texto e os anexos. "Detalhes" abre tipo, espaço, vínculos, pessoas e demandas do texto.
+ * Salva sozinho: a página nova só é criada quando ganha título, texto, vínculo, anexo ou mapa; depois
  * cada mudança vai num PATCH em fila (o texto leva a revisão para não sobrescrever outra pessoa).
+ * Ao sair, a nota que ficou em branco é descartada.
  * Quem é "Só leitura" no espaço (ou não escreveu e não recebeu "editar") só lê.
  */
 
+const BoardFrame = dynamic(() => import("@/components/whiteboard/BoardFrame"), {
+  ssr: false,
+  loading: () => <div className="skeleton min-h-[360px] flex-1" />,
+});
 
 const NoteEditor = dynamic(() => import("@/components/notes/NoteEditor"), {
   ssr: false,
@@ -66,6 +72,9 @@ interface Draft {
   review: Review;
   links: NoteLinks;
   attachments: NoteAttachment[];
+  pinned: boolean;
+  /** Guia fixado: quem responde pelas etapas. */
+  responsibleId: string;
 }
 type Changes = Partial<Omit<Draft, "spaceId">> & { spaceId?: string | null };
 type SaveState = "idle" | "pending" | "saving" | "saved";
@@ -95,6 +104,8 @@ function draftFrom(note: Note): Draft {
     review: { ...EMPTY_REVIEW, ...(note.review || {}) },
     links: note.links || {},
     attachments: note.attachments || [],
+    pinned: Boolean(note.pinned),
+    responsibleId: note.responsibleId || "",
   };
 }
 
@@ -126,8 +137,6 @@ function checklistOps(before: NoteChecklistItem[], after: NoteChecklistItem[]) {
 }
 
 const fullChecklistOps = (checklist: NoteChecklistItem[]) => syncableItems(checklist).map((item) => ({ text: item.text, done: item.done, force: item.done }));
-
-const wordCount = (markdown: string) => (markdown.replace(/[#>*_`~[\]()-]/g, " ").match(/[\p{L}\p{N}]+/gu) || []).length;
 
 /** Ligar um item do checklist a uma demanda mencionada (inteira) ou a uma etapa dela. */
 function ItemLinkMenu({ item, mentions, onPick }: { item: NoteChecklistItem; mentions: NoteMention[]; onPick: (taskId?: string, stepId?: string) => void }) {
@@ -188,20 +197,17 @@ export interface NotePageEditorProps {
   /** Página a abrir; vazio = página nova (criada ao escrever). Lida só ao montar: troque a `key` para abrir outra. */
   noteId?: string;
   /** Página nova: espaço e tipo escolhidos no "+" do espaço / "Nova página". */
-  preset?: { spaceId?: string; kind?: NoteKind };
+  preset?: { spaceId?: string; kind?: NoteKind; groupId?: string };
   spaces: NoteSpace[];
   users: User[];
-  /** Modo Editar (ligado pelo botão "Editar"; página nova já abre editando). */
-  editing: boolean;
-  onEditingChange: (editing: boolean) => void;
-  /** Botões do cabeçalho (Avisos, Pessoas, Mural e conversa, Editar). */
-  actions?: ReactNode;
+  /** Pastas para "Mover para" (as do espaço da nota e as próprias). */
+  groups: NoteGroup[];
   /** A página foi criada agora (a área central passa a apontar para ela). */
   onCreated?: (note: Note) => void;
   /** Cada salvamento (para atualizar a árvore). */
   onSaved?: (note: Note) => void;
   onDeleted?: (id: string) => void;
-  /** Mostra o seletor de espaço no modo Editar (mover a página). */
+  /** "+ Novo espaço" nos detalhes da nota. */
   onCreateSpace?: () => void;
 }
 
@@ -214,7 +220,7 @@ export function canEditPage(note: Note, spaces: NoteSpace[], userId: string) {
   return Boolean(note.shared && note.spaceId && spaces.find((space) => space._id === note.spaceId)?.canWrite);
 }
 
-export default function NotePageEditor({ noteId, preset, spaces, users, editing, onEditingChange, actions, onCreated, onSaved, onDeleted, onCreateSpace }: NotePageEditorProps) {
+export default function NotePageEditor({ noteId, preset, spaces, users, groups, onCreated, onSaved, onDeleted, onCreateSpace }: NotePageEditorProps) {
   const { user } = useAuth();
   const { spaceMode: mode } = useWorkspaceMode();
   const currentUserId = user?._id || "";
@@ -223,8 +229,19 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
 
+  const [tab, setTab] = useState<"nota" | "mapa">("nota");
+  /** undefined = ainda não carregado; null = a nota não tem mapa. */
+  const [board, setBoard] = useState<Whiteboard | null | undefined>(undefined);
+  /** Tipo, espaço, vínculos, pessoas e demandas. */
+  const [showDetails, setShowDetails] = useState(Boolean(preset?.kind && preset.kind !== "nota"));
+  const [moveAnchor, setMoveAnchor] = useState<HTMLElement | null>(null);
+  /** Mexeu nesta visita: só assim uma nota em branco é descartada ao sair. */
+  const touchedRef = useRef(false);
+  const onDeletedRef = useRef(onDeleted);
+  onDeletedRef.current = onDeleted;
+
   const [note, setNote] = useState<Note | null>(null);
-  const [draft, setDraft] = useState<Draft>({ title: "", content: "", kind: "nota", spaceId: "", shared: false, checklist: [], syncSteps: true, review: EMPTY_REVIEW, links: {}, attachments: [] });
+  const [draft, setDraft] = useState<Draft>({ title: "", content: "", kind: "nota", spaceId: "", shared: false, checklist: [], syncSteps: true, review: EMPTY_REVIEW, links: {}, attachments: [], pinned: false, responsibleId: "" });
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState("");
@@ -263,7 +280,7 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
   // Pode editar: quem escreveu, quem recebeu "edit" e, numa página compartilhada com o espaço, quem "Pode editar" nele.
   const myPermission: NotePermission =
     isOwner || note?.shares.find((share) => share.userId === currentUserId)?.permission === "edit" || (note?.shared && currentSpace?.canWrite) ? "edit" : "view";
-  const canEdit = myPermission === "edit" && conflict === false && editing;
+  const canEdit = myPermission === "edit" && conflict === false;
   // Excluir: quem escreveu; numa página publicada num espaço, também quem administra o espaço
   // (admin da empresa ou quem criou o espaço: `canManage`). Mesma regra do backend.
   const noteSpace = note?.spaceId ? spaces.find((space) => space._id === note.spaceId) : undefined;
@@ -308,7 +325,22 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
 
   /* ---------- Salvamento automático ---------- */
 
+  /** Cria a página com o que já foi escrito. */
+  const createNow = useCallback(async (full: Draft) => {
+    const created = await resources.notes.create({ ...full, spaceId: full.spaceId || undefined, groupId: preset?.groupId, shared: Boolean(full.spaceId) && full.shared });
+    noteRef.current = created;
+    setNote(created);
+    if (created.mentions) setMentions(created.mentions);
+    if (created.leadMentions) setLeadMentions(created.leadMentions);
+    setSyncNotice(stepSyncMessage(created.stepSync));
+    setCreatedHere(true);
+    onCreatedRef.current?.(created);
+    return created;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const flushRef = useRef<() => void>(() => undefined);
+  const createRef = useRef(createNow);
+  createRef.current = createNow;
   const flush = useCallback(() => {
     window.clearTimeout(timerRef.current);
     const job = pendingRef.current;
@@ -324,15 +356,8 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
             return;
           }
           setSaveState("saving");
-          const created = await resources.notes.create({ ...full, spaceId: full.spaceId || undefined, shared: Boolean(full.spaceId) && full.shared });
-          noteRef.current = created;
-          setNote(created);
-          if (created.mentions) setMentions(created.mentions);
-          if (created.leadMentions) setLeadMentions(created.leadMentions);
-          setSyncNotice(stepSyncMessage(created.stepSync));
-          setCreatedHere(true);
+          await createRef.current(full);
           setSaveState(pendingRef.current ? "pending" : "saved");
-          onCreatedRef.current?.(created);
           return;
         }
         setSaveState("saving");
@@ -343,6 +368,7 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
         noteRef.current = { ...current, ...saved };
         setNote(noteRef.current);
         onSavedRef.current?.(noteRef.current);
+        if ("title" in job) rememberMentionName(saved._id, saved.title || "Sem título");
         // Menções ou checklist mudaram: a resposta traz as etapas atuais de cada demanda
         // (com outra alteração na fila, espera a resposta dela para não piscar o estado antigo).
         const touchesSteps = "links" in job || "checklist" in job || "syncSteps" in job || "kind" in job;
@@ -377,6 +403,7 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
 
   function queueSave(changes: Changes, immediate = false) {
     if (myPermission !== "edit" || conflict !== false) return;
+    touchedRef.current = true;
     pendingRef.current = { ...(pendingRef.current || {}), ...changes };
     setSaveState("pending");
     window.clearTimeout(timerRef.current);
@@ -396,8 +423,74 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
     return () => {
       window.removeEventListener("beforeunload", onLeave);
       flush();
+      // Ficou em branco: não vira rascunho na lista (o servidor confere se está mesmo vazia).
+      void queueRef.current.then(async () => {
+        const left = noteRef.current;
+        const blank = draftRef.current;
+        if (!left || !touchedRef.current || pendingRef.current || worthCreating(blank) || blank.checklist.length) return;
+        await resources.notes
+          .discardBlank(left._id)
+          .then(() => onDeletedRef.current?.(left._id))
+          .catch(() => undefined);
+      });
     };
   }, [flush]);
+
+  /* ---------- Mapa mental ---------- */
+
+  async function openMap() {
+    setTab("mapa");
+    flush();
+    if (board !== undefined) return;
+    await queueRef.current;
+    const current = noteRef.current;
+    if (!current) return setBoard(null);
+    whiteboards
+      .ofNote(current._id)
+      .then(setBoard)
+      .catch((err) => {
+        setTab("nota");
+        setError(apiError(err, "Não foi possível abrir o mapa mental."));
+      });
+  }
+
+  /** Volta para o texto; na próxima abertura o mapa vem atualizado do servidor. */
+  function openText() {
+    setTab("nota");
+    setBoard(undefined);
+  }
+
+  /** Primeiro cartão do mapa: a nota nova é criada junto. */
+  async function createBoard(data: Parameters<NonNullable<React.ComponentProps<typeof BoardFrame>["create"]>>[0]) {
+    flush();
+    await queueRef.current;
+    const owner =
+      noteRef.current ||
+      (await (async () => {
+        const title = draftRef.current.title.trim() || "Mapa mental";
+        setDraft((current) => ({ ...current, title }));
+        draftRef.current = { ...draftRef.current, title };
+        return createNow(draftRef.current);
+      })());
+    return whiteboards.create({ ...data, noteId: owner._id, name: owner.title || "Mapa mental" });
+  }
+
+  /* ---------- Fixar e mover ---------- */
+
+  const folders = groups.filter((group) => !group.spaceId || group.spaceId === draft.spaceId);
+  const folder = groups.find((group) => group._id === note?.groupId);
+
+  function moveTo(groupId: string) {
+    setMoveAnchor(null);
+    if (!note) return;
+    void run(async () => {
+      const saved = await resources.notes.move(note._id, groupId);
+      const next = { ...noteRef.current!, groupId: saved.groupId };
+      noteRef.current = next;
+      setNote(next);
+      onSavedRef.current?.(next);
+    });
+  }
 
   async function reloadConflict() {
     if (!note) return;
@@ -618,41 +711,44 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
 
   async function deleteNote() {
     if (!note || !canDelete) return;
-    const what = draft.kind === "parecer" ? "este parecer" : draft.kind === "documento" ? "este documento" : "esta página";
-    const ok = await confirmDialog(
-      isOwner
-        ? { title: `Excluir ${what}?`, message: "Essa ação não pode ser desfeita.", confirmLabel: "Excluir", danger: true }
-        : {
-            title: `Esta nota é de ${note.ownerName || "outra pessoa"}. Excluir mesmo assim?`,
-            message: "Você administra este espaço, por isso pode excluí-la. Essa ação não pode ser desfeita.",
-            confirmLabel: "Excluir mesmo assim",
-            danger: true,
-          },
-    );
+    const what = draft.kind === "parecer" ? "este parecer" : draft.kind === "documento" ? "este documento" : "esta nota";
+    // Só a nota com conteúdo pede confirmação.
+    const filled = worthCreating(draft) || draft.checklist.length > 0 || board;
+    const ok =
+      !filled ||
+      (await confirmDialog(
+        isOwner
+          ? { title: `Apagar ${what}?`, message: board ? "O mapa mental continua em Quadros. O texto não pode ser recuperado." : "Essa ação não pode ser desfeita.", confirmLabel: "Apagar", danger: true }
+          : {
+              title: `Esta nota é de ${note.ownerName || "outra pessoa"}. Apagar mesmo assim?`,
+              message: "Você administra este espaço, por isso pode apagá-la. Essa ação não pode ser desfeita.",
+              confirmLabel: "Apagar mesmo assim",
+              danger: true,
+            },
+      ));
     if (!ok) return;
     void run(async () => {
       pendingRef.current = null;
       window.clearTimeout(timerRef.current);
       await resources.notes.remove(note._id);
       noteRef.current = null;
+      forgetMentionName(note._id);
       onDeleted?.(note._id);
     });
-  }
-
-  async function finish() {
-    flush();
-    await queueRef.current;
-    onEditingChange(false);
   }
 
   /* ---------- Tela ---------- */
 
   const isParecer = draft.kind === "parecer";
   const doneCount = draft.checklist.filter((item) => item.done).length;
-  const saveLabel = saveState === "pending" || saveState === "saving" ? "Salvando..." : saveState === "saved" ? "Salvo" : isNew ? "Começa a salvar quando você escrever" : "";
+  const saveLabel = saveState === "pending" || saveState === "saving" ? "Salvando..." : isNew ? "Começa a salvar quando você escrever" : "Salvo automaticamente";
   const spaceName = currentSpace?.name.replace(/^Espaço\s+/i, "") || "Sem espaço";
   const kindLabel = KIND_LABEL[draft.kind] || "Nota";
-  const titleText = draft.title.trim() || (isNew || createdHere ? (isParecer ? "Novo parecer" : draft.kind === "documento" ? "Novo documento" : "Nova página") : "Sem título");
+  const titleText = draft.title.trim() || (isNew || createdHere ? (isParecer ? "Novo parecer" : draft.kind === "documento" ? "Novo documento" : "Nova nota") : "Sem título");
+  const canGuide = isOwner || user?.role === "admin" || user?.role === "manager" || Boolean(currentSpace?.canManage);
+  const isGuide = draft.pinned && !isParecer && Boolean(draft.spaceId);
+  const responsible = users.find((item) => item._id === draft.responsibleId);
+  const canTickGuide = canEdit && (canGuide || draft.responsibleId === currentUserId || !draft.responsibleId);
 
   if (notFound) {
     return (
@@ -675,60 +771,98 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
   }
 
   return (
-    <article className="min-w-0">
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-        <nav aria-label="Caminho" className="flex min-w-0 items-center gap-1.5 pt-1.5 text-[12.5px] text-charcoal/50">
-          <span className="truncate">{spaceName}</span>
-          <span aria-hidden>›</span>
-          <span className="truncate text-charcoal/75">{titleText}</span>
-        </nav>
-        {actions || canDelete ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {actions}
-            {canDelete ? (
-              <>
-                <button
-                  type="button"
-                  className="flex h-9 w-9 items-center justify-center rounded-full text-charcoal/60 transition hover:bg-charcoal/[0.07] hover:text-charcoal"
-                  aria-label="Mais opções da página"
-                  aria-haspopup="menu"
-                  aria-expanded={Boolean(moreAnchor)}
-                  onClick={(event) => setMoreAnchor(event.currentTarget)}
-                >
-                  <HiOutlineEllipsisHorizontal className="h-5 w-5" />
-                </button>
-                <Menu
-                  anchorEl={moreAnchor}
-                  open={Boolean(moreAnchor)}
-                  onClose={() => setMoreAnchor(null)}
-                  anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-                  transformOrigin={{ vertical: "top", horizontal: "right" }}
-                >
-                  {note?.source?.app === "obsidian" && note.ownerId === currentUserId ? (
-                    <MenuItem
-                      component="a"
-                      href={`obsidian://open?vault=${encodeURIComponent(note.source.vault)}&file=${encodeURIComponent(note.source.path)}`}
-                      onClick={() => setMoreAnchor(null)}
-                    >
-                      <HiOutlineArrowTopRightOnSquare className="mr-2.5 h-4 w-4" /> Abrir no Obsidian
-                    </MenuItem>
-                  ) : null}
-                  <MenuItem
-                    className="!text-burgundy"
-                    onClick={() => {
-                      setMoreAnchor(null);
-                      void deleteNote();
-                    }}
-                  >
-                    <HiOutlineTrash className="mr-2.5 h-4 w-4" /> Excluir {isParecer ? "parecer" : draft.kind === "documento" ? "documento" : "página"}
+    <article className="flex min-h-full min-w-0 flex-col">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-charcoal/[0.07]">
+        <div role="tablist" aria-label="Conteúdo da nota" className="flex gap-4">
+          {(
+            [
+              ["nota", "Nota"],
+              ["mapa", "Mapa mental"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={tab === value}
+              className={`-mb-px border-b-2 py-2.5 text-[13.5px] font-semibold transition ${tab === value ? "border-tan text-charcoal" : "border-transparent text-charcoal/50 hover:text-charcoal"}`}
+              onClick={() => (value === "mapa" ? tab !== "mapa" && void openMap() : openText())}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 py-1.5">
+          {canEdit ? (
+            <button type="button" className="btn-secondary h-8 rounded-full px-3 text-[12.5px]" aria-pressed={draft.pinned} onClick={() => change({ pinned: !draft.pinned }, true)}>
+              {draft.pinned ? "Fixada ✓" : "Fixar"}
+            </button>
+          ) : null}
+          {canEdit && note ? (
+            <>
+              <button type="button" className="btn-secondary h-8 max-w-[180px] rounded-full px-3 text-[12.5px]" aria-haspopup="menu" aria-expanded={Boolean(moveAnchor)} onClick={(event) => setMoveAnchor(event.currentTarget)}>
+                <span className="truncate">{folder ? folder.name : "Mover para"}</span> <HiOutlineChevronDown className="h-3.5 w-3.5 shrink-0" />
+              </button>
+              <Menu anchorEl={moveAnchor} open={Boolean(moveAnchor)} onClose={() => setMoveAnchor(null)}>
+                <MenuItem selected={!folder} onClick={() => moveTo("")}>
+                  Sem pasta
+                </MenuItem>
+                {folders.map((group) => (
+                  <MenuItem key={group._id} selected={group._id === folder?._id} onClick={() => moveTo(group._id)}>
+                    {group.name}
                   </MenuItem>
-                </Menu>
-              </>
-            ) : null}
-          </div>
-        ) : null}
+                ))}
+                {folders.length ? null : <MenuItem disabled>Crie uma pasta na lista ao lado</MenuItem>}
+              </Menu>
+            </>
+          ) : null}
+          {canDelete ? (
+            <button type="button" className="btn-secondary h-8 rounded-full px-3 text-[12.5px]" onClick={() => void deleteNote()}>
+              Apagar
+            </button>
+          ) : null}
+          {canEdit ? (
+            <button
+              type="button"
+              className={`flex h-8 w-8 items-center justify-center rounded-full transition ${showDetails ? "bg-charcoal/10 text-charcoal" : "text-charcoal/55 hover:bg-charcoal/[0.07] hover:text-charcoal"}`}
+              aria-label="Detalhes da nota"
+              title="Detalhes: tipo, espaço, vínculos e pessoas"
+              aria-pressed={showDetails}
+              onClick={() => setShowDetails((open) => !open)}
+            >
+              <HiOutlineAdjustmentsHorizontal className="h-[18px] w-[18px]" />
+            </button>
+          ) : null}
+          {note?.source?.app === "obsidian" && note.ownerId === currentUserId ? (
+            <>
+              <button type="button" className="flex h-8 w-8 items-center justify-center rounded-full text-charcoal/55 hover:bg-charcoal/[0.07]" aria-label="Mais opções da nota" aria-haspopup="menu" onClick={(event) => setMoreAnchor(event.currentTarget)}>
+                <HiOutlineEllipsisHorizontal className="h-5 w-5" />
+              </button>
+              <Menu anchorEl={moreAnchor} open={Boolean(moreAnchor)} onClose={() => setMoreAnchor(null)}>
+                <MenuItem
+                  component="a"
+                  href={`obsidian://open?vault=${encodeURIComponent(note.source.vault)}&file=${encodeURIComponent(note.source.path)}`}
+                  onClick={() => setMoreAnchor(null)}
+                >
+                  <HiOutlineArrowTopRightOnSquare className="mr-2.5 h-4 w-4" /> Abrir no Obsidian
+                </MenuItem>
+              </Menu>
+            </>
+          ) : null}
+        </div>
       </div>
 
+      {error ? <p className="mt-3 text-sm text-burgundy">{error}</p> : null}
+      {tab === "mapa" ? (
+        <div className="relative mt-3 flex min-h-[460px] flex-1 flex-col overflow-hidden rounded-2xl border border-charcoal/[0.07]">
+          {board === undefined ? <div className="skeleton flex-1" /> : (
+            <div className="absolute inset-0">
+              <BoardFrame board={board} readOnly={!canEdit} create={createBoard} embedded name={draft.title || "Mapa mental"} />
+            </div>
+          )}
+        </div>
+      ) : (
+      <>
       {canEdit ? (
         <input
           aria-label="Título"
@@ -743,22 +877,17 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
         <h1 className="mt-4 break-words text-[26px] font-semibold leading-tight tracking-tight text-charcoal sm:text-[32px]">{titleText}</h1>
       )}
 
-      <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[12.5px] text-charcoal/55">
-        <span className={`chip ${isParecer ? "bg-tan text-on-accent" : draft.kind === "documento" ? "border border-tan/40 text-tan" : "bg-charcoal/[0.08] text-charcoal/75"}`}>{kindLabel}</span>
-        <span>{spaceName}</span>
-        <span aria-hidden className="text-charcoal/25">·</span>
-        <span>{note ? note.ownerName || "—" : user?.name || "Você"}</span>
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12px] text-charcoal/50">
+        {canEdit ? <span aria-live="polite">{saveLabel}</span> : <span className="chip bg-charcoal/[0.06] text-charcoal/60">Só leitura</span>}
+        {draft.kind !== "nota" ? <span className={`chip ${isParecer ? "bg-tan text-on-accent" : "border border-tan/40 text-tan"}`}>{kindLabel}</span> : null}
         {note ? (
-          <>
-            <span aria-hidden className="text-charcoal/25">·</span>
-            <span>Atualizada em {formatDate(note.updatedAt)}</span>
-          </>
+          <span>
+            · {note.ownerId === currentUserId ? "Você" : note.ownerName || "—"} · {formatDate(note.updatedAt)}
+          </span>
         ) : null}
-        {myPermission === "view" ? <span className="chip bg-charcoal/[0.06] text-charcoal/60">Só leitura</span> : null}
-        {saveLabel && editing ? <span className="ml-auto text-[11.5px] text-charcoal/40">{saveLabel}</span> : null}
       </div>
 
-      <div className="mt-4 inline-flex max-w-full items-center gap-3 rounded-full bg-charcoal/[0.05] py-1.5 pl-1.5 pr-4">
+      <div className="mt-3 inline-flex max-w-full items-center gap-3 self-start rounded-full bg-charcoal/[0.05] py-1 pl-1 pr-4">
         <Toggle
           checked={draft.shared && Boolean(draft.spaceId)}
           disabled={!isOwner || !draft.spaceId || (!draft.shared && currentSpace?.canWrite === false)}
@@ -775,12 +904,11 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
           }}
         />
         <span className="min-w-0 truncate text-[12.5px] text-charcoal/75">
-          {draft.spaceId ? `O espaço ${spaceName} vê esta página` : "Sem espaço: só você vê"}
+          {draft.spaceId ? `O espaço ${spaceName} vê esta nota` : "Sem espaço: só você vê"}
           {draft.shared && currentSpace ? <span className="text-charcoal/45"> · {peopleLabel(currentSpace.memberIds.length)}</span> : null}
         </span>
       </div>
 
-      {error ? <p className="mt-3 text-sm text-burgundy">{error}</p> : null}
       {conflict !== false ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-burgundy/20 bg-burgundy/5 px-4 py-3 text-sm text-burgundy">
           <span>Esta página foi alterada por outra pessoa — recarregue. O que você digitou depois disso não foi salvo.</span>
@@ -790,7 +918,7 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
         </div>
       ) : null}
 
-      {canEdit ? (
+      {canEdit && showDetails ? (
         <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl border border-charcoal/[0.07] px-4 py-3">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="label-caps mr-1">Tipo</span>
@@ -819,6 +947,60 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
             </div>
           ) : null}
         </div>
+      ) : null}
+
+      {isGuide && (canGuide || draft.checklist.length || draft.responsibleId) ? (
+        <section className="mt-5 rounded-2xl border border-charcoal/[0.08] p-4" aria-label="Guia fixado">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p className="label-caps mr-auto">Etapas do guia{draft.checklist.length ? ` · ${doneCount} de ${draft.checklist.length}` : ""}</p>
+            {canGuide && canEdit ? (
+              <div className="w-full sm:w-56">
+                <Select
+                  value={draft.responsibleId}
+                  onChange={(responsibleId) => change({ responsibleId }, true)}
+                  placeholder="Responsável"
+                  options={[{ value: "", label: "Sem responsável" }, ...users.filter((item) => item.isActive !== false).map((item) => ({ value: item._id, label: item.name }))]}
+                />
+              </div>
+            ) : responsible ? (
+              <span className="text-[12.5px] text-charcoal/60">Responsável: {responsible.name}</span>
+            ) : null}
+          </div>
+          <ul className="mt-2">
+            {draft.checklist.map((item, index) => (
+              <li key={item._id || `new-${index}`} className="group flex items-center gap-2.5 py-1.5">
+                <input
+                  type="checkbox"
+                  className="h-[17px] w-[17px] shrink-0 accent-tan"
+                  checked={item.done}
+                  disabled={!canTickGuide}
+                  aria-label={item.text}
+                  onChange={() => void toggleItem(index)}
+                />
+                <span className={`min-w-0 flex-1 text-[14px] ${item.done ? "text-charcoal/45 line-through" : "text-charcoal"}`}>{item.text}</span>
+                {canGuide && canEdit ? (
+                  <button type="button" className="shrink-0 rounded-md p-1 text-charcoal/35 hover:text-burgundy" aria-label={`Remover ${item.text}`} onClick={() => setChecklist(draft.checklist.filter((_, i) => i !== index))}>
+                    <HiOutlineXMark className="h-4 w-4" />
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          {canGuide && canEdit ? (
+            <form
+              className="mt-1 flex gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                addItem();
+              }}
+            >
+              <input className="input-search !py-1.5 text-[13px]" value={newItem} placeholder="Nova etapa" onChange={(event) => setNewItem(event.target.value)} />
+              <button type="submit" className="btn-secondary shrink-0" disabled={!newItem.trim()}>
+                Adicionar
+              </button>
+            </form>
+          ) : null}
+        </section>
       ) : null}
 
       {isParecer ? (
@@ -914,11 +1096,11 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
         </div>
       ) : null}
 
-      {currentSpace?.mode === "comercial" || leadMentions.length ? (
+      {(currentSpace?.mode === "comercial" && showDetails) || leadMentions.length ? (
         <LeadMentions mentions={leadMentions} canEdit={canEdit} onAdd={addLead} onRemove={removeLead} />
       ) : null}
 
-      <div className={`mt-6 flex min-h-[220px] flex-col ${canEdit ? "rounded-2xl bg-charcoal/[0.04] px-4 py-4 sm:px-5" : ""}`}>
+      <div className="mt-4 flex min-h-[220px] flex-1 flex-col">
         <NoteEditor
           key={editorKey}
           content={draft.content}
@@ -928,14 +1110,8 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
           onChange={(content) => change({ content })}
           onBlur={flush}
         />
-        {!canEdit && !draft.content.trim() ? <p className="text-[13px] text-charcoal/40">Página sem texto.</p> : null}
+        {!canEdit && !draft.content.trim() ? <p className="text-[13px] text-charcoal/40">Nota sem texto.</p> : null}
       </div>
-      {canEdit ? (
-        <p className="mt-2 text-[12px] text-charcoal/45">
-          {wordCount(draft.content)} {wordCount(draft.content) === 1 ? "palavra" : "palavras"}
-        </p>
-      ) : null}
-
       {draft.attachments.length || canEdit ? (
         <section className="mt-6">
           <p className="label-caps mb-2">Anexos</p>
@@ -989,7 +1165,7 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
         </section>
       ) : null}
 
-      {canEdit ? (
+      {canEdit && showDetails ? (
         <div className="mt-6 grid gap-5 xl:grid-cols-2">
           <section>
             <p className="label-caps mb-2">Vincular a (opcional)</p>
@@ -1100,7 +1276,7 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
         </div>
       ) : null}
 
-      {note && canEdit ? (
+      {note && canEdit && showDetails ? (
         <div className="mt-6">
           <NoteDemandsPanel
             note={note}
@@ -1115,18 +1291,8 @@ export default function NotePageEditor({ noteId, preset, spaces, users, editing,
         </div>
       ) : null}
 
-      {canEdit ? (
-        <div className="mt-6 flex flex-wrap items-center justify-end gap-2 border-t border-charcoal/[0.07] pt-4">
-          {note && canDelete ? (
-            <button type="button" className="btn-ghost mr-auto text-burgundy" onClick={() => void deleteNote()}>
-              Excluir página
-            </button>
-          ) : null}
-          <button type="button" className="btn-primary rounded-full px-5" onClick={() => void finish()}>
-            Concluir
-          </button>
-        </div>
-      ) : null}
+      </>
+      )}
     </article>
   );
 }

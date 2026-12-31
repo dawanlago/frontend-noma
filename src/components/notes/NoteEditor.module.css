@@ -151,10 +151,24 @@
 .content :global(.ProseMirror) a[href^="/empresas/"],
 .content :global(.ProseMirror) a[href^="/projetos/"],
 .content :global(.ProseMirror) a[href^="/crm/"],
+.content :global(.ProseMirror) a[href^="/anotacoes/"],
+.content :global(.ProseMirror) a[href^="/quadros/"],
 .content :global(.ProseMirror) a[href^="/usuarios/"] {
   text-decoration: none;
   font-weight: 600;
   border-radius: 6px;
   padding: 0 3px;
   background: hsl(var(--c-tan) / 0.12);
+}
+
+/* Nota ou quadro mencionado: mostra o nome atual no lugar do texto salvo. */
+.content :global(.mention-name) {
+  font-size: 0;
+}
+.content :global(.mention-name)::after {
+  content: attr(data-name);
+  font-size: 0.9375rem;
+}
+.content :global(.mention-gone)::after {
+  color: hsl(var(--c-ink) / 0.45);
 }

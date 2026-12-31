@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { HiOutlinePaperAirplane, HiOutlineTrash } from "react-icons/hi2";
+import { HiOutlineTrash } from "react-icons/hi2";
 import { LuBold, LuCode, LuHeading, LuItalic, LuLink, LuList, LuListOrdered } from "react-icons/lu";
 import EntityAvatar from "@/components/base/Avatar";
 import ChatMarkdown from "@/components/spaces/ChatMarkdown";
@@ -20,8 +20,8 @@ import type { SpaceMessage } from "@/types";
 
 const POLL_MS = 10_000;
 
-/** Na conversa, "@" sugere só usuários do sistema (nunca clientes ou fornecedores). */
-const CHAT_MENTION_KINDS: MentionKind[] = ["user"];
+/** "@" sugere pessoas da equipe, demandas e páginas (nunca clientes ou fornecedores). */
+const CHAT_MENTION_KINDS: MentionKind[] = ["user", "task", "note", "board"];
 
 type Format = "bold" | "italic" | "code" | "heading" | "list" | "ordered" | "link";
 
@@ -68,12 +68,43 @@ const FORMAT_BUTTONS: { format: Format; label: string; icon: JSX.Element; shortc
   { format: "link", label: "Link", icon: <LuLink />, shortcut: "K" },
 ];
 
-function timeLabel(iso: string) {
+const timeLabel = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+/** "Hoje · 29/12/2026", "Ontem · ..." ou o dia da semana. */
+function dayLabel(iso: string) {
   const date = new Date(iso);
-  const today = new Date();
-  const sameDay = date.toDateString() === today.toDateString();
-  const time = date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-  return sameDay ? time : `${date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} ${time}`;
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 86_400_000);
+  const name = days === 0 ? "Hoje" : days === 1 ? "Ontem" : date.toLocaleDateString("pt-BR", { weekday: "long" });
+  return `${name[0].toUpperCase()}${name.slice(1)} · ${date.toLocaleDateString("pt-BR")}`;
+}
+
+/** Aviso automático: faixa com o que aconteceu, a hora e o atalho para abrir. */
+function NoticeStrip({ message }: { message: SpaceMessage }) {
+  // Os avisos antigos já trazem o ✅ no texto.
+  const text = message.text.replace(/^✅\s*/, "");
+  const icon = message.meta?.event === "start" ? "●" : message.meta?.event === "stage" ? "▶" : message.meta?.event === "end" ? "■" : message.meta?.event === "done" || text !== message.text ? "✓" : "•";
+  const body = (
+    <>
+      <span className="w-3 shrink-0 text-center text-[11px] text-sage" aria-hidden>
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1 break-words">
+        <ChatMarkdown text={text} />
+      </span>
+      <span className="shrink-0 text-[11.5px] text-charcoal/50">
+        {timeLabel(message.createdAt)}
+        {message.meta?.link ? " · abrir" : ""}
+      </span>
+    </>
+  );
+  const className = "my-1 flex items-center gap-2.5 rounded-lg bg-sage/15 px-3 py-1.5 text-[12.5px] text-charcoal/85";
+  return message.meta?.link ? (
+    <Link href={message.meta.link} className={`${className} transition hover:bg-sage/25`}>
+      {body}
+    </Link>
+  ) : (
+    <div className={className}>{body}</div>
+  );
 }
 
 interface Props {
@@ -83,11 +114,23 @@ interface Props {
   isAdmin?: boolean;
   /** Altura cheia do contêiner (drawer); sem isso, altura fixa confortável. */
   fill?: boolean;
+  /** Texto da busca: mostra só as mensagens encontradas. */
+  search?: string;
+  /** A conversa foi lida até agora (zera o contador do espaço). */
+  onRead?: () => void;
   /** "Só leitura" no espaço: lê a conversa, mas não escreve. */
   readOnly?: boolean;
 }
 
-export default function SpaceChat({ spaceId, spaceName, currentUserId, isAdmin, fill, readOnly }: Props) {
+export default function SpaceChat({ spaceId, spaceName, currentUserId, isAdmin, fill, readOnly, search = "", onRead }: Props) {
+  const query = search.trim();
+  const onReadRef = useRef(onRead);
+  onReadRef.current = onRead;
+  const [showFormat, setShowFormat] = useState(false);
+  const markRead = useCallback(() => {
+    if (document.hidden) return;
+    void resources.notes.markRead(spaceId).then(() => onReadRef.current?.()).catch(() => undefined);
+  }, [spaceId]);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [messages, setMessages] = useState<SpaceMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -114,7 +157,7 @@ export default function SpaceChat({ spaceId, spaceName, currentUserId, isAdmin, 
     setError("");
     latest.current = "";
     resources.notes.messages
-      .list(spaceId)
+      .list(spaceId, query ? { q: query } : undefined)
       .then((list) => {
         if (!alive) return;
         setMessages(list);
@@ -122,16 +165,18 @@ export default function SpaceChat({ spaceId, spaceName, currentUserId, isAdmin, 
         latest.current = list[list.length - 1]?.createdAt || "";
         stickToBottom.current = true;
         scrollToEnd();
+        if (!query) markRead();
       })
       .catch((err) => alive && setError(apiError(err, "Não foi possível carregar a conversa.")))
       .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
     };
-  }, [spaceId, scrollToEnd]);
+  }, [spaceId, scrollToEnd, query, markRead]);
 
   // Novas mensagens a cada 10 s (só com a aba visível).
   useEffect(() => {
+    if (query) return;
     const timer = window.setInterval(() => {
       if (document.hidden) return;
       const after = latest.current;
@@ -145,6 +190,7 @@ export default function SpaceChat({ spaceId, spaceName, currentUserId, isAdmin, 
             return after ? [...current, ...fresh] : fresh;
           });
           latest.current = list[list.length - 1].createdAt;
+          markRead();
           // Mensagem nova de outra pessoa (depois da carga inicial): toca o aviso.
           if (after && list.some((item) => item.kind === "message" && item.authorId !== currentUserId)) playNotificationSound();
           if (stickToBottom.current) scrollToEnd();
@@ -152,12 +198,12 @@ export default function SpaceChat({ spaceId, spaceName, currentUserId, isAdmin, 
         .catch(() => undefined);
     }, POLL_MS);
     return () => window.clearInterval(timer);
-  }, [spaceId, scrollToEnd, currentUserId]);
+  }, [spaceId, scrollToEnd, currentUserId, query, markRead]);
 
   async function loadOlder() {
     const first = messages[0];
     if (!first) return;
-    const list = await resources.notes.messages.list(spaceId, { before: first.createdAt }).catch(() => []);
+    const list = await resources.notes.messages.list(spaceId, { before: first.createdAt, ...(query ? { q: query } : {}) }).catch(() => []);
     setHasOlder(list.length >= 50);
     const el = listRef.current;
     const previousHeight = el?.scrollHeight || 0;
@@ -234,49 +280,51 @@ export default function SpaceChat({ spaceId, spaceName, currentUserId, isAdmin, 
           </>
         ) : messages.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-charcoal/10 px-4 py-6 text-center text-[12.5px] text-charcoal/45">
-            Nenhuma mensagem{spaceName ? ` no ${spaceName}` : ""} ainda. Escreva uma atualização rápida — sem título. Use @ para mencionar alguém.
+            {query ? "Nada encontrado nesta conversa." : null}
+            {query ? null : "Nenhuma mensagem"}{query ? null : spaceName ? ` no ${spaceName}` : ""}{query ? null : " ainda. Escreva uma atualização rápida. Use @ para mencionar alguém."}
           </p>
         ) : (
           messages.map((message, index) => {
+            const previous = messages[index - 1];
+            const newDay = !previous || new Date(previous.createdAt).toDateString() !== new Date(message.createdAt).toDateString();
+            const separator = newDay ? <p className="py-2 text-center text-[11.5px] text-charcoal/45">{dayLabel(message.createdAt)}</p> : null;
             if (message.kind === "system") {
               return (
-                <div key={message._id} className="flex justify-center py-1">
-                  {message.meta?.link ? (
-                    <Link href={message.meta.link} className="max-w-full rounded-full bg-sage/15 px-3 py-1 text-center text-[12px] text-charcoal/75 transition hover:bg-sage/25">
-                      {message.text} <span className="text-charcoal/40">· {timeLabel(message.createdAt)}</span>
-                    </Link>
-                  ) : (
-                    <span className="max-w-full rounded-full bg-sage/15 px-3 py-1 text-center text-[12px] text-charcoal/75">{message.text}</span>
-                  )}
+                <div key={message._id}>
+                  {separator}
+                  <NoticeStrip message={message} />
                 </div>
               );
             }
             const mine = message.authorId === currentUserId;
-            const previous = messages[index - 1];
             const grouped =
-              previous && previous.kind === "message" && previous.authorId === message.authorId && new Date(message.createdAt).getTime() - new Date(previous.createdAt).getTime() < 5 * 60_000;
+              previous && !newDay && previous.kind === "message" && previous.authorId === message.authorId && new Date(message.createdAt).getTime() - new Date(previous.createdAt).getTime() < 5 * 60_000;
             return (
-              <div key={message._id} className={`group flex items-end gap-2 ${mine ? "flex-row-reverse" : ""} ${grouped ? "" : "pt-2"}`}>
-                {!mine ? (
-                  <span className={`shrink-0 ${grouped ? "invisible" : ""}`}>
-                    <EntityAvatar name={message.authorName || "?"} image={message.authorAvatar} size={26} />
+              <div key={message._id}>
+                {separator}
+                <div className={`group flex items-start gap-2.5 rounded-lg px-1 hover:bg-charcoal/[0.03] ${grouped ? "py-0.5" : "pb-0.5 pt-2"}`}>
+                  <span className={`shrink-0 ${grouped ? "invisible h-0" : ""}`}>
+                    <EntityAvatar name={message.authorName || "?"} image={message.authorAvatar} size={28} />
                   </span>
-                ) : null}
-                <div className={`min-w-0 max-w-[82%] rounded-2xl px-3 py-2 text-[13.5px] leading-snug ${mine ? "rounded-br-md bg-tan/15 text-charcoal" : "rounded-bl-md bg-charcoal/[0.05] text-charcoal"}`}>
-                  {!mine && !grouped ? <p className="mb-0.5 text-[11.5px] font-semibold text-charcoal/60">{message.authorName || "—"}</p> : null}
-                  <ChatMarkdown text={message.text} />
-                  <p className="mt-0.5 text-right text-[10.5px] text-charcoal/40">{timeLabel(message.createdAt)}</p>
+                  <div className="min-w-0 flex-1 text-[13.5px] leading-snug text-charcoal">
+                    {grouped ? null : (
+                      <p className="mb-0.5 text-[12px] font-semibold text-charcoal">
+                        {mine ? "Você" : message.authorName || "—"} <span className="font-normal text-charcoal/45">· {timeLabel(message.createdAt)}</span>
+                      </p>
+                    )}
+                    <ChatMarkdown text={message.text} />
+                  </div>
+                  {mine || isAdmin ? (
+                    <button
+                      type="button"
+                      className="shrink-0 rounded p-1 text-charcoal/30 opacity-0 transition hover:text-burgundy focus:opacity-100 group-hover:opacity-100"
+                      aria-label="Apagar mensagem"
+                      onClick={() => void removeMessage(message)}
+                    >
+                      <HiOutlineTrash className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
                 </div>
-                {mine || isAdmin ? (
-                  <button
-                    type="button"
-                    className="mb-1 shrink-0 rounded p-1 text-charcoal/30 opacity-0 transition hover:text-burgundy focus:opacity-100 group-hover:opacity-100"
-                    aria-label="Apagar mensagem"
-                    onClick={() => void removeMessage(message)}
-                  >
-                    <HiOutlineTrash className="h-3.5 w-3.5" />
-                  </button>
-                ) : null}
               </div>
             );
           })
@@ -287,7 +335,7 @@ export default function SpaceChat({ spaceId, spaceName, currentUserId, isAdmin, 
         <p className="mt-3 rounded-2xl bg-charcoal/[0.04] px-4 py-3 text-center text-[12.5px] text-charcoal/55">Você tem acesso só de leitura neste espaço: pode ler a conversa, mas não escrever.</p>
       ) : (
         <>
-          <div className="mt-3 flex items-center gap-0.5 overflow-x-auto" role="toolbar" aria-label="Formatação da mensagem">
+          <div className={`mt-3 items-center gap-0.5 overflow-x-auto ${showFormat ? "flex" : "hidden"}`} role="toolbar" aria-label="Formatação da mensagem">
             {FORMAT_BUTTONS.map((item) => (
               <button
                 key={item.format}
@@ -302,7 +350,17 @@ export default function SpaceChat({ spaceId, spaceName, currentUserId, isAdmin, 
               </button>
             ))}
           </div>
-          <div className="mt-1 flex items-end gap-2">
+          <div className="mt-2 flex items-end gap-1.5 rounded-2xl border border-charcoal/12 bg-surface p-1.5 focus-within:border-tan/60">
+            <button
+              type="button"
+              className={`flex h-[36px] w-[34px] shrink-0 items-center justify-center rounded-lg text-[13px] font-semibold transition ${showFormat ? "bg-charcoal/10 text-charcoal" : "text-charcoal/45 hover:text-charcoal"}`}
+              aria-label="Formatação"
+              aria-pressed={showFormat}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setShowFormat((open) => !open)}
+            >
+              Aa
+            </button>
             <div className="min-w-0 flex-1">
               <MentionTextarea
                 ref={inputRef}
@@ -323,16 +381,15 @@ export default function SpaceChat({ spaceId, spaceName, currentUserId, isAdmin, 
                   }
                 }}
                 rows={1}
-                className="input-search max-h-40 min-h-[42px] resize-none rounded-2xl py-2.5"
-                placeholder="Mensagem · @ menciona alguém da equipe"
+                className="block max-h-40 min-h-[36px] w-full resize-none bg-transparent px-1 py-2 text-[13.5px] leading-5 text-charcoal outline-none placeholder:text-charcoal/40"
+                placeholder="Mensagem · @ para mencionar"
                 aria-label="Mensagem da conversa"
               />
             </div>
-            <button type="button" className="btn-primary h-[42px] w-[42px] shrink-0 justify-center rounded-full !p-0" aria-label="Enviar mensagem" disabled={!text.trim() || sending} onClick={() => void send()}>
-              <HiOutlinePaperAirplane className="h-4 w-4" />
+            <button type="button" className="btn-primary h-[36px] shrink-0 rounded-full px-4 text-[13px]" disabled={!text.trim() || sending} onClick={() => void send()}>
+              Enviar
             </button>
           </div>
-          <p className="mt-1 text-[11px] text-charcoal/40">Enter envia · Shift+Enter quebra linha · # título, **negrito**, _itálico_, - lista, 1. lista, `código`</p>
         </>
       )}
     </div>

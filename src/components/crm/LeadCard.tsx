@@ -4,9 +4,7 @@ import ListSubheader from "@mui/material/ListSubheader";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import {
-  HiOutlineCalendarDays,
   HiOutlineChatBubbleLeftEllipsis,
-  HiOutlineCheckCircle,
   HiOutlineClock,
   HiOutlineEllipsisHorizontal,
 } from "react-icons/hi2";
@@ -15,7 +13,8 @@ import { leadDateOnly, leadSubtitle } from "@/lib/crm/model";
 import type { FunnelStage, Lead } from "@/types";
 import { formatCurrencyBRL, formatDateOnly } from "@/utils/format";
 import { LeadLabelChips } from "./LeadLabels";
-import { TemperatureBadge, TemperatureDot } from "./Temperature";
+import type { CardField } from "@/lib/crm/cardFields";
+import { TemperatureDot } from "./Temperature";
 
 interface LeadCardProps {
   lead: Lead;
@@ -23,6 +22,8 @@ interface LeadCardProps {
   today: string;
   showOwner: boolean;
   isDragging: boolean;
+  /** Informações a mais escolhidas em "O que mostrar no cartão". */
+  fields: CardField[];
   /** Acabou de virar venda feita: toca o pulso de comemoração. */
   celebrating?: boolean;
   serviceLabel: string;
@@ -44,6 +45,7 @@ export default function LeadCard({
   today,
   showOwner,
   isDragging,
+  fields,
   celebrating,
   serviceLabel,
   lostReasonLabel,
@@ -70,6 +72,12 @@ export default function LeadCard({
   const stageIndex = stages.findIndex((stage) => stage._id === lead.stageId);
   const nextStage = lead.status === "open" && stageIndex >= 0 ? stages.slice(stageIndex + 1).find((stage) => stage.kind !== "lost") : undefined;
 
+  const hasTags =
+    (fields.includes("labels") && Boolean(lead.labelIds?.length)) ||
+    (fields.includes("service") && Boolean(serviceLabel)) ||
+    (fields.includes("comments") && Boolean(subStage)) ||
+    (fields.includes("owner") && showOwner && Boolean(lead.ownerName));
+
   function close() {
     setAnchor(null);
   }
@@ -80,25 +88,22 @@ export default function LeadCard({
       onDragStart={(event) => onDragStart(event, lead)}
       onDragEnd={onDragEnd}
       onClick={() => onOpen(lead)}
-      className={`group cursor-pointer rounded-2xl border bg-surface p-3 transition sm:p-4 duration-150 hover:border-charcoal/[0.16] hover:shadow-lift active:cursor-grabbing ${
+      className={`group cursor-pointer rounded-2xl border bg-surface p-3 transition duration-150 hover:border-charcoal/[0.16] hover:shadow-lift active:cursor-grabbing ${
         lead.status === "won" ? "border-sage/40" : lead.status === "lost" ? "border-burgundy/25 opacity-75" : "border-charcoal/[0.06]"
       } ${isDragging ? "opacity-40" : ""} ${celebrating ? "noma-won" : ""}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          {/* No celular o termômetro vira um ponto ao lado do nome (o cartão fica compacto). */}
-          <h3 className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-charcoal">
-            <span className="sm:hidden">
-              <TemperatureDot value={lead.temperature} />
-            </span>
+          <h3 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-charcoal">
+            <TemperatureDot value={lead.temperature} />
             <span className="truncate">{lead.name}</span>
           </h3>
-          <p className="mt-0.5 truncate text-xs text-charcoal/60">{subtitle || "Sem contato vinculado"}</p>
+          {subtitle ? <p className="mt-0.5 truncate pl-4 text-xs text-charcoal/55">{subtitle}</p> : null}
         </div>
         <button
           type="button"
           aria-label="Ações da negociação"
-          className="-mr-1.5 -mt-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-charcoal/50 transition hover:bg-charcoal/[0.08] hover:text-charcoal"
+          className="-mr-1.5 -mt-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-charcoal/50 transition hover:bg-charcoal/[0.08] hover:text-charcoal focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
           onClick={(event) => {
             event.stopPropagation();
             setAnchor(event.currentTarget);
@@ -108,46 +113,39 @@ export default function LeadCard({
         </button>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-1.5 max-sm:hidden">
-        <TemperatureBadge value={lead.temperature} />
-        <LeadLabelChips ids={lead.labelIds} />
-        {subStage ? (
-          <span className="chip bg-charcoal/[0.06] text-charcoal/70" title="Microetapa">
-            ↳ {subStage.name}
-          </span>
-        ) : null}
-        {serviceLabel ? <span className="chip bg-tan/10 text-tan">{serviceLabel}</span> : null}
-        {showOwner && lead.ownerName ? (
-          <span className="chip bg-charcoal/[0.06] text-charcoal/60" title={`Responsável: ${lead.ownerName}`}>
-            {lead.ownerName}
-          </span>
-        ) : null}
-        {lead.createdByName && lead.createdByName !== lead.ownerName ? (
-          <span className="chip bg-charcoal/[0.04] text-charcoal/50" title={`Criada por ${lead.createdByName}`}>
-            Criada por {lead.createdByName.split(" ")[0]}
-          </span>
-        ) : null}
-      </div>
+      {hasTags ? (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-4">
+          {fields.includes("labels") ? <LeadLabelChips ids={lead.labelIds} /> : null}
+          {fields.includes("service") && serviceLabel ? <span className="chip bg-charcoal/[0.06] text-charcoal/70">{serviceLabel}</span> : null}
+          {fields.includes("comments") && subStage ? (
+            <span className="chip bg-charcoal/[0.06] text-charcoal/70" title="Microetapa">
+              ↳ {subStage.name}
+            </span>
+          ) : null}
+          {fields.includes("owner") && showOwner && lead.ownerName ? (
+            <span className="chip bg-charcoal/[0.06] text-charcoal/60" title={`Responsável: ${lead.ownerName}`}>
+              {lead.ownerName}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
-      {lead.eventDate ? (
-        <p
-          className={`mt-2 truncate text-[11px] font-medium max-sm:hidden ${lead.eventUnavailable ? "text-burgundy" : "text-charcoal/60"}`}
-          title={lead.eventUnavailable ? "A data do evento caiu num período sem atendimento" : "Data do evento"}
-        >
-          {eventLabel(lead.eventDate)}
-          {lead.eventUnavailable ? " · data indisponível" : ""}
+      {/* Só aparece quando há problema: a data do evento caiu num período sem atendimento. */}
+      {lead.eventDate && lead.eventUnavailable ? (
+        <p className="mt-2 truncate pl-4 text-[11px] font-medium text-burgundy" title="A data do evento caiu num período sem atendimento">
+          {eventLabel(lead.eventDate)} · data indisponível
         </p>
       ) : null}
 
       {lead.status === "lost" && lostReasonLabel ? (
-        <p className="mt-2 truncate text-[11px] font-medium text-burgundy" title={lead.lostNote ? `${lostReasonLabel} — ${lead.lostNote}` : lostReasonLabel}>
+        <p className="mt-2 truncate pl-4 text-[11px] font-medium text-burgundy" title={lead.lostNote ? `${lostReasonLabel} — ${lead.lostNote}` : lostReasonLabel}>
           Perdida: {lostReasonLabel}
         </p>
       ) : null}
 
-      {inFunnel !== null && inStage !== null ? (
+      {fields.includes("time") && inFunnel !== null && inStage !== null ? (
         <p
-          className="mt-2.5 flex items-center gap-1 text-[11px] text-charcoal/50 max-sm:hidden"
+          className="mt-2 flex items-center gap-1 pl-4 text-[11px] text-charcoal/50"
           title={[
             subStage && inSubStage !== null ? `Na microetapa "${subStage.name}" há ${formatDays(inSubStage)}` : "",
             `Na etapa atual há ${formatDays(inStage)}`,
@@ -170,51 +168,21 @@ export default function LeadCard({
         </p>
       ) : null}
 
-      <div className="mt-2 flex items-center justify-between gap-2 sm:mt-3">
-        <span data-money className="min-w-0 truncate text-sm font-semibold text-charcoal">{formatCurrencyBRL(lead.value || 0)}</span>
-        <div className="flex shrink-0 items-center gap-2 text-xs text-charcoal/55">
-          {lead.commentsCount ? (
-            <span className="inline-flex items-center gap-0.5 max-sm:hidden" title="Pareceres">
+      <div className="mt-2 flex items-center justify-between gap-2 pl-4">
+        <span data-money className="min-w-0 truncate text-[13px] font-medium text-charcoal/85">{lead.value ? formatCurrencyBRL(lead.value) : "Sem valor"}</span>
+        <div className="flex shrink-0 items-center gap-2 text-xs text-charcoal/50">
+          {fields.includes("comments") && lead.commentsCount ? (
+            <span className="inline-flex items-center gap-0.5" title="Pareceres">
               <HiOutlineChatBubbleLeftEllipsis className="h-3.5 w-3.5" /> {lead.commentsCount}
             </span>
           ) : null}
           {date ? (
-            <span
-              className={`inline-flex items-center gap-1 font-medium ${overdue ? "text-burgundy" : ""}`}
-              title={overdue ? "Próxima ação vencida" : "Próxima ação"}
-            >
-              <HiOutlineCalendarDays className="h-3.5 w-3.5" />
+            <span className={overdue ? "font-semibold text-burgundy" : ""} title={overdue ? "Próxima ação vencida" : "Próxima ação"}>
               {formatDateOnly(date).slice(0, 5)}
             </span>
           ) : null}
-          {nextStage ? (
-            <button
-              type="button"
-              title={`Mover para ${nextStage.name}`}
-              className="rounded-full bg-charcoal/[0.1] px-3.5 py-1.5 text-xs font-semibold text-charcoal transition hover:bg-charcoal/[0.16]"
-              onClick={(event) => {
-                event.stopPropagation();
-                onMove(lead, nextStage._id);
-              }}
-            >
-              Avançar
-            </button>
-          ) : null}
         </div>
       </div>
-
-      {lead.status === "open" ? (
-        <button
-          type="button"
-          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-full border border-sage/30 max-sm:hidden py-1.5 text-xs font-semibold text-sage opacity-0 transition hover:bg-sage/10 group-hover:opacity-100 focus:opacity-100"
-          onClick={(event) => {
-            event.stopPropagation();
-            onWon(lead);
-          }}
-        >
-          <HiOutlineCheckCircle className="h-4 w-4" /> Venda feita
-        </button>
-      ) : null}
 
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={close} onClick={(event) => event.stopPropagation()}>
         <MenuItem
@@ -225,6 +193,16 @@ export default function LeadCard({
         >
           Abrir negociação
         </MenuItem>
+        {nextStage ? (
+          <MenuItem
+            onClick={() => {
+              close();
+              onMove(lead, nextStage._id);
+            }}
+          >
+            Avançar para {nextStage.name}
+          </MenuItem>
+        ) : null}
         <MenuItem
           onClick={() => {
             close();

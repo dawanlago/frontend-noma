@@ -1,10 +1,13 @@
 import type { IconType } from "react-icons";
-import { HiOutlineArrowPath, HiOutlineEnvelope, HiOutlinePhone, HiOutlineTag, HiOutlineUserGroup } from "react-icons/hi2";
+import { HiOutlineArrowPath, HiOutlineEnvelope, HiOutlineMegaphone, HiOutlinePhone, HiOutlineScissors, HiOutlineTag, HiOutlineUserGroup, HiOutlineVideoCamera } from "react-icons/hi2";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 /** Ícones dos tipos padrão; tipos personalizados usam a etiqueta. */
 const ICONS: Record<string, IconType> = {
+  recording: HiOutlineVideoCamera,
   meeting: HiOutlineUserGroup,
+  editing: HiOutlineScissors,
+  publishing: HiOutlineMegaphone,
   call: HiOutlinePhone,
   email: HiOutlineEnvelope,
   followup: HiOutlineArrowPath,

@@ -9,10 +9,13 @@ import {
 } from "react-icons/hi2";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { TYPE_PALETTE, typeColor } from "@/lib/agenda";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
 import type { OptionItem } from "@/types";
 import { confirmDialog } from "@/components/ui/DialogHost";
+
+const SWATCH = "h-8 w-8 shrink-0 cursor-pointer self-center rounded-lg border border-charcoal/10 bg-transparent p-1";
 
 interface OptionListEditorProps {
   list: string;
@@ -29,6 +32,10 @@ export default function OptionListEditor({ list, onCreated, autoFocus, renderExt
   const { optionsOf, upsertOption, dropOption, reload } = useWorkspace();
   const canManage = can("configuracoes");
   const items = optionsOf(list);
+  // Tipos de atividade: a cor identifica o tipo na Agenda.
+  const colored = list === "taskType";
+  const [picked, setPicked] = useState("");
+  const color = picked || TYPE_PALETTE.find((item) => !items.some((option) => option.color?.toLowerCase() === item.toLowerCase())) || TYPE_PALETTE[0];
   const [label, setLabel] = useState("");
   const [editing, setEditing] = useState<{ id: string; label: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -50,9 +57,10 @@ export default function OptionListEditor({ list, onCreated, autoFocus, renderExt
     const text = label.trim();
     if (!text) return;
     void run(async () => {
-      const item = await resources.options.create({ list, label: text });
+      const item = await resources.options.create({ list, label: text, ...(colored ? { color } : {}) });
       upsertOption(item);
       setLabel("");
+      setPicked("");
       onCreated?.(item);
     });
   }
@@ -93,6 +101,7 @@ export default function OptionListEditor({ list, onCreated, autoFocus, renderExt
           handleAdd();
         }}
       >
+        {colored ? <input type="color" className={SWATCH} aria-label="Cor do novo tipo" title="Cor na Agenda" value={color} onChange={(event) => setPicked(event.target.value)} /> : null}
         <input
           className="input-search"
           value={label}
@@ -134,6 +143,20 @@ export default function OptionListEditor({ list, onCreated, autoFocus, renderExt
               </>
             ) : (
               <>
+                {colored && canManage ? (
+                  <input
+                    key={item.color}
+                    type="color"
+                    className={SWATCH}
+                    aria-label={`Cor de ${item.label}`}
+                    title="Cor na Agenda"
+                    defaultValue={typeColor(item.value, items)}
+                    onBlur={(event) => {
+                      const next = event.target.value;
+                      if (next.toLowerCase() !== typeColor(item.value, items).toLowerCase()) void run(async () => upsertOption(await resources.options.update(item._id, { color: next })));
+                    }}
+                  />
+                ) : null}
                 <span className="min-w-0 flex-1 truncate text-sm text-charcoal">{item.label}</span>
                 {renderExtra?.(item)}
                 {canManage ? (

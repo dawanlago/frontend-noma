@@ -2,7 +2,6 @@ import type { ModuleKey } from "@/types";
 import AccountBalanceWalletOutlined from "@mui/icons-material/AccountBalanceWalletOutlined";
 import AssignmentOutlined from "@mui/icons-material/AssignmentOutlined";
 import MovieCreationOutlined from "@mui/icons-material/MovieCreationOutlined";
-import BusinessOutlined from "@mui/icons-material/BusinessOutlined";
 import CalculateOutlined from "@mui/icons-material/CalculateOutlined";
 import DescriptionOutlined from "@mui/icons-material/DescriptionOutlined";
 import GavelOutlined from "@mui/icons-material/GavelOutlined";
@@ -20,6 +19,8 @@ import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
 import TravelExploreOutlined from "@mui/icons-material/TravelExploreOutlined";
 import ViewKanbanOutlined from "@mui/icons-material/ViewKanbanOutlined";
 import TaskAltOutlined from "@mui/icons-material/TaskAltOutlined";
+import DashboardCustomizeOutlined from "@mui/icons-material/DashboardCustomizeOutlined";
+import MenuBookOutlined from "@mui/icons-material/MenuBookOutlined";
 import StickyNote2Outlined from "@mui/icons-material/StickyNote2Outlined";
 import DynamicFormOutlined from "@mui/icons-material/DynamicFormOutlined";
 import HandshakeOutlined from "@mui/icons-material/HandshakeOutlined";
@@ -110,8 +111,10 @@ export const groups: NavGroup[] = [
         label: "Espaços",
         icon: StickyNote2Outlined,
         module: "anotacoes",
-        keywords: ["Anotações", "Notas e pareceres", "Mural", "Conversa"],
+        keywords: ["Anotações", "Notas", "Notas e pareceres", "Mural", "Conversa"],
       },
+      { href: "/diario", label: "Diário de bordo", icon: MenuBookOutlined, module: "anotacoes", keywords: ["Diário", "Meu dia", "Histórico do diário"] },
+      { href: "/quadros", label: "Quadros", icon: DashboardCustomizeOutlined, module: "anotacoes", keywords: ["Quadro", "Mapa mental", "Organograma", "Miro"] },
     ],
   },
   {
@@ -184,8 +187,14 @@ export const groups: NavGroup[] = [
     label: "Base de dados",
     icon: StorageOutlined,
     items: [
-      { href: "/contatos", label: "Base geral", icon: PeopleOutlined, module: "base", modes: ["comercial", "gestao"] },
-      { href: "/empresas", label: "Empresas", icon: BusinessOutlined, module: "base", modes: ["comercial", "gestao"] },
+      {
+        href: "/contatos",
+        label: "Contatos e empresas",
+        icon: PeopleOutlined,
+        module: "base",
+        modes: ["comercial", "gestao"],
+        keywords: ["Base geral", "Base de dados", "Empresas", "Clientes", "Leads", "Pessoas"],
+      },
       { href: "/fornecedores", label: "Fornecedores e parceiros", icon: HandshakeOutlined, module: "base", modes: ["operacional", "gestao"] },
       {
         href: "/ferramentas",
@@ -260,8 +269,15 @@ export function matchesNavSearch(item: NavItem, term: string): boolean {
   return [item.label, ...(item.keywords || [])].some((value) => normalize(value).includes(term));
 }
 
+/** Páginas sem item próprio no menu → o item que fica aceso (a ficha da empresa vive em Contatos e empresas). */
+const NAV_ALIASES: [string, string][] = [
+  ["/empresas", "/contatos"],
+];
+
 /** Item do menu (e o grupo dele) que corresponde à página aberta; o caminho mais específico vence. */
 export function findNavContext(pathname: string, mode?: WorkspaceMode): { item: NavItem; group?: NavGroup } | null {
+  const alias = NAV_ALIASES.find(([from]) => isActivePath(pathname, from));
+  if (alias) return findNavContext(alias[1], mode);
   let best: { item: NavItem; group?: NavGroup } | null = null;
   const consider = (item: NavItem, group?: NavGroup) => {
     if (!isActivePath(pathname, item.href)) return;

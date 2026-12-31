@@ -70,7 +70,7 @@ export default function ContactProfilePage() {
       </Head>
       <ProfileHeader
         backHref="/contatos"
-        backLabel="Base geral"
+        backLabel="Contatos e empresas"
         name={contact.name}
         image={contact.photo}
         affinity={contact.affinity}
@@ -88,11 +88,20 @@ export default function ContactProfilePage() {
             ))}
           </>
         }
-        chips={contact.kinds.map((kind) => (
-          <span key={kind} className="chip bg-tan/10 text-tan">
-            {labelOf("relationship", kind)}
-          </span>
-        ))}
+        chips={
+          <>
+            {contact.kinds.map((kind) => (
+              <span key={kind} className="chip bg-tan/10 text-tan">
+                {labelOf("relationship", kind)}
+              </span>
+            ))}
+            {(contact.tags || []).map((tag) => (
+              <span key={`tag-${tag}`} className="chip bg-charcoal/[0.08] text-charcoal/70">
+                {labelOf("baseTag", tag)}
+              </span>
+            ))}
+          </>
+        }
         actions={
           <>
             {can("crm") ? (

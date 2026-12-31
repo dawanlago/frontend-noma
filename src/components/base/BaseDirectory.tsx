@@ -30,6 +30,7 @@ interface Row {
   name: string;
   image: string;
   kinds: string[];
+  tags: string[];
   niche: string;
   supplierCategory: string;
   reach: string;
@@ -82,6 +83,8 @@ export default function BaseDirectory({
   useOnCreated("company", () => void companies.reload());
   const [type, setType] = useState<EntityType>(initialType);
   const [kind, setKind] = useState("");
+  /** Etiquetas: mostra quem tem todas as marcadas. */
+  const [tags, setTags] = useState<string[]>([]);
   const [niche, setNiche] = useState("");
   const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
@@ -92,15 +95,18 @@ export default function BaseDirectory({
 
   // Botão "Criar" do topo: ?novo=contato ou ?novo=empresa abre o cadastro.
   useEffect(() => {
-    const novo = router.query.novo;
-    if (!router.isReady || typeof novo !== "string") return;
-    setForm(novo === "empresa" ? "company" : "contact");
+    const { novo, tipo } = router.query;
+    if (!router.isReady || (typeof novo !== "string" && typeof tipo !== "string")) return;
+    if (typeof novo === "string") setForm(novo === "empresa" ? "company" : "contact");
+    // ?tipo=empresa (endereço antigo de Empresas e links da ficha) abre só as empresas.
+    if (tipo === "empresa") setType("company");
     const query = { ...router.query };
     delete query.novo;
+    delete query.tipo;
     void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true });
     // Só reage à chegada do parâmetro.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router.isReady, router.query.novo]);
+  }, [router.isReady, router.query.novo, router.query.tipo]);
 
   const companyNames = useMemo(() => new Map((companies.data || []).map((company) => [company._id, company.name])), [companies.data]);
 
@@ -111,6 +117,7 @@ export default function BaseDirectory({
       name: contact.name,
       image: contact.photo,
       kinds: contact.kinds || [],
+      tags: contact.tags || [],
       niche: contact.niche,
       supplierCategory: contact.supplierCategory,
       reach: contact.phone || contact.email,
@@ -126,6 +133,7 @@ export default function BaseDirectory({
       name: company.name,
       image: company.logo,
       kinds: company.kinds || [],
+      tags: company.tags || [],
       niche: company.niche,
       supplierCategory: company.supplierCategory,
       reach: company.phone || company.email,
@@ -141,12 +149,13 @@ export default function BaseDirectory({
       if (type !== "all" && row.type !== type) return false;
       if (kinds && !row.kinds.some((item) => kinds.includes(item))) return false;
       if (kind && !row.kinds.includes(kind)) return false;
+      if (!tags.every((tag) => row.tags.includes(tag))) return false;
       if (niche && row.niche !== niche) return false;
       if (category && row.supplierCategory !== category) return false;
-      if (term && !normalize(`${row.name} ${row.reach} ${row.extra}`).includes(term)) return false;
+      if (term && !normalize(`${row.name} ${row.reach} ${row.extra} ${row.tags.map((tag) => labelOf("baseTag", tag)).join(" ")}`).includes(term)) return false;
       return true;
     });
-  }, [rows, type, kinds, kind, niche, category, search]);
+  }, [rows, labelOf, type, kinds, kind, tags, niche, category, search]);
 
   const kindOptions = optionsOf("relationship").filter((item) => !kinds || kinds.includes(item.value));
   const isLoading = contacts.isLoading || companies.isLoading;
@@ -155,6 +164,7 @@ export default function BaseDirectory({
     search ? { key: "search", label: `Busca: ${search}`, onRemove: () => setSearch("") } : null,
     type !== initialType ? { key: "type", label: TYPE_LABELS[type], onRemove: () => setType(initialType) } : null,
     kind ? { key: "kind", label: labelOf("relationship", kind), onRemove: () => setKind("") } : null,
+    ...tags.map((tag) => ({ key: `tag-${tag}`, label: labelOf("baseTag", tag), onRemove: () => setTags(tags.filter((item) => item !== tag)) })),
     niche ? { key: "niche", label: labelOf("niche", niche), onRemove: () => setNiche("") } : null,
     category ? { key: "category", label: labelOf("supplierCategory", category), onRemove: () => setCategory("") } : null,
   ].filter((chip): chip is FilterChip => Boolean(chip));
@@ -287,6 +297,12 @@ export default function BaseDirectory({
           placeholder="Todas as relações"
           options={[{ value: "", label: "Todas as relações" }, ...kindOptions.map((item) => ({ value: item.value, label: item.label }))]}
         />
+        <Select
+          value=""
+          onChange={(tag) => tag && setTags(tags.includes(tag) ? tags : [...tags, tag])}
+          placeholder="Etiquetas"
+          options={[{ value: "", label: "Etiquetas" }, ...optionsOf("baseTag").filter((item) => !tags.includes(item.value)).map((item) => ({ value: item.value, label: item.label }))]}
+        />
         <OptionSelect list="niche" noAdd value={niche} onChange={setNiche} emptyLabel="Todos os nichos" />
         {showCategory ? <OptionSelect list="supplierCategory" noAdd value={category} onChange={setCategory} emptyLabel="Todas as categorias" /> : null}
       </FilterBar>
@@ -322,6 +338,7 @@ export default function BaseDirectory({
                     <p className="truncate text-xs text-charcoal/55">
                       {[row.type === "contact" ? "Pessoa" : "Empresa", row.extra, segment].filter(Boolean).join(" · ")}
                     </p>
+                    {row.tags.length ? <p className="truncate text-xs text-charcoal/55">{row.tags.map((item) => labelOf("baseTag", item)).join(" · ")}</p> : null}
                     {row.kinds.length || row.reach ? (
                       <div className="mt-1 flex min-w-0 items-center gap-1.5">
                         {row.kinds.slice(0, 2).map((item) => (
@@ -348,7 +365,7 @@ export default function BaseDirectory({
             <thead>
               <tr>
                 <th className="px-4 py-3 text-left">Nome</th>
-                <th className="px-4 py-3 text-left">Relação</th>
+                <th className="px-4 py-3 text-left">Relação e etiquetas</th>
                 <th className="px-4 py-3 text-left">{showCategory ? "Categoria" : "Nicho"}</th>
                 <th className="px-4 py-3 text-left">Contato</th>
                 <th className="px-4 py-3 text-left">Afinidade</th>
@@ -396,12 +413,19 @@ export default function BaseDirectory({
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1">
-                        {row.kinds.length ? (
-                          row.kinds.map((item) => (
-                            <span key={item} className="chip bg-tan/10 text-tan">
-                              {labelOf("relationship", item)}
-                            </span>
-                          ))
+                        {row.kinds.length || row.tags.length ? (
+                          <>
+                            {row.kinds.map((item) => (
+                              <span key={item} className="chip bg-tan/10 text-tan">
+                                {labelOf("relationship", item)}
+                              </span>
+                            ))}
+                            {row.tags.map((item) => (
+                              <span key={`tag-${item}`} className="chip bg-charcoal/[0.08] text-charcoal/70">
+                                {labelOf("baseTag", item)}
+                              </span>
+                            ))}
+                          </>
                         ) : (
                           <span className="text-charcoal/35">—</span>
                         )}

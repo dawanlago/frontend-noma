@@ -3,8 +3,7 @@ import { leadContactLabel, leadDateOnly } from "@/lib/crm/model";
 import type { Funnel, Lead } from "@/types";
 import { formatCurrencyBRL, formatDateOnly } from "@/utils/format";
 import StageChip from "./StageChip";
-import { LeadLabelChips } from "./LeadLabels";
-import { TemperatureBadge, TemperatureDot } from "./Temperature";
+import { TemperatureDot } from "./Temperature";
 
 interface LeadsTableProps {
   leads: Lead[];
@@ -48,13 +47,12 @@ export default function LeadsTable({ leads, funnels, today, showOwner, onOpen }:
     </ul>
     <div className="card overflow-hidden max-sm:hidden">
       <div className="overflow-x-auto [scrollbar-width:thin]">
-        <table className="data-table min-w-[640px] text-sm sm:min-w-[820px]">
+        <table className="data-table min-w-[640px] text-sm">
           <thead>
             <tr>
               <th className="px-4 py-3 text-left">Negociação</th>
               <th className="px-4 py-3 text-left">Contato / empresa</th>
               <th className="px-4 py-3 text-left">Etapa</th>
-              <th className="px-4 py-3 text-left">Termômetro</th>
               <th className="px-4 py-3 text-right">Valor</th>
               <th className="px-4 py-3 text-left">Próxima ação</th>
               {showOwner ? <th className="px-4 py-3 text-left">Responsável</th> : null}
@@ -67,15 +65,13 @@ export default function LeadsTable({ leads, funnels, today, showOwner, onOpen }:
               const stage = stageOf(lead);
               return (
                 <tr key={lead._id} className="cursor-pointer" onClick={() => onOpen(lead)}>
-                  <td className="px-4 py-3 font-semibold text-charcoal">{lead.name}</td>
+                  <td className="px-4 py-3 font-semibold text-charcoal">
+                    <span className="flex items-center gap-2">
+                      <TemperatureDot value={lead.temperature} /> {lead.name}
+                    </span>
+                  </td>
                   <td className="px-4 py-3 text-charcoal/70">{[leadContactLabel(lead), lead.company].filter(Boolean).join(" · ") || "—"}</td>
                   <td className="px-4 py-3">{stage ? <StageChip kind={stage.kind} label={stage.name} /> : "—"}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1">
-                      <TemperatureBadge value={lead.temperature} />
-                      <LeadLabelChips ids={lead.labelIds} />
-                    </div>
-                  </td>
                   <td data-money className="px-4 py-3 text-right font-semibold tabular-nums text-charcoal">{formatCurrencyBRL(lead.value || 0)}</td>
                   <td className={`px-4 py-3 ${overdue ? "font-semibold text-burgundy" : "text-charcoal/70"}`}>
                     {date ? formatDateOnly(date) : <span className="text-charcoal/35">—</span>}

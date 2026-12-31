@@ -11,8 +11,8 @@ export default function ContactsPage() {
     <>
       <BaseDirectory
         key={version}
-        title="Base geral"
-        description="Clientes, leads, fornecedores, parceiros e empresas num só lugar. Filtre por área para encontrar quem você precisa."
+        title="Contatos e empresas"
+        description="Clientes, leads, fornecedores, parceiros e empresas num só lugar. Use relação e etiquetas para encontrar quem você precisa."
         moreActions={[{ label: "Possíveis duplicados", onClick: () => setDuplicatesOpen(true) }]}
       />
       <DuplicatesModal open={duplicatesOpen} onClose={() => setDuplicatesOpen(false)} onMerged={() => setVersion((value) => value + 1)} />

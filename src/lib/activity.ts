@@ -16,8 +16,9 @@ export interface ActivityEvent {
 }
 
 export const activityApi = {
-  feed: async (limit = 20) => {
-    const response = await api.get<{ data: ActivityEvent[] }>("/activity/feed", { params: { limit } });
+  /** `area`: só o que é dos projetos (operacional) ou de vendas (comercial). */
+  feed: async (limit = 20, area?: "operacional" | "comercial") => {
+    const response = await api.get<{ data: ActivityEvent[] }>("/activity/feed", { params: { limit, area } });
     return response.data.data;
   },
 };

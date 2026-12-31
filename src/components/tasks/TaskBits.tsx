@@ -1,6 +1,10 @@
+import Link from "next/link";
 import { HiOutlineBars3BottomLeft, HiOutlineChatBubbleLeft } from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { taskBoardHref } from "@/lib/tasks";
 import type { Task, TaskPerson } from "@/types";
+import { formatDateOnly } from "@/utils/format";
 
 /** Responsável + membros de uma atividade (responsável primeiro). */
 export function taskPeople(task: Task): TaskPerson[] {
@@ -50,6 +54,41 @@ export function TaskIndicators({ task }: { task: Task }) {
           {comments}
         </span>
       ) : null}
+    </span>
+  );
+}
+
+/** 31/12 no ano corrente; 31/12/2027 nos outros. */
+function shortDate(iso: string, today: string) {
+  const text = formatDateOnly(iso);
+  return iso.slice(0, 4) === today.slice(0, 4) ? text.slice(0, 5) : text;
+}
+
+/** Linha discreta da atividade: prazo, tipo, projeto ou negociação, rodadas e indicadores (só o que existir). */
+export function TaskMeta({ task, today }: { task: Task; today: string }) {
+  const { labelOf } = useWorkspace();
+  const late = !task.done && Boolean(task.dueDate) && task.dueDate < today;
+  const when = [task.dueDate ? (task.dueDate === today ? "Hoje" : shortDate(task.dueDate, today)) : "", task.time].filter(Boolean).join(" · ");
+  const link = task.projectId
+    ? { href: taskBoardHref(task), label: task.projectName || "Projeto" }
+    : task.leadId
+      ? { href: `/crm/${task.leadId}`, label: task.leadName || "Negociação" }
+      : null;
+  return (
+    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] leading-5 text-charcoal/55">
+      {when ? <span className={`whitespace-nowrap tabular-nums ${late ? "font-semibold text-burgundy" : !task.done && task.dueDate === today ? "font-semibold text-gold" : ""}`}>{when}</span> : null}
+      {task.type ? <span>{labelOf("taskType", task.type)}</span> : null}
+      {link ? (
+        <Link href={link.href} onClick={(event) => event.stopPropagation()} className="max-w-full truncate hover:text-charcoal hover:underline">
+          {link.label}
+        </Link>
+      ) : null}
+      {task.adjustmentRounds ? (
+        <span className={task.changeRequestOpen && !task.done ? "font-semibold text-burgundy" : ""} title="Rodadas de ajuste">
+          {task.adjustmentRounds} {task.adjustmentRounds === 1 ? "rodada" : "rodadas"}
+        </span>
+      ) : null}
+      <TaskIndicators task={task} />
     </span>
   );
 }

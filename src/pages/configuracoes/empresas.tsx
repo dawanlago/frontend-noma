@@ -272,10 +272,10 @@ export default function OrganizationsPage() {
                   ))}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                  <button type="button" className="btn-ghost h-8 px-3" onClick={() => patch({ modules: PERSONAL_DEFAULTS })}>
+                  <button type="button" className="btn-ghost h-8 w-auto whitespace-nowrap px-3" onClick={() => patch({ modules: PERSONAL_DEFAULTS })}>
                     Usar sugestão
                   </button>
-                  <button type="button" className="btn-ghost h-8 px-3" onClick={() => patch({ modules: MODULES.map((item) => item.key) })}>
+                  <button type="button" className="btn-ghost h-8 w-auto whitespace-nowrap px-3" onClick={() => patch({ modules: MODULES.map((item) => item.key) })}>
                     Marcar todos
                   </button>
                 </div>

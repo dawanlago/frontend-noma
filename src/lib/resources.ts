@@ -1,3 +1,4 @@
+import type { AgendaCheck, AgendaData, GoogleAgendaItem } from "@/lib/agenda";
 import type { AssistantAction } from "@/lib/assistantActions";
 import type { ObsidianImportResult } from "@/lib/obsidian";
 import { api } from "./api";
@@ -51,6 +52,7 @@ import type {
   NoteLeadMention,
   NoteSpace,
   SpaceMessage,
+  SpacesLive,
   RelatedNotes,
   RelatedRecordType,
   CompletionSpace,
@@ -334,6 +336,16 @@ export const resources = {
     },
   },
   tasks: crud<Task>("/tasks"),
+  /** Agenda própria ou, com `team`, a da equipe (o servidor recusa quem não pode). */
+  agenda: (scope?: "team") => getOne<AgendaData>("/agenda", { scope }),
+  /** Eventos do Google Agenda de quem conectou a conta (dos outros, só "Ocupado"). */
+  agendaGoogle: (from: string, to: string, scope?: "team") => getOne<GoogleAgendaItem[]>("/agenda/google", { from, to, scope }),
+  agendaRules: {
+    /** Conflitos e agendas fechadas de quem vai participar, com um horário livre por perto. */
+    check: (payload: { date: string; time: string; duration: number; userIds: string[]; ignoreId?: string }) => create<AgendaCheck>("/agenda/check", payload),
+    close: (dates: string[]) => create<{ dates: string[] }>("/agenda/closures", { dates }),
+    reopen: (dates: string[]) => create<{ ok: boolean }>("/agenda/closures/reopen", { dates }),
+  },
   google: {
     status: () => getOne<GoogleStatus>("/google/status"),
     connectUrl: async () => (await getOne<{ url: string }>("/google/connect")).url,
@@ -367,9 +379,21 @@ export const resources = {
     },
     /** Conversa do espaço: ?after= traz só as novas (polling), ?before= as anteriores. */
     messages: {
-      list: (spaceId: string, params?: { after?: string; before?: string }) => listData<SpaceMessage>(`/note-spaces/${spaceId}/messages`, params),
+      list: (spaceId: string, params?: { after?: string; before?: string; q?: string }) => listData<SpaceMessage>(`/note-spaces/${spaceId}/messages`, params),
       create: (spaceId: string, text: string) => create<SpaceMessage>(`/note-spaces/${spaceId}/messages`, { text }),
       remove: (spaceId: string, id: string) => remove(`/note-spaces/${spaceId}/messages/${id}`),
+    },
+    /** Não lidas por conversa e presença de quem divide um espaço comigo. */
+    live: () => getOne<SpacesLive>("/note-spaces/live"),
+    markRead: async (spaceId: string) => {
+      await api.post(`/note-spaces/${spaceId}/read`);
+    },
+    setFavorite: async (userId: string, on: boolean) => {
+      await api.put(`/presence/favorites/${userId}`, { on });
+    },
+    /** Sai sem deixar rascunho: apaga a nota só se ela estiver mesmo em branco. */
+    discardBlank: async (id: string) => {
+      await api.delete(`/notes/${id}`, { params: { blank: "1" } });
     },
     /** Notas, pareceres e mensagens que vinculam ou mencionam o registro (só o que a pessoa pode ver). */
     related: (type: RelatedRecordType, id: string) => getOne<RelatedNotes>("/notes/related", { type, id }),

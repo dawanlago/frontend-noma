@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
-import { HiCheck, HiOutlineArrowTopRightOnSquare, HiOutlineChatBubbleLeftRight, HiOutlineTrash } from "react-icons/hi2";
+import { HiCheck, HiOutlineArchiveBox, HiOutlineArrowTopRightOnSquare, HiOutlineArrowUturnLeft, HiOutlineChatBubbleLeftRight, HiOutlineTrash } from "react-icons/hi2";
 import EntityAvatar from "@/components/base/Avatar";
 import CompletionSpaceSelect from "@/components/tasks/CompletionSpaceSelect";
 import { finishTask } from "@/components/projects/FinishDialog";
@@ -13,6 +13,7 @@ import Select from "@/components/ui/Select";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiError } from "@/lib/errors";
 import { resources } from "@/lib/resources";
+import { isArchived } from "@/lib/taskArchive";
 import { taskBoardHref, tasksApi, type TaskPayload } from "@/lib/tasks";
 import type { Task, User } from "@/types";
 import { formatDateTime, todayISO } from "@/utils/format";
@@ -34,6 +35,8 @@ interface TaskDetailModalProps {
   onClose: () => void;
   onChanged?: (task: Task) => void;
   onDeleted?: (id: string) => void;
+  /** Arquivar/desarquivar uma concluída (só na tela de Atividades). */
+  onArchive?: (task: Task, archived: boolean) => Promise<void>;
 }
 
 function relativeTime(at: string) {
@@ -50,7 +53,7 @@ function relativeTime(at: string) {
  * Painel da atividade/demanda (estilo cartão do Trello): título, descrição, responsável, membros,
  * prazo, etapa, conclusão e comentários da equipe. Cada alteração é salva na hora.
  */
-export default function TaskDetailModal({ taskId, initial, onClose, onChanged, onDeleted }: TaskDetailModalProps) {
+export default function TaskDetailModal({ taskId, initial, onClose, onChanged, onDeleted, onArchive }: TaskDetailModalProps) {
   const { user, isAdmin, seesAll } = useAuth();
   // Data de criação só para gestores e administradores.
   const showCreatedAt = isAdmin || seesAll("projetos");
@@ -186,6 +189,7 @@ export default function TaskDetailModal({ taskId, initial, onClose, onChanged, o
     }
   }
 
+  const archived = Boolean(task && isArchived(task, todayISO()));
   const isDemand = Boolean(task?.projectId && !task.hiddenFromProjectBoard);
   const late = task && !task.done && task.dueDate && task.dueDate < todayISO();
   const comments = [...(task?.comments || [])].reverse();
@@ -204,6 +208,19 @@ export default function TaskDetailModal({ taskId, initial, onClose, onChanged, o
             <button type="button" className="btn-secondary mr-auto hover:!text-burgundy" onClick={() => void remove()}>
               <HiOutlineTrash className="h-4 w-4" /> Excluir
             </button>
+            {onArchive && task.done ? (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  void onArchive(task, !archived);
+                  onClose();
+                }}
+              >
+                {archived ? <HiOutlineArrowUturnLeft className="h-4 w-4" /> : <HiOutlineArchiveBox className="h-4 w-4" />}
+                {archived ? "Desarquivar" : "Arquivar"}
+              </button>
+            ) : null}
             <button type="button" className="btn-primary" onClick={onClose}>
               Fechar
             </button>

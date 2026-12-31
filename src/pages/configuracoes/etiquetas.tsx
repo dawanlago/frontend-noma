@@ -3,6 +3,7 @@ import Head from "next/head";
 import { HiOutlinePencilSquare, HiOutlineTrash } from "react-icons/hi2";
 import { confirmDialog } from "@/components/ui/DialogHost";
 import FormField from "@/components/ui/FormField";
+import SettingsHeader from "@/components/settings/SettingsHeader";
 import ListWorkspace from "@/components/ui/ListWorkspace";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import Modal from "@/components/ui/Modal";
@@ -59,7 +60,8 @@ export default function SettingsLabelsPage() {
   return (
     <>
       <Head><title>Etiquetas | Configurações | Noma</title></Head>
-      <ListWorkspace title="Etiquetas" actionLabel="Inserir etiqueta" onAction={openNew} countLabel={`Existem ${labels?.length || 0} etiquetas na sua base`} columns={["Etiqueta", "Cor", ""]} emptyMessage="Não existem etiquetas salvas na sua base." isLoading={isLoading} error={error}>
+      <SettingsHeader title="Etiquetas" />
+      <ListWorkspace actionLabel="Nova etiqueta" onAction={openNew} countLabel={`Existem ${labels?.length || 0} etiquetas na sua base`} columns={["Etiqueta", "Cor", ""]} emptyMessage="Não existem etiquetas salvas na sua base." isLoading={isLoading} error={error}>
         {(labels || []).map((label) => (
           <tr key={label._id} className="border-t border-charcoal/5">
             <td className="px-4 py-3 font-medium">{label.name}</td>

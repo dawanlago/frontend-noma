@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/router";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import type { EditorView } from "@tiptap/pm/view";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
 import {
+  LuAtSign,
   LuBold,
+  LuChevronDown,
   LuCode,
   LuHeading1,
   LuHeading2,
@@ -20,16 +26,23 @@ import {
   LuSquareCode,
   LuStrikethrough,
   LuTextQuote,
+  LuUnderline,
 } from "react-icons/lu";
-import { MENTION_KIND_LABEL, searchMentionables, type Mentionable } from "@/lib/mentionables";
+import { isGone, useMentionNames } from "@/hooks/useMentionNames";
+import { MENTION_KIND_LABEL, searchMentionables, type MentionKind, type Mentionable } from "@/lib/mentionables";
+import { URL_BEFORE_CURSOR, isUrl, linkNode, pastedContent, shortLinkName } from "@/lib/noteText";
+import type { BoardRef } from "@/lib/whiteboard/types";
+import { MentionNames, mentionNamesKey, refOfHref } from "./mentionNamesPlugin";
 import styles from "./NoteEditor.module.css";
 
 /*
  * Editor das anotações (estilo Notion) que lê e grava Markdown.
  * Quebras de linha simples viram quebras de verdade, então as anotações antigas
  * (texto puro) abrem como estavam. "/" no começo de uma linha abre o menu de blocos.
- * "@" (ou "#") menciona pessoas, contatos, empresas, projetos e negociações: vira o link
+ * "@" (ou "#") menciona notas, quadros, pessoas, contatos, empresas, projetos e negociações: vira o link
  * [@Nome](/contatos/<id>), que o servidor indexa (histórico do registro) e usa para avisar quem foi mencionado.
+ * Notas e quadros aparecem sempre com o nome atual ("apagado" quando não existem mais).
+ * Colar traz só o texto; endereços digitados ou colados viram um nome curto com o link completo.
  * Só roda no navegador: a página carrega com next/dynamic (ssr: false).
  */
 
@@ -67,6 +80,8 @@ const BLOCKS: Block[] = [
   { key: "code", label: "Código", hint: "Bloco de código", icon: <LuSquareCode />, terms: "codigo code bloco", run: (e) => e.chain().toggleCodeBlock().run() },
   { key: "hr", label: "Divisória", hint: "Linha horizontal", icon: <LuMinus />, terms: "divisoria linha separador hr", run: (e) => e.chain().setHorizontalRule().run() },
 ];
+
+const EDITOR_MENTIONS: MentionKind[] = ["note", "board", "user", "contact", "company", "project", "lead"];
 
 const normalize = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -120,6 +135,24 @@ function findMention(editor: Editor, wrapper: HTMLElement | null): SlashState | 
   };
 }
 
+const refsIn = (markdown: string): BoardRef[] =>
+  [...new Map([...markdown.matchAll(/\]\((\/(?:anotacoes|quadros)\/[a-f0-9]{24})\)/g)].map((match) => [match[1], refOfHref(match[1])!])).values()];
+
+/** Endereço digitado antes do cursor vira o nome curto do site, guardando o link completo. */
+function shortenLink(view: EditorView, pos: number, after: string) {
+  const { state } = view;
+  const $pos = state.doc.resolve(pos);
+  const mark = state.schema.marks.link;
+  if (!mark || $pos.parent.type.spec.code || mark.isInSet($pos.marks())) return false;
+  const match = URL_BEFORE_CURSOR.exec($pos.parent.textBetween(0, $pos.parentOffset, undefined, "\ufffc"));
+  if (!match) return false;
+  const url = match[1];
+  const link = state.schema.text(shortLinkName(url), [mark.create({ href: /^https?:/i.test(url) ? url : `https://${url}` })]);
+  const tr = state.tr.replaceWith(pos - url.length, pos, after ? [link, state.schema.text(after)] : [link]);
+  view.dispatch(tr.setStoredMarks([]));
+  return true;
+}
+
 function ToolButton({ label, active, onClick, children }: { label: string; active?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
@@ -138,32 +171,16 @@ function ToolButton({ label, active, onClick, children }: { label: string; activ
   );
 }
 
-function PillTool({ label, active, onClick, children }: { label: string; active?: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      aria-pressed={active}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={onClick}
-      className={`min-w-[2.5rem] rounded-full px-4 py-2 text-[13px] font-semibold transition ${
-        active ? "bg-charcoal text-surface" : "bg-charcoal/[0.06] text-charcoal/75 hover:bg-charcoal/10 hover:text-charcoal"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
 function Toolbar({ editor, simple }: { editor: Editor; simple?: boolean }) {
   const [linkOpen, setLinkOpen] = useState(false);
   const [href, setHref] = useState("");
+  const [styleAnchor, setStyleAnchor] = useState<HTMLElement | null>(null);
   const state = useEditorState({
     editor,
     selector: ({ editor: current }) => ({
       bold: current.isActive("bold"),
       italic: current.isActive("italic"),
+      underline: current.isActive("underline"),
       strike: current.isActive("strike"),
       code: current.isActive("code"),
       h1: current.isActive("heading", { level: 1 }),
@@ -187,7 +204,12 @@ function Toolbar({ editor, simple }: { editor: Editor; simple?: boolean }) {
   function applyLink() {
     const value = href.trim();
     if (!value) chain().extendMarkRange("link").unsetLink().run();
-    else chain().extendMarkRange("link").setLink({ href: /^(https?:|mailto:|tel:|\/)/i.test(value) ? value : `https://${value}` }).run();
+    else {
+      const url = /^(https?:|mailto:|tel:|\/)/i.test(value) ? value : `https://${value}`;
+      // Sem texto selecionado, o link entra com o nome curto.
+      if (editor.state.selection.empty && !editor.isActive("link")) chain().insertContent([linkNode(url), { type: "text", text: " " }]).run();
+      else chain().extendMarkRange("link").setLink({ href: url }).run();
+    }
     setLinkOpen(false);
   }
 
@@ -216,23 +238,75 @@ function Toolbar({ editor, simple }: { editor: Editor; simple?: boolean }) {
   ) : null;
 
   if (simple) {
+    const styles: { label: string; active: boolean; className: string; run: () => void }[] = [
+      { label: "Título", active: state.h1 || state.h2, className: "text-[17px] font-semibold", run: () => chain().setHeading({ level: 2 }).run() },
+      { label: "Subtítulo", active: state.h3, className: "text-[15px] font-semibold", run: () => chain().setHeading({ level: 3 }).run() },
+      { label: "Texto", active: !state.h1 && !state.h2 && !state.h3, className: "text-[14px]", run: () => chain().setParagraph().run() },
+    ];
     return (
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <PillTool label="Negrito (Ctrl+B)" active={state.bold} onClick={() => chain().toggleBold().run()}>
-          B
-        </PillTool>
-        <PillTool label="Título" active={state.h2} onClick={() => chain().toggleHeading({ level: 2 }).run()}>
-          Título
-        </PillTool>
-        <PillTool label="Lista" active={state.ul} onClick={() => chain().toggleBulletList().run()}>
-          Lista
-        </PillTool>
-        <PillTool label="Tarefa" active={state.task} onClick={() => chain().toggleTaskList().run()}>
-          Tarefa
-        </PillTool>
-        <PillTool label="Link" active={state.link || linkOpen} onClick={() => (linkOpen ? setLinkOpen(false) : openLink())}>
-          Link
-        </PillTool>
+      <div className="sticky top-0 z-10 mb-4 flex flex-wrap items-center gap-0.5 rounded-xl border border-charcoal/[0.07] bg-surface px-1.5 py-1" role="toolbar" aria-label="Formatação">
+        <button
+          type="button"
+          className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] font-medium text-charcoal/75 transition hover:bg-beige hover:text-charcoal"
+          aria-haspopup="menu"
+          aria-expanded={Boolean(styleAnchor)}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => setStyleAnchor(event.currentTarget)}
+        >
+          {styles.find((item) => item.active)?.label} <LuChevronDown className="h-3.5 w-3.5" />
+        </button>
+        <Menu anchorEl={styleAnchor} open={Boolean(styleAnchor)} onClose={() => setStyleAnchor(null)} disableRestoreFocus>
+          {styles.map((item) => (
+            <MenuItem
+              key={item.label}
+              selected={item.active}
+              className={`!${item.className.split(" ").join(" !")}`}
+              onClick={() => {
+                setStyleAnchor(null);
+                item.run();
+              }}
+            >
+              {item.label}
+            </MenuItem>
+          ))}
+        </Menu>
+        <span className="mx-1 h-5 w-px bg-charcoal/10" />
+        <ToolButton label="Negrito (⌘/Ctrl+B)" active={state.bold} onClick={() => chain().toggleBold().run()}>
+          <LuBold />
+        </ToolButton>
+        <ToolButton label="Itálico (⌘/Ctrl+I)" active={state.italic} onClick={() => chain().toggleItalic().run()}>
+          <LuItalic />
+        </ToolButton>
+        <ToolButton label="Sublinhado (⌘/Ctrl+U)" active={state.underline} onClick={() => chain().toggleUnderline().run()}>
+          <LuUnderline />
+        </ToolButton>
+        <ToolButton label="Riscado" active={state.strike} onClick={() => chain().toggleStrike().run()}>
+          <LuStrikethrough />
+        </ToolButton>
+        <span className="mx-1 h-5 w-px bg-charcoal/10" />
+        <ToolButton label="Lista com marcadores" active={state.ul} onClick={() => chain().toggleBulletList().run()}>
+          <LuList />
+        </ToolButton>
+        <ToolButton label="Lista numerada" active={state.ol} onClick={() => chain().toggleOrderedList().run()}>
+          <LuListOrdered />
+        </ToolButton>
+        <ToolButton label="Tarefas" active={state.task} onClick={() => chain().toggleTaskList().run()}>
+          <LuListChecks />
+        </ToolButton>
+        <span className="mx-1 h-5 w-px bg-charcoal/10" />
+        <ToolButton label="Link" active={state.link || linkOpen} onClick={() => (linkOpen ? setLinkOpen(false) : openLink())}>
+          <LuLink />
+        </ToolButton>
+        <ToolButton
+          label="Mencionar nota ou quadro"
+          onClick={() => {
+            const { $from } = editor.state.selection;
+            const before = $from.parent.textBetween(0, $from.parentOffset, undefined, " ");
+            chain().insertContent(before && !/\s$/.test(before) ? " @" : "@").run();
+          }}
+        >
+          <LuAtSign />
+        </ToolButton>
         {linkForm}
       </div>
     );
@@ -290,7 +364,13 @@ function Toolbar({ editor, simple }: { editor: Editor; simple?: boolean }) {
 }
 
 export default function NoteEditor({ content, editable, onChange, onBlur, toolbar = "full", placeholder }: NoteEditorProps) {
+  const router = useRouter();
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const [refs, setRefs] = useState(() => refsIn(content));
+  const nameOf = useMentionNames(refs);
+  const openRef = useRef<(href: string) => void>(() => undefined);
+  openRef.current = (href) => void router.push(href);
+  const goneRef = useRef(isGone);
   const [slash, setSlash] = useState<SlashState | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [mention, setMention] = useState<SlashState | null>(null);
@@ -317,7 +397,7 @@ export default function NoteEditor({ content, editable, onChange, onBlur, toolba
       return;
     }
     const id = ++mentionRequest.current;
-    void searchMentionables(mention.query).then((list) => {
+    void searchMentionables(mention.query, EDITOR_MENTIONS, 10).then((list) => {
       if (id !== mentionRequest.current) return;
       setMentionItems(list);
       setMentionIndex(0);
@@ -376,8 +456,10 @@ export default function NoteEditor({ content, editable, onChange, onBlur, toolba
     contentType: "markdown",
     extensions: [
       StarterKit.configure({
-        link: { openOnClick: false, autolink: true, defaultProtocol: "https" },
+        // O link automático é nosso: troca o endereço por um nome curto.
+        link: { openOnClick: false, autolink: false, linkOnPaste: false, defaultProtocol: "https" },
       }),
+      MentionNames,
       TaskList,
       TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder: placeholder || 'Escreva livremente... digite "/" para inserir títulos, listas, checklist e mais.' }),
@@ -385,7 +467,30 @@ export default function NoteEditor({ content, editable, onChange, onBlur, toolba
     ],
     editorProps: {
       attributes: { class: "focus:outline-none" },
-      handleKeyDown: (_view, event) => {
+      handleClick: (_view, _pos, event) => {
+        const href = (event.target as HTMLElement).closest("a")?.getAttribute("href") || "";
+        if (event.button !== 0 || !href) return false;
+        if (href.startsWith("/") && !href.startsWith("//")) {
+          const ref = refOfHref(href);
+          if (!ref || !goneRef.current(ref.id)) openRef.current(href);
+          return true;
+        }
+        if (/^(https?:|mailto:)/i.test(href)) window.open(href, "_blank", "noopener,noreferrer");
+        return true;
+      },
+      handlePaste: (_view, event) => {
+        const current = editorRef.current;
+        const data = event.clipboardData;
+        // Trecho copiado daqui mesmo mantém menções e listas; no bloco de código, o padrão já é texto puro.
+        if (!current || !data || data.getData("text/html").includes("data-pm-slice") || current.isActive("codeBlock")) return false;
+        const text = data.getData("text/plain");
+        if (!text) return true;
+        if (isUrl(text) && !current.state.selection.empty) current.chain().focus().setLink({ href: /^https?:/i.test(text.trim()) ? text.trim() : `https://${text.trim()}` }).run();
+        else current.chain().focus().insertContent(pastedContent(text)).run();
+        return true;
+      },
+      handleTextInput: (view, from, _to, text) => (text === " " ? shortenLink(view, from, " ") : false),
+      handleKeyDown: (view, event) => {
         const { mention: mentionOpen, mentionItems: people, mentionIndex: personIndex } = menuRef.current;
         if (mentionOpen && people.length) {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -404,6 +509,7 @@ export default function NoteEditor({ content, editable, onChange, onBlur, toolba
           }
         }
         const { slash: open, items: list, activeIndex: index } = menuRef.current;
+        if (event.key === "Enter" && !(open && list.length)) shortenLink(view, view.state.selection.from, "");
         if (!open || !list.length) return false;
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           const delta = event.key === "ArrowDown" ? 1 : -1;
@@ -423,7 +529,12 @@ export default function NoteEditor({ content, editable, onChange, onBlur, toolba
       },
     },
     onUpdate: ({ editor: current }) => {
-      onChangeRef.current(current.getMarkdown());
+      const markdown = current.getMarkdown();
+      onChangeRef.current(markdown);
+      setRefs((known) => {
+        const next = refsIn(markdown);
+        return next.map((ref) => ref.id).join() === known.map((ref) => ref.id).join() ? known : next;
+      });
       refreshSlash(current);
       refreshMention(current);
     },
@@ -442,6 +553,14 @@ export default function NoteEditor({ content, editable, onChange, onBlur, toolba
   });
   const editorRef = useRef<Editor | null>(null);
   editorRef.current = editor;
+
+  // Nomes atuais das notas e dos quadros mencionados (só na tela: o texto salvo não muda).
+  const names = refs.map((ref) => `${ref.id}:${nameOf(ref.id)}:${isGone(ref.id) ? "x" : ""}`).join("|");
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const labels = Object.fromEntries(refs.map((ref) => [ref.id, { name: nameOf(ref.id), gone: isGone(ref.id) }]));
+    editor.view.dispatch(editor.state.tr.setMeta(mentionNamesKey, labels).setMeta("addToHistory", false));
+  }, [editor, names]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (editor && editor.isEditable !== editable) editor.setEditable(editable);
@@ -487,6 +606,7 @@ export default function NoteEditor({ content, editable, onChange, onBlur, toolba
           className="absolute z-20 max-h-72 w-72 overflow-y-auto rounded-xl border border-charcoal/10 bg-surface p-1 shadow-soft"
           style={{ top: mention.top, left: mention.left }}
         >
+          <p className="px-2.5 pb-1 pt-1.5 text-[11.5px] text-charcoal/45">Buscar nota, quadro, pessoa ou cliente</p>
           {mentionItems.map((item, index) => (
             <button
               key={item.href}
@@ -498,8 +618,8 @@ export default function NoteEditor({ content, editable, onChange, onBlur, toolba
               onClick={() => insertMention(editor, item)}
               className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] ${index === mentionIndex ? "bg-beige" : ""}`}
             >
-              <span className="w-[74px] shrink-0 text-[10.5px] font-semibold uppercase tracking-wide text-charcoal/40">{MENTION_KIND_LABEL[item.kind]}</span>
-              <span className="min-w-0 flex-1 truncate text-charcoal">{item.label}</span>
+              <span className="min-w-0 flex-1 truncate font-medium text-charcoal">{item.label}</span>
+              <span className="shrink-0 text-[11.5px] text-charcoal/45">{MENTION_KIND_LABEL[item.kind]}</span>
             </button>
           ))}
         </div>

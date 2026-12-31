@@ -26,6 +26,7 @@ export function emptyCompany(): CompanyDraft {
     website: "",
     affinity: 0,
     kinds: [],
+    tags: [],
     supplierCategory: "",
     pixKey: "",
     notes: "",
@@ -130,6 +131,9 @@ export default function CompanyForm({ open, company, initial, onClose, onSaved }
         <Field label="Tipo na base" full group>
           <OptionChips list="relationship" value={form.kinds} onChange={(kinds) => set("kinds", kinds)} />
         </Field>
+          <Field label="Etiquetas" full group hint="Para segmentar a base: marque quantas quiser.">
+            <OptionChips list="baseTag" value={form.tags || []} onChange={(tags) => set("tags", tags)} />
+          </Field>
         {isSupplier ? (
           <Field label="Categoria do fornecedor/parceiro">
             <OptionSelect

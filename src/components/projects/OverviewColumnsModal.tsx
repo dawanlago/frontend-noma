@@ -102,7 +102,7 @@ export default function OverviewColumnsModal({
       footer={
         <>
           {custom ? (
-            <button type="button" className="btn-ghost mr-auto !px-3 text-[13px]" disabled={saving} onClick={() => void save(true)}>
+            <button type="button" className="btn-ghost mr-auto w-auto whitespace-nowrap !px-3 text-[13px]" disabled={saving} onClick={() => void save(true)}>
               Restaurar padrão
             </button>
           ) : null}

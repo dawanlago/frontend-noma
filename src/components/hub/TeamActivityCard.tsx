@@ -33,7 +33,7 @@ function EventTile({ event, now }: { event: ActivityEvent; now: number }) {
         <Initials event={event} />
         <span className={`mt-1 h-2 w-2 rounded-full ${recent ? "bg-tan" : "bg-charcoal/20"}`} aria-label={recent ? "Recente" : undefined} />
       </span>
-      <span className="mt-3 line-clamp-3 text-[13px] font-medium leading-snug text-charcoal" title={event.text}>
+      <span className="mt-3 line-clamp-3 xl:mt-2 xl:line-clamp-2 text-[13px] font-medium leading-snug text-charcoal" title={event.text}>
         {event.text}
       </span>
       <span className="mt-auto pt-2 text-[11px] text-charcoal/45">
@@ -41,7 +41,7 @@ function EventTile({ event, now }: { event: ActivityEvent; now: number }) {
       </span>
     </>
   );
-  const className = "flex min-h-[148px] min-w-0 flex-col rounded-2xl bg-charcoal/[0.04] p-3.5 transition hover:bg-charcoal/[0.08]";
+  const className = "flex min-h-[148px] xl:min-h-[124px] min-w-0 flex-col rounded-2xl bg-charcoal/[0.04] p-3.5 transition hover:bg-charcoal/[0.08]";
   return event.link ? (
     <Link href={event.link} className={className}>
       {body}
@@ -52,10 +52,10 @@ function EventTile({ event, now }: { event: ActivityEvent; now: number }) {
 }
 
 /** "Atividade da equipe": os 4 eventos mais recentes; "Expandir" abre a lista completa. */
-export default function TeamActivityCard({ filter }: { filter?: (event: ActivityEvent) => boolean }) {
+export default function TeamActivityCard({ area }: { area: "operacional" | "comercial" }) {
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const { data, isLoading } = useAsyncData(() => activityApi.feed(40).catch(() => [] as ActivityEvent[]), []);
+  const { data, isLoading } = useAsyncData(() => activityApi.feed(40, area).catch(() => [] as ActivityEvent[]), [area]);
 
   // Atualiza o "há 4 min" sem recarregar.
   useEffect(() => {
@@ -63,10 +63,7 @@ export default function TeamActivityCard({ filter }: { filter?: (event: Activity
     return () => window.clearInterval(timer);
   }, []);
 
-  const all = data || [];
-  const filtered = filter ? all.filter(filter) : all;
-  // Sem eventos do recorte, mostra os da equipe toda em vez de um cartão vazio.
-  const events = filtered.length ? filtered : all;
+  const events = data || [];
 
   return (
     <HubCard
@@ -87,7 +84,7 @@ export default function TeamActivityCard({ filter }: { filter?: (event: Activity
         </div>
       ) : (
         <p className="rounded-2xl bg-charcoal/[0.04] px-4 py-6 text-center text-[12.5px] text-charcoal/50">
-          {isLoading ? "Carregando…" : "Nenhuma movimentação da equipe nos últimos dias."}
+          {isLoading ? "Carregando…" : `${area === "comercial" ? "Nenhuma movimentação nas vendas" : "Nenhuma movimentação nos projetos"} nos últimos dias.`}
         </p>
       )}
 

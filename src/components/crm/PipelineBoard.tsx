@@ -5,6 +5,7 @@ import { groupByStage } from "@/lib/crm/metrics";
 import type { Funnel, Lead } from "@/types";
 import StickyHorizontalScroll from "@/components/ui/StickyHorizontalScroll";
 import { formatCurrencyBRL } from "@/utils/format";
+import type { CardField } from "@/lib/crm/cardFields";
 import LeadCard from "./LeadCard";
 
 interface PipelineBoardProps {
@@ -12,6 +13,7 @@ interface PipelineBoardProps {
   leads: Lead[];
   today: string;
   showOwner: boolean;
+  cardFields: CardField[];
   onOpen: (lead: Lead) => void;
   onEdit: (lead: Lead) => void;
   onDelete: (lead: Lead) => void;
@@ -137,6 +139,7 @@ export default function PipelineBoard({
   leads,
   today,
   showOwner,
+  cardFields,
   onOpen,
   onEdit,
   onDelete,
@@ -332,13 +335,13 @@ export default function PipelineBoard({
                 }`}
               >
               <header className="mb-2 shrink-0 px-1.5 pt-1 min-[701px]:mb-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="truncate text-sm font-semibold text-charcoal">{column.stage.name}</h3>
-                  <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-charcoal/[0.1] px-1.5 text-[11px] font-semibold tabular-nums text-charcoal/75">
-                    {column.leads.length}
-                  </span>
+                <div className="flex items-baseline gap-2">
+                  <h3 className="min-w-0 truncate text-sm font-semibold text-charcoal">{column.stage.name}</h3>
+                  <span className="shrink-0 text-xs tabular-nums text-charcoal/45">{column.leads.length}</span>
+                  {column.total ? (
+                    <span data-money className={`ml-auto shrink-0 text-[12.5px] font-medium tabular-nums ${headerTone[column.stage.kind]}`}>{formatCurrencyBRL(column.total)}</span>
+                  ) : null}
                 </div>
-                <p data-money className={`mt-0.5 text-[13px] font-medium ${headerTone[column.stage.kind]}`}>{formatCurrencyBRL(column.total)}</p>
               </header>
               <div
                 data-column-scroll
@@ -354,6 +357,7 @@ export default function PipelineBoard({
                     serviceLabel={lead.service ? labelOf("leadService", lead.service) : ""}
                     lostReasonLabel={lead.lostReason ? labelOf("lostReason", lead.lostReason) : ""}
                     isDragging={draggingId === lead._id}
+                    fields={cardFields}
                     celebrating={celebrateId === lead._id}
                     onOpen={onOpen}
                     onEdit={onEdit}
@@ -367,11 +371,11 @@ export default function PipelineBoard({
                 ))}
                 {column.leads.length === 0 ? (
                   <div
-                    className={`flex min-h-[88px] items-center justify-center rounded-2xl border border-dashed px-3 py-5 text-center text-xs ${
-                      isOver ? "border-tan/50 text-tan" : "border-charcoal/15 text-charcoal/50"
+                    className={`flex min-h-[56px] items-center justify-center rounded-2xl text-center text-xs ${
+                      isOver ? "border border-dashed border-tan/50 text-tan" : "text-charcoal/35"
                     }`}
                   >
-                    Arraste uma negociação para cá
+                    {isOver ? "Solte aqui" : "Vazio"}
                   </div>
                 ) : null}
               </div>

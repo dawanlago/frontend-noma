@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import { resources } from "@/lib/resources";
 import type { Task } from "@/types";
@@ -18,8 +18,8 @@ export function weekDays(date = new Date()) {
 }
 
 /** Anel de progresso ("62% do dia"). */
-function ProgressRing({ percent, size = 168 }: { percent: number; size?: number }) {
-  const stroke = 12;
+function ProgressRing({ percent, size = 148 }: { percent: number; size?: number }) {
+  const stroke = 11;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   return (
@@ -47,7 +47,7 @@ function ProgressRing({ percent, size = 168 }: { percent: number; size?: number 
 }
 
 /** "Linha do tempo": semana, % do dia (atividades concluídas / do dia) e a agenda com horário. */
-export default function TimelineCard({ ownerId, className = "" }: { ownerId?: string; className?: string }) {
+export default function TimelineCard({ ownerId, className = "", filter }: { ownerId?: string; className?: string; /** Filtro no cabeçalho (no lugar do mês). */ filter?: ReactNode }) {
   const days = useMemo(() => weekDays(), []);
   const today = localDate();
   const [selected, setSelected] = useState(today);
@@ -66,7 +66,7 @@ export default function TimelineCard({ ownerId, className = "" }: { ownerId?: st
   const monthLabel = new Date(`${selected}T12:00:00`).toLocaleDateString("pt-BR", { month: "short", year: "numeric" }).replace(".", "").replace(" de ", " ");
 
   return (
-    <HubCard className={className} title="Linha do tempo" action={<span className="text-[12px] capitalize text-charcoal/45">{monthLabel}</span>}>
+    <HubCard className={className} title="Linha do tempo" action={filter || <span className="text-[12px] capitalize text-charcoal/45">{monthLabel}</span>}>
       <div className="grid grid-cols-7 gap-1" role="tablist" aria-label="Dias da semana">
         {days.map((day, index) => {
           const key = localDate(day);
@@ -92,7 +92,7 @@ export default function TimelineCard({ ownerId, className = "" }: { ownerId?: st
       </div>
 
       {/* Quando o cartão estica até o fim da coluna, o anel fica centralizado no espaço que sobra. */}
-      <div className="my-6 flex flex-1 flex-col justify-center">
+      <div className="my-6 flex flex-1 flex-col justify-center xl:my-3">
         <ProgressRing percent={percent} />
         <p className="mt-2 text-center text-[11.5px] text-charcoal/45">
           {isLoading && !data ? "Carregando…" : dayTasks.length ? `${done} de ${dayTasks.length} atividades concluídas` : "Nenhuma atividade neste dia"}
@@ -101,10 +101,10 @@ export default function TimelineCard({ ownerId, className = "" }: { ownerId?: st
 
       {schedule.length ? (
         <ul className="space-y-1">
-          {schedule.slice(0, 6).map((task) => (
+          {schedule.slice(0, 4).map((task) => (
             <li key={task._id}>
               <Link
-                href={`/agenda?view=dia&data=${selected}`}
+                href={`/agenda?agenda=minha&view=dia&data=${selected}`}
                 className="flex items-center gap-3 rounded-lg px-1.5 py-1.5 text-[13px] transition hover:bg-charcoal/[0.04]"
               >
                 <span className="w-11 shrink-0 tabular-nums text-charcoal/45">{task.time}</span>
@@ -116,16 +116,16 @@ export default function TimelineCard({ ownerId, className = "" }: { ownerId?: st
               </Link>
             </li>
           ))}
-          {schedule.length > 6 ? (
+          {schedule.length > 4 ? (
             <li>
-              <Link href={`/agenda?view=dia&data=${selected}`} className="block px-1.5 pt-1 text-[12px] font-semibold text-charcoal/50 hover:text-charcoal">
-                +{schedule.length - 6} na agenda
+              <Link href={`/agenda?agenda=minha&view=dia&data=${selected}`} className="block px-1.5 pt-1 text-[12px] font-semibold text-charcoal/50 hover:text-charcoal">
+                +{schedule.length - 4} na agenda
               </Link>
             </li>
           ) : null}
         </ul>
       ) : (
-        <Link href={`/agenda?view=dia&data=${selected}`} className="block rounded-xl bg-charcoal/[0.04] px-3 py-2.5 text-center text-[12.5px] text-charcoal/50 hover:text-charcoal">
+        <Link href={`/agenda?agenda=minha&view=dia&data=${selected}`} className="block rounded-xl bg-charcoal/[0.04] px-3 py-2.5 text-center text-[12.5px] text-charcoal/50 hover:text-charcoal">
           Sem compromissos com horário. Abrir a agenda
         </Link>
       )}

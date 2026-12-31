@@ -4,6 +4,7 @@ import AppLayout from "@/components/layout/AppLayout";
 import AuthGate from "@/components/auth/AuthGate";
 import DialogHost from "@/components/ui/DialogHost";
 import FinishDialogHost from "@/components/projects/FinishDialog";
+import SettingsShell from "@/components/settings/SettingsShell";
 import OfflineIndicator from "@/components/offline/OfflineIndicator";
 import ToastHost from "@/components/ui/Toast";
 import { AppearanceProvider } from "@/contexts/AppearanceContext";
@@ -39,7 +40,13 @@ export default function App({ Component, pageProps, router }: AppProps) {
                 <Component {...pageProps} />
               ) : (
                 <AppLayout>
-                  <Component {...pageProps} />
+                  {router.pathname.startsWith("/configuracoes/") ? (
+                    <SettingsShell>
+                      <Component {...pageProps} />
+                    </SettingsShell>
+                  ) : (
+                    <Component {...pageProps} />
+                  )}
                 </AppLayout>
               )}
             </AuthGate>
